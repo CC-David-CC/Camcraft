@@ -95,6 +95,8 @@ fn a_trunnion_writer_frame_is_not_checked_by_post_or_get_readback() {
         let world = &env.world;
         let fixture = posting::builtin_machine_text("AC trunnion 5-axis (Mach4, example)").expect("trunnion fixture");
         let mut machine = crate::machine::parse_mch(fixture).expect("trunnion machine");
+        // The example machine's tool envelope is shorter than the Face fixture's assembly.
+        machine.max_tool_length = Some(100.0);
         for axis in &mut machine.axes {
             match axis.name.as_str() {
                 "A" => {
