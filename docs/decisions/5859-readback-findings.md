@@ -50,8 +50,12 @@
   `suppressed_operations_with_and_without_cache_do_not_enter_the_readback_plan`,
   `clearance_and_retract_use_distinct_resolved_floors`, and
   `transformed_writer_frames_are_not_checked_by_name`. The stock Klartext writer
-  refuses yawed and flipped work offsets before read-back. The unit test covers those
-  frame reasons with writer records.
+  refuses yawed and flipped work offsets before read-back. The frame fixture supplies a
+  comment-only script through the built-in resolver during the tests. The real MCP `post`
+  and `get_readback` calls return the frame refusal for yaw, flip, and a trunnion datum in
+  `a_yawed_writer_frame_is_not_checked_by_post_or_get_readback`,
+  `a_flipped_writer_frame_is_not_checked_by_post_or_get_readback`, and
+  `a_trunnion_writer_frame_is_not_checked_by_post_or_get_readback`.
   The plan refuses active pattern copies and offsets outside its supported range.
   `active_pattern_copies_refuse_the_read_back_plan` checks the refusal before posting.
   `work_offset_above_six_refuses_the_read_back_plan` checks the first unsupported offset.

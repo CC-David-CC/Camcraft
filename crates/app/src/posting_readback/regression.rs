@@ -3,16 +3,117 @@
 use super::*;
 use camcraft_gcode::readback::{Check, RuleId};
 use camcraft_gcode::{Dialect, ReferencePositions};
+use std::cell::Cell;
 
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::commands::{
-    AddTool, CreateOperation, CreatePatternFolder, CreateSetup, GenerateOperation, History, SetSetupPost,
-    SetSetupWorkOffset, SetStock,
+    AddTool, CreateOperation, CreatePatternFolder, CreateSetup, GenerateOperation, History, SetSetupMachine, SetSetupPost,
+    SetSetupTrunnion, SetSetupWcsFromPivot, SetSetupWorkOffset, SetStock, SetWcsFlip, SetWcsOrigin,
 };
 use crate::geometry::Point3;
 use crate::operation::{Height, OpParams, SrcRef};
 use crate::schema::{PatternKind, PatternOrder};
 use crate::stock::StockShape;
+
+thread_local! {
+    static FRAME_FIXTURE: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn fixture_builtin_post(name: &str) -> Option<&'static str> {
+    (name == KLARTEXT && FRAME_FIXTURE.get()).then_some(include_str!("../../tests/fixtures/readback_frames.cps"))
+}
+
+fn assert_post_and_readback_refuse_frame(mut env: crate::script::Env, param: &str, frame: &str) {
+    let world = &env.world;
+    env.history.execute(world, SetSetupPost::new(world, "Setup1", Some(PostRef::Named(KLARTEXT.into())))
+        .expect("select the fixture through the built-in post reference"));
+    let tool = "EM-0400-2FL";
+    let def = crate::tools::catalog().into_iter().find(|(name, _)| *name == tool).expect("catalog tool").1;
+    env.history.execute(world, AddTool::new(world, tool, def).expect("tool"));
+    let params = OpParams::Face {
+        floor_stock: 0.0, holes: Default::default(), blend_turns: true, blend_radius: None,
+        tilt: None, stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(19.5),
+        top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,
+        picks: Default::default(),
+    };
+    env.history.execute(world, CreateOperation::new(world, "Face1", tool, SrcRef::Stock, params).expect("face operation"));
+    env.history.execute(world, GenerateOperation::new(world, "Face1").expect("generate face"));
+    let dir = tempfile::tempdir().expect("post directory");
+    let output = dir.path().join("face.nc");
+    let posted = crate::mcp::call(&mut env, "post", &json!({ "output": output })).expect("fixture posts to a file");
+    let memory = crate::mcp::call(&mut env, "get_readback", &json!({})).expect("fixture posts in memory");
+    let program = std::fs::read_to_string(output).expect("written fixture program");
+    assert!(program.contains(&format!("({param})")), "the writer did not give the script {param}: {program}");
+    let expected = ReadbackView::not_checked(format!("read-back cannot reproduce the posted frame for {frame}")).to_json();
+    assert_eq!(posted["readback"], expected, "file post must refuse read-back for {frame}");
+    assert_eq!(memory, expected, "in-memory post must refuse read-back for {frame}");
+}
+
+fn with_frame_fixture(test: impl FnOnce(crate::script::Env)) {
+    struct ResetFixture;
+    impl Drop for ResetFixture {
+        fn drop(&mut self) {
+            FRAME_FIXTURE.set(false);
+        }
+    }
+
+    FRAME_FIXTURE.set(true);
+    let _reset = ResetFixture;
+    let mut env = crate::script::Env::fresh();
+    let world = &env.world;
+    env.history.execute(world, CreateSetup::new(world, None, None).expect("materialize setup"));
+    let stock = StockShape::Box { dx: 60.0, dy: 40.0, dz: 20.0 };
+    env.history.execute(world, SetStock::new(world, stock, Default::default()).expect("stock"));
+    test(env);
+}
+
+#[test]
+fn a_yawed_writer_frame_is_not_checked_by_post_or_get_readback() {
+    with_frame_fixture(|mut env| {
+        let loc = crate::schema::Location {
+            pos: Point3::new(10.0, 5.0, 20.0),
+            rot: crate::geometry::quat_from_euler(0.0, 0.0, 30.0_f64.to_radians()),
+        };
+        let world = &env.world;
+        env.history.execute(world, SetWcsOrigin::new(world, loc).expect("yaw the work offset"));
+        assert_post_and_readback_refuse_frame(env, "WcsYaw", "a rotated work offset");
+    });
+}
+
+#[test]
+fn a_flipped_writer_frame_is_not_checked_by_post_or_get_readback() {
+    with_frame_fixture(|mut env| {
+        let world = &env.world;
+        env.history.execute(world, SetWcsFlip::for_setup(world, Some("Setup1"), [true, false, false]).expect("flip X"));
+        assert_post_and_readback_refuse_frame(env, "WcsFlip", "a flipped work offset");
+    });
+}
+
+#[test]
+fn a_trunnion_writer_frame_is_not_checked_by_post_or_get_readback() {
+    with_frame_fixture(|mut env| {
+        let world = &env.world;
+        let fixture = posting::builtin_machine_text("AC trunnion 5-axis (Mach4, example)").expect("trunnion fixture");
+        let mut machine = crate::machine::parse_mch(fixture).expect("trunnion machine");
+        for axis in &mut machine.axes {
+            match axis.name.as_str() {
+                "A" => {
+                    axis.pivot = Some([0.0; 3]);
+                    axis.nose_to_axis = Some(200.0);
+                }
+                "C" => axis.offset = Some([0.0; 3]),
+                "Z" => axis.travel = Some((-200.0, 200.0)),
+                _ => {}
+            }
+        }
+        let mount = SetSetupMachine::new(world, "Setup1", Some(("readback-trunnion.mch".into(), Some(machine))));
+        env.history.execute(world, mount.expect("mount the trunnion fixture"));
+        env.history.execute(world, SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0; 3])).expect("place the work offset on the pivot"));
+        let datum = crate::setup_trunnion::WorkDatum::Machine([0.0, 0.0, -50.0]);
+        env.history.execute(world, SetSetupTrunnion::new(world, "Setup1", None, Some(datum)).expect("state the trunnion datum"));
+        assert_post_and_readback_refuse_frame(env, "TrunnionWorkDatum", "a trunnion setup");
+    });
+}
 
 #[test]
 fn empty_report_is_not_checked() {

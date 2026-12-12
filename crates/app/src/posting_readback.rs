@@ -277,6 +277,9 @@ pub fn readback_of_files(world: &World, files: &[posting::PostedMount]) -> Readb
 mod regression;
 
 #[cfg(test)]
+pub(crate) use regression::fixture_builtin_post;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use camcraft_gcode::readback::{Check, Finding, RuleId};

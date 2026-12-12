@@ -337,9 +337,9 @@ fn cached(cell: &'static Cell, kind: &'static str, file: AssetFile) -> Result<&'
 /// name not in the registry, a missing directory or a missing file is a
 /// refusal by name.
 pub fn builtin_post_text(name: &str) -> Result<&'static str, String> {
-    let i = BUILTINS
-        .iter()
-        .position(|(n, _)| *n == name)
+    #[cfg(test)]
+    if let Some(script) = crate::posting_readback::fixture_builtin_post(name) { return Ok(script); }
+    let i = BUILTINS.iter().position(|(n, _)| *n == name)
         .ok_or_else(|| format!("built-in post {name} is not in the registry"))?;
     let (cell, (_, file)) = POST_TEXT.get(i).zip(BUILTINS.get(i)).ok_or_else(|| format!("built-in post {name}: no slot"))?;
     cached(cell, "posts", *file).map_err(|why| format!("built-in post {name}: {why}"))
