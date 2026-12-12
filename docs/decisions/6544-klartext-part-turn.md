@@ -10,15 +10,21 @@ comment before the operator's checks: `PART TURNED IN THIS SETUP - CLAMP IT
 AS THE SETUP STATES`. The turn joins the setup signature, so one program
 still holds one setup: a turned and an upright setup in one program refuse as
 before. The preset is the setup's own, through cycle 247 `Q339`.
+`turnNumbers`, `turnIsRotation` and `writeSetup` define these checks.
+The tests in `crates/post/tests/klartext/turned_setup_tests.rs` pin the
+refusals, the preset and the clamp note.
 
 **Why.** The stream's X, Y and Z are already in the turned frame (the Haas
 trunnion post relies on the same fact and finds its A and B from the turn).
-The Picomax is a 3-axis machine with a fixed table, so a turned setup is a
-part that the operator clamps turned: only the preset and the clamp change,
-not the coordinates. Fanuc and the other posts do not read the turn and write
-the same words. The comment tells the operator what the program does not
-move by itself. An unreadable or non-rotation turn would move every posted
-point, so it is refused by name.
+The Picomax has a fixed table, so the operator clamps the part in its turned
+position. The clamp note tells the operator how to set up the part. The post
+refuses unreadable or invalid turn metadata because it cannot confirm the
+setup described by the stream.
+
+**Review refresh.** The app fixture uses `floor_stock: 0.0`, matching the
+facing fixture in `crates/app/tests/klartext_builtin.rs`. This preserves the
+fixture's cut depth. The turned golden is generated from the merged post so
+the pin compares current output.
 
 **Dropped.**
 - Baking the turn into X, Y, Z in the post: the points are already turned,
