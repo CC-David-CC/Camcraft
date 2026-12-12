@@ -450,6 +450,8 @@ mod waterjet_ribbon_tests;
 #[cfg(test)]
 mod sheet_leads_page_tests;
 #[cfg(test)]
+mod sheet_leads_jet_tests;
+#[cfg(test)]
 mod sheet_tabs_page_tests;
 #[cfg(test)]
 mod plasma_rules_page_tests;
