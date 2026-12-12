@@ -1,0 +1,33 @@
+## #6729 - 2D Contour on picked sketch chains: the closed chains on the shared thread pool
+
+Date: 2026-12-12. Taken by marcbritten (Claude Code session).
+
+### Context
+
+A 2D Contour on picked sketch chains with an explicit side (`can_group_natural` false) ran its closed chains one after another in `contour_sketch::generate_plan`. Each chain took 275 to 420 ms on a 9-hole test sheet (35 mm and 50 mm holes, 4 depths, the default lead). The other cores did nothing.
+
+### Decision
+
+1. The per-chain branch of `generate_plan` runs in two phases.
+   - Phase 1: `contour_sketch/parts.rs` `first_passes` runs each chain's region build, area controls and first contour pass as one part of `camcraft_motion::parallel::map_parts` (#4444 part 2).
+   - Phase 2: one serial fold in chain order runs the code that was in the loop before, unchanged: the carried top and its re-run, `check_closed_path`, the stitch, the notes, the Do-not-touch skips and the refusal.
+2. A part always returns `Ok`. The chain's outcome, a refusal included, is a value in its slot, so `map_parts` never skips a later part. Only a panic in a part gives `Err` (`PART_PANICKED`).
+3. The grouped branch, the open-chain loop and the chain order (the stable sort that puts holes first) do not change.
+4. The new code is in a child module of `contour_sketch.rs`, so `operation/mod.rs` does not change.
+
+### Why
+
+- The first pass of a chain reads only that chain, the area context, the operation's parameters and the Do-not-touch spec. It does not read the other chains or the path built so far.
+- Each step that carries state stays in the serial fold, in the old order. So the path, its notes and the refusal are the same for any thread count. The 1-thread against N-thread tests pin this, and an order test pins the chain order.
+- A refusal as a value keeps the serial rule "the first chain that fails in the fold decides". Without it, a first-pass refusal of a later chain could win over a fold refusal of an earlier chain (for example from `check_closed_path`).
+
+### Dropped
+
+- Running the whole loop body as a part. The carried top is a `&mut dyn FnMut`, and the stitch, the skips and the first refusal carry state from one chain to the next.
+- A new thread pool or a new limit. `map_parts` uses rayon's global pool and the process limit `set_part_threads`, the same as the batch generation.
+- Computing the contour start (`contour_start::seat`) once per ring. Most of the default-lead time is the repeated `lead_fit::reseat` search, which runs once per depth with the same inputs. That is a separate change with its own review.
+
+### Cost to change later
+
+- Low. The fold is the old loop body, so a future change to the per-chain steps edits one place.
+- A part does more work than before when an earlier chain refuses: the later chains still run their first pass, and the fold then drops the results. The output does not change.

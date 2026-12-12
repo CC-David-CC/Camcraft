@@ -12,11 +12,13 @@ use flecs_ecs::prelude::World;
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::sketch_chains::ChainId;
-use crate::machining2d::{self, ContourParams, GenError, Side};
+use crate::machining2d::{ContourParams, GenError, Side};
 
 use super::contour_sketch_pick::collect_chains;
 use super::wcs_yaw::Rot2;
 use super::{AreaCtx, OpParams, SrcRef, apply_area_controls, stitch};
+
+mod parts;
 
 #[derive(Clone, Debug)]
 pub(super) struct ResolvedSketchChain {
@@ -273,13 +275,6 @@ pub(super) fn generate_plan(
     let multi_items = plan.items.len() > 1;
     append_notes(&mut path.notes, plan.notes.clone());
 
-    let run_closed = |reg: &Region, p: &ContourParams| -> Result<Toolpath, GenError> {
-        match spec_opt {
-            Some(spec) => machining2d::contour_avoid(reg, p, spec),
-            None => machining2d::contour(reg, p),
-        }
-    };
-
     if !closed_items.is_empty() {
         if can_group_natural(&closed_items, op_climb) {
             let mut g_cp = cp.clone();
@@ -290,12 +285,12 @@ pub(super) fn generate_plan(
                 c.contour_side(false);
             }
             let reg = apply_area_controls(verify_region.clone(), ctx.as_ref())?;
-            match run_closed(&reg, &g_cp) {
+            match parts::run_closed(&reg, &g_cp, spec_opt) {
                 Ok(mut sub) => {
                     if let Some(m) = carried_top(&super::top_stock::contour_reach(&reg, false, d), &sub) {
                         g_cp.links.approach.material_top = Some(m);
                         max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
-                        sub = run_closed(&reg, &g_cp)?;
+                        sub = parts::run_closed(&reg, &g_cp, spec_opt)?;
                     }
                     let only = closed_items.first().copied().filter(|_| closed_items.len() == 1);
                     super::contour_sketch_open::check_closed_path(&walls, only, &sub, &g_cp)
@@ -320,21 +315,10 @@ pub(super) fn generate_plan(
             let mut ordered = closed_items;
             ordered.sort_by_key(|c| usize::from(c.eff_side != Some(Side::Inside)));
             let area_ctx = area.take();
-            for item in ordered {
-                let eff_side = item.eff_side.unwrap_or(match op_side {
-                    Side::Inside => Side::Inside,
-                    _ => Side::Outside,
-                });
-                let single_raw = Region::new(vec![Loop::new(item.pts.clone())?])?;
-                let mut local_ctx = area_ctx.clone();
-                if let Some(c) = &mut local_ctx {
-                    c.contour_side(eff_side == Side::Inside);
-                }
-                let reg = apply_area_controls(single_raw, local_ctx.as_ref())?;
-                let mut c_cp = cp.clone();
-                c_cp.side = eff_side;
-                c_cp.climb = item.eff_climb;
-                match run_closed(&reg, &c_cp) {
+            let passes = parts::first_passes(&ordered, cp, op_side, area_ctx.as_ref(), spec_opt)?;
+            for (item, pass) in ordered.into_iter().zip(passes) {
+                let parts::FirstPass { reg, mut c_cp, eff_side, first } = pass?;
+                match first {
                     Ok(mut sub) => {
                         if let Some(m) = carried_top(
                             &super::top_stock::contour_reach(&reg, eff_side == Side::Inside, d),
@@ -342,7 +326,7 @@ pub(super) fn generate_plan(
                         ) {
                             c_cp.links.approach.material_top = Some(m);
                             max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
-                            sub = run_closed(&reg, &c_cp)?;
+                            sub = parts::run_closed(&reg, &c_cp, spec_opt)?;
                         }
                         super::contour_sketch_open::check_closed_path(&walls, Some(item), &sub, &c_cp)
                             .map_err(|error| error.after_moves(&path.moves))?;

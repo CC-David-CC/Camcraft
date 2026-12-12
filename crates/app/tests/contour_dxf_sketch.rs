@@ -31,6 +31,9 @@ mod closed_chamfer;
 // #5441: a profile in a 3+2 setup lies on the setup top plane.
 #[path = "contour_dxf_sketch/sketch_3plus2.rs"]
 mod sketch_3plus2;
+// #6729: closed sketch chains cut the same on 1 and N part threads.
+#[path = "contour_dxf_sketch/sketch_threads.rs"]
+mod sketch_threads;
 
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
