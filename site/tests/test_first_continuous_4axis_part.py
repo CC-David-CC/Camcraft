@@ -67,7 +67,7 @@ UI_STRINGS = {
     "Spindle rpm": UI + "tool_settings_grid.rs",
     "Add tool": UI + "tool_settings.rs",
     "Rotary Parallel": "crates/app/src/operation/kinds.rs",
-    "Multi-axis": "crates/app/src/operation/kinds.rs",
+    "Multi-axis": "crates/app/src/operation/kinds/section.rs",
     "Tool": UI + "op_page/header.rs",
     "Source": UI + "op_page/header.rs",
     "Rename": UI + "op_page.rs",
