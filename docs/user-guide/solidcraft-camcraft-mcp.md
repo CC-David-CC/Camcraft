@@ -107,6 +107,9 @@ final geometry. It does not replay SolidCraft's parameters, sketches or
 feature history. The current reader requires:
 
 - one final B-rep body, not multiple bodies, a mesh body or an assembly instance;
+- a body of the design's root, not a body in a component. CamCraft refuses a
+  body of a linked design, a placed copy or a moved component by name. It does
+  not apply the component's placement yet (#6707).
 - document units `mm`, `cm`, `m`, `in` or `ft` (the model has its true size in each);
 - a valid cache whose document and payload SHA-256 digests match;
 - a supported container/cache layout and `SCBREP05` body encoding.

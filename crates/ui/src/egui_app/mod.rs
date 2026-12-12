@@ -247,6 +247,7 @@ mod probe_page;
 mod plasma_page;
 mod plasma_rules_page;
 mod waterjet_page;
+mod sheet_leads_page;
 mod sheet_tabs_page;
 // #4081: the Laser Profile's page.
 mod laser_page;
@@ -442,6 +443,8 @@ mod ribbon_icon_tests;
 mod plasma_ribbon_tests;
 #[cfg(test)]
 mod waterjet_ribbon_tests;
+#[cfg(test)]
+mod sheet_leads_page_tests;
 #[cfg(test)]
 mod sheet_tabs_page_tests;
 #[cfg(test)]
