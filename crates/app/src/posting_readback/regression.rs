@@ -173,14 +173,14 @@ fn active_pattern_copies_refuse_the_read_back_plan() {
     ).expect("pattern with an active member");
     let name = pattern.name().to_owned();
     History::default().execute(&world, pattern);
-    let why = plan_of(&world).err().expect("pattern copies were accepted");
+    let why = plan_of(&world).expect_err("pattern copies were accepted");
     assert_eq!(why, format!("{name}: read-back cannot reproduce a posted pattern"));
 }
 
 #[test]
 fn work_offset_above_six_refuses_the_read_back_plan() {
     let world = golden_pocket_world(Some(6));
-    let why = plan_of(&world).err().expect("work offset above six was accepted");
+    let why = plan_of(&world).expect_err("work offset above six was accepted");
     assert_eq!(why, "Pocket1: read-back cannot compare work offset 7");
 }
 

@@ -49,8 +49,9 @@
   refusal for frames that read-back cannot reproduce. The tests are
   `suppressed_operations_with_and_without_cache_do_not_enter_the_readback_plan`,
   `clearance_and_retract_use_distinct_resolved_floors`, and
-  `transformed_writer_frames_are_not_checked_by_name`. The MCP test
-  `yawed_and_flipped_klartext_jobs_refuse_read_back_by_name` checks both entry points.
+  `transformed_writer_frames_are_not_checked_by_name`. The stock Klartext writer
+  refuses yawed and flipped work offsets before read-back. The unit test covers those
+  frame reasons with writer records.
   The plan refuses active pattern copies and offsets outside its supported range.
   `active_pattern_copies_refuse_the_read_back_plan` checks the refusal before posting.
   `work_offset_above_six_refuses_the_read_back_plan` checks the first unsupported offset.

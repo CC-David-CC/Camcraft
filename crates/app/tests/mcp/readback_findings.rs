@@ -55,32 +55,6 @@ fn a_klartext_post_reads_back_in_the_post_answer_and_in_get_readback() {
 }
 
 #[test]
-fn yawed_and_flipped_klartext_jobs_refuse_read_back_by_name() {
-    let yaw = std::f64::consts::FRAC_1_SQRT_2;
-    for (tool, args, reason) in [
-        ("set_wcs", json!({ "origin": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, yaw, yaw] }), "rotated work offset"),
-        ("set_wcs_flip", json!({ "x": true }), "flipped work offset"),
-    ] {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let mut c = client_with_face(dir.path(), KLARTEXT, Some(PICOMAX));
-        c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 35.0, "dz": 20.0 } }));
-        c.ok(tool, args);
-        let generated = c.ok("generate", json!({}));
-        assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
-        let out = dir.path().join("transformed.h");
-        let posted = c.ok("post", json!({ "output": out }));
-        assert!(std::fs::read_to_string(out).expect("Klartext file").contains("BEGIN PGM"));
-        for readback in [posted["readback"].clone(), c.ok("get_readback", json!({}))] {
-            assert_eq!(readback["verdict"], json!("not-checked"), "{reason}: {readback}");
-            assert_eq!(finding_rules(&readback), ["read-back"], "{readback}");
-            let finding = &readback["findings"][0];
-            assert_eq!(finding["severity"], json!("not-checked"), "{finding}");
-            assert!(finding["message"].as_str().is_some_and(|m| m.contains(reason)), "{finding}");
-        }
-    }
-}
-
-#[test]
 fn a_program_that_read_back_does_not_read_is_not_checked_never_passed() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut c = client_with_face(dir.path(), "Fanuc", None);
