@@ -102,6 +102,7 @@ mod fold_card;
 mod fold_shots;
 mod issues_shots;
 mod double_click_pick;
+mod pick_toggle_deselect;
 mod compass;
 mod page_layout_fold;
 mod issues_card;
@@ -189,6 +190,8 @@ mod tool_library_recipes;
 mod tool_library_recipe_speeds;
 // #3898: the copies, the add's undo step and the caches (review of #4271).
 mod tool_library_component_copies;
+// #6120: the visible "New indexable mill…" path in the tool library.
+mod tool_library_indexable;
 // #3897 (U6 of #3663): the Holders page and the mock-up gaps.
 mod tool_library_holders_ui;
 // #4338 (U12 of #3663): the holder search and the holder form.

@@ -24,6 +24,7 @@ fn face_params() -> OpParams {
         plunge_feed: 300.0,
         climb: true,
         picks: Default::default(),
+        floor_stock: 0.0,
     }
 }
 
@@ -46,9 +47,11 @@ fn post_mismatch_note_persists_in_issues_after_toast_change_and_clears_when_fixe
         CreateOperation::new(&state.world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params()).expect("op"),
     );
     state.history.execute(&state.world, LoadMachine::builtin(&state.world, "Tormach 770MX").expect("machine"));
+    state.pending.push_back(CommandKind::SelectPostNamed("Fanuc".into()));
+    state.drain_actions();
     state.generate_operation("Face1");
 
-    // Post with default Fanuc on Tormach 770MX (which names Tormach PathPilot):
+    // Post with user-picked Fanuc on Tormach 770MX (which names Tormach PathPilot):
     // succeeds with a toast warning AND a non-blocking Issues note naming both posts.
     let out = std::env::temp_dir().join(format!("camcraft-6132-post-mismatch-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
@@ -66,6 +69,7 @@ fn post_mismatch_note_persists_in_issues_after_toast_change_and_clears_when_fixe
         rows::collect(s).into_iter().any(|r| {
             r.level == Level::Note
                 && matches!(r.fix, Fix::ChoosePost(_))
+                && r.subject().is_none()
                 && r.cause.contains("Fanuc")
                 && r.cause.contains("Tormach PathPilot")
                 && r.cause.contains("Tormach 770MX")

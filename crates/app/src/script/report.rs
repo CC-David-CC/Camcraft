@@ -154,14 +154,20 @@ pub(crate) fn posted_view(
 /// operation (#2188): lists every written file and per-operation entry.
 pub(crate) fn posted_per_op_view(
     env: &mut Env,
+    dir: &std::path::Path,
+    program: &str,
     files: Vec<crate::posting::PostedFile>,
     with_program: bool,
     warning: Option<&str>,
 ) -> Value {
+    let leftover = crate::posting::leftover_files(dir, program, &files);
     let items: Vec<_> = files.iter().map(|f| (f.path.as_path(), &f.posted)).collect();
     let mut out = posted_header(env, &items);
     append_warning(&mut out, warning);
     out["files"] = json!(files.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>());
+    if !leftover.is_empty() {
+        out["leftover_files"] = json!(leftover.iter().map(|p| p.display().to_string()).collect::<Vec<_>>());
+    }
     if files.len() == 1 {
         if with_program && let Some(f) = files.first() {
             out["program"] = json!(f.posted.program);

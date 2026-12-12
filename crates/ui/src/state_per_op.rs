@@ -108,12 +108,20 @@ impl State {
                 self.post_refusal = None;
                 self.post_last_dir = Some(dir.clone());
                 let lines: usize = files.iter().map(|f| f.posted.lines).sum();
+                let leftover = posting::leftover_files(&dir, program, &files);
                 *self.status = format!(
                     "posted {} file(s), one per operation, {lines} lines in {} to {}",
                     files.len(),
                     posting::unit_word(self.units()),
                     dir.display()
                 );
+                if !leftover.is_empty() {
+                    let names: Vec<String> = leftover
+                        .iter()
+                        .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(str::to_owned))
+                        .collect();
+                    self.status = format!("{}; {} earlier file(s) left: {}", self.status, leftover.len(), names.join(", ")).into();
+                }
                 if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
                     *self.status = format!("{} - WARNING: {line}", self.status);
                 }

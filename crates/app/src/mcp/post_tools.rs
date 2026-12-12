@@ -122,7 +122,11 @@ fn select_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let previous = posting::post_ref_label(&posting::document_post_of(&env.world));
     let cmd = SelectPost::new(&env.world, next).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
-    Ok(json!({ "post": posting::post_ref_label(&posting::document_post_of(&env.world)), "previous": previous }))
+    Ok(json!({
+        "post": posting::post_ref_label(&posting::document_post_of(&env.world)),
+        "previous": previous,
+        "post_source": crate::post_source::document(&env.world).word(),
+    }))
 }
 
 fn preview_script(a: &Map<String, Value>) -> Result<(String, Option<PostRef>), String> {

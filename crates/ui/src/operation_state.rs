@@ -61,16 +61,17 @@ impl OperationState {
     /// Read the operation `e` of `w`.
     #[must_use]
     pub fn of(w: &World, e: &Entity) -> Self {
-        let (moves, warnings, refusing, notes, skipped) = model::with_toolpath(w, e, |tp| {
+        let (moves, notes, skipped) = model::with_toolpath(w, e, |tp| {
             (
                 tp.path.len(),
-                tp.warnings.len(),
-                tp.warnings.iter().filter(|x| x.blocks_post()).count(),
                 crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
                 tp.path.skipped,
             )
         })
-        .unwrap_or((0, 0, 0, 0, 0));
+        .unwrap_or((0, 0, 0));
+        let live_warnings = operation::first_traverse_entity_warnings_cached(w, e);
+        let warnings = live_warnings.len();
+        let refusing = live_warnings.iter().filter(|x| x.blocks_post()).count();
         let misfit_why = posting_family::misfit(w, e);
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));

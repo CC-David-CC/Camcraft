@@ -39,6 +39,8 @@ use super::rotary_flow_frame::{cyl_of, station, station_radial, turn_radius};
 use super::rotary_flow_unwrap::{Basis, TAU};
 use super::tilt::{AxisControl, command_axis};
 
+mod exit;
+
 /// Chord cap of one cylinder index (`rotary_links`' own clamp).
 const INDEX_CHORDS: usize = 8192;
 /// Half of the short-way unwrapping constant, spelled once.
@@ -53,6 +55,8 @@ pub(super) struct Emitter<'a> {
     r: f64,
     /// Ball-center radius of the clearance cylinder.
     clear: f64,
+    /// The raw stock's largest radius about the axis (#6323), if stated.
+    stock: Option<f64>,
     feed: f64,
     plunge_feed: f64,
     builder: Option<PathBuilder>,
@@ -76,6 +80,7 @@ impl<'a> Emitter<'a> {
             c,
             r,
             clear,
+            stock: None,
             feed,
             plunge_feed,
             builder: None,
@@ -347,22 +352,6 @@ impl<'a> Emitter<'a> {
             }
         }
         self.plunge_from(cyl, next)
-    }
-
-    /// The program's exit off a band: rapid out along the last radial
-    /// to the clearance cylinder (`rotary_links`' exit law).
-    pub(super) fn exit(&mut self, last: Point3) -> Result<(), GenError> {
-        let (v, th, _) = cyl_of(self.ax, self.basis, last);
-        let top = station(self.ax, self.basis, th, v, self.clear);
-        let pose = self.air_pose(top);
-        let tip = tip_of(top, pose, self.r);
-        {
-            let b = self.b()?;
-            b.set_axis(pose);
-            b.push(MoveKind::Rapid, tip, None);
-        }
-        self.held = pose.or(self.held);
-        Ok(())
     }
 
     /// The finished program; `notes` ride the path to the status

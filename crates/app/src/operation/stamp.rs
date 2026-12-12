@@ -53,6 +53,8 @@ pub fn current_stamp(
 thread_local! {
     /// Test seam (#5766): digest as a document saved before the salt did.
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#5617): digest as a document saved before the hidden-rest salt did.
+    static SKIP_HIDDEN_REST_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -62,6 +64,16 @@ fn skip_r_plane_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_r_plane_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_hidden_rest_salt() -> bool {
+    SKIP_HIDDEN_REST_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_hidden_rest_salt() -> bool {
     false
 }
 
@@ -157,6 +169,15 @@ fn stamp_full(
     if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning {
         h.write(b"vertical-rapid-part-4062");
     }
+    // #5617: milling Envelope and Rotary hidden-rest now reads the setup stock
+    // solid; pre-fix saved caches can hold a stale blocking Envelope warning
+    // until regenerated. Turning envelopes use `envelope_scan_turned`.
+    if matches!(kind.mode, crate::verify::Mode::Envelope | crate::verify::Mode::Rotary)
+        && kind.section != Section::Turning
+        && !skip_hidden_rest_salt()
+    {
+        h.write(b"finish-envelope-hidden-rest-stock-5617");
+    }
     // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
     if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
         h.write(b"closed-model-chamfer-arcs-4411");
@@ -242,6 +263,9 @@ fn stamp_full(
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }
+    // #5637 (holder's own outline): a Multi-Axis Deburr cache saved before the holder
+    // sweep can hold an old path or a false gouge under `OpStatus::Ok`: Stale once.
+    super::stamp_deburr_holder::salt(world, tool_name, params, &mut h);
     super::stamp_deburr::write(params, &mut h);
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
@@ -676,3 +700,6 @@ mod skin_tests;
 #[cfg(test)]
 #[path = "stamp_5681_tests.rs"]
 mod thin_stock_tests;
+#[cfg(test)]
+#[path = "stamp_5617_tests.rs"]
+mod hidden_rest_5617_tests;

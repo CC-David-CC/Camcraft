@@ -242,6 +242,8 @@ impl OpParams {
                     None => h.write_u8(0),
                 }
                 stamp_finish(h, &p.finish);
+                // #3047: the material that picks the recipe, only when on.
+                super::super::waterjet_recipe::stamp_material(world, setup, self, h);
             }
             // The laser profile (#4081): the waterjet's numbers with the
             // power in place of the abrasive delay.

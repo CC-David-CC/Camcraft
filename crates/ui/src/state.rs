@@ -94,6 +94,9 @@ pub use tool_library_dialog::{DerivedKey, RecipesView};
 #[path = "state_tool_convert.rs"]
 mod tool_convert_ui;
 pub use tool_convert_ui::ConvertView;
+#[path = "state_indexable_mill.rs"]
+mod indexable_mill_ui;
+pub use indexable_mill_ui::{IndexableMillDraft, first_compatible_insert, suggested_name};
 #[path = "state_components.rs"]
 mod components_ui;
 pub use components_ui::{
@@ -1000,6 +1003,8 @@ pub enum CommandKind {
     /// headless path arm.
     ToolListExportDialog(Option<String>),
     ToolListExportFile { setup: Option<String>, path: PathBuf },
+    /// #4590: a setup's sheet job report (a view, no history); no path asks.
+    SheetReportExport { setup: Option<String>, path: Option<PathBuf> },
     /// M7.2 D: what the program leaves, as binary STL - the traced
     /// stock's field iso-extracted. A view of the document like the
     /// sheet: no command, no history; dialog arm and headless path arm.
@@ -1214,7 +1219,7 @@ impl Default for OpUi {
             // carries this clearance into every kind, so the draft
             // default must already be the seed shape the panes display -
             // quick-add and the retype menu then say the same thing.
-            params: OpParams::Face { holes: Default::default(),
+            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(),
                 tilt: None,
                 stepover: 3.0,
                 clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
@@ -1441,6 +1446,7 @@ pub struct ToolUi {
     pub tip_diameter: f64,
     /// #3369: a form mill's outline, pilot and preset numbers.
     pub form: Option<camcraft_app::tools::FormSpec>,
+    pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
 }
 
 impl Default for ToolUi {
@@ -1521,6 +1527,7 @@ impl ToolUi {
             tip_form: t.tip_form,
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
+            indexable: t.indexable.clone(),
         }
     }
 
@@ -1612,6 +1619,7 @@ impl ToolUi {
             tip_form: self.tip_form,
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
+            indexable: self.indexable.clone(),
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -3147,6 +3155,11 @@ impl State {
         // own walk - the same one the region geometry is built through,
         // so a row's `· → ring k` cannot disagree with the preview.
         let stitched = operation::stitched_rings(&self.world, &self.op_ui.geo);
+        // #6076: the Rotary Flow's guides read as the grouped sides -
+        // the same walk generation joins the picks through, so a
+        // chip's side name is the side the program cuts with.
+        let sides = matches!(self.op_ui.params, OpParams::RotaryFlow { .. })
+            .then(|| operation::rotary_flow_sides(&self.world, &self.op_ui.geo));
         // One lens for the whole row set: chip numbers follow the
         // document's unit (M1.1); the mm law underneath is untouched.
         let unit = units::of(&self.world);
@@ -3350,6 +3363,12 @@ impl State {
                 };
                 if !missing && let Some(k) = stitched.get(gi).copied().flatten() {
                     label.push_str(&format!(" · -> ring {}", k + 1));
+                }
+                // #6076: the side the grouping gave the pick, in front
+                // of the pick's own description - the two guide slots
+                // read Side A / Side B in the grouping order.
+                if !missing && let Some(side) = sides.as_ref().and_then(|s| s.get(gi)).and_then(|s| s.as_ref()) {
+                    label = format!("{side} · {label}");
                 }
                 GeoChip {
                     sel: g.clone(),
@@ -3708,7 +3727,7 @@ impl State {
                 // this reset: a blank used to inherit the last document's
                 // script. The theme is NOT reset: it is the user's
                 // preference, not the document's (#877).
-                posting::post_set(&self.world, &PostRef::Builtin);
+                camcraft_app::post_source::reset(&self.world);
                 // #3644: the component table is the document's too; a
                 // blank holds no row of the last document (open clears it
                 // the same way).
@@ -3766,22 +3785,8 @@ impl State {
             CommandKind::PostProgramDialog => self.post_program_dialog(),
             CommandKind::PostProgramFile(path) => self.post_program_path(path),
             CommandKind::PostProgramFolder(dir) => self.post_program_folder(dir),
-            CommandKind::Undo => {
-                *self.status = if self.history.undo(&self.world) {
-                    self.doc_version += 1;
-                    String::from("undo")
-                } else {
-                    String::from("nothing to undo")
-                };
-            }
-            CommandKind::Redo => {
-                *self.status = if self.history.redo(&self.world) {
-                    self.doc_version += 1;
-                    String::from("redo")
-                } else {
-                    String::from("nothing to redo")
-                };
-            }
+            CommandKind::Undo => self.apply_undo(),
+            CommandKind::Redo => self.apply_redo(),
             CommandKind::DeleteSelected => {
                 let names = model::selected_names(&self.world);
                 let mut done = 0usize;
@@ -4554,6 +4559,7 @@ impl State {
             CommandKind::SetupSheetFile(path) => self.setup_sheet_path(path),
             CommandKind::ToolListExportDialog(setup) => self.tool_list_export_dialog(setup),
             CommandKind::ToolListExportFile { setup, path } => self.tool_list_export_path(setup.as_deref(), &path),
+            CommandKind::SheetReportExport { setup, path } => self.sheet_report_export(setup, path),
             CommandKind::ExportStockDialog => self.export_stock_dialog(),
             CommandKind::ExportStockFile(path) => self.export_stock_path(path),
         }

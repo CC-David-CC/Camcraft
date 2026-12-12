@@ -77,6 +77,7 @@ mod outline_text_tools;
 // #45: an operation's display name and its place in its setup.
 mod machine_tools;
 mod order_tools;
+mod program_entry_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
@@ -135,6 +136,8 @@ mod workholding_tools;
 mod sheet_job_tools;
 // #3543: list_tool_catalog with a kind, diameter and text filter.
 mod tool_catalog_tools;
+// #4590: the sheet job report.
+mod sheet_report_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 // #5772: pick a setup's stock source (own vs from_previous).

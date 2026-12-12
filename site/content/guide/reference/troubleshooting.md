@@ -44,6 +44,27 @@ refuses by name rather than silently picking another.
 A flag with no value (`--gpu-backend needs a value ...`, `--gpu needs an
 adapter name ...`) is refused the same way: give it one.
 
+## The desktop freezes or restarts when CamCraft opens (Linux, two GPUs)
+
+**Means.** You have more than one graphics card, and CamCraft drew its
+window on a discrete card that has no monitor plugged in, while your
+monitors are on the other card (often the one built into the processor).
+Some Wayland desktops fail to take the picture from a card that drives no
+monitor. It was seen with KDE Plasma 6.8 and an Intel Arc card on a desktop:
+the desktop logs `Vulkan device lost` and can crash, which closes every open
+window. Other programs on the same card do the same, for example `vkcube`,
+so the cause is the desktop and the graphics driver, not CamCraft.
+
+The log (`camcraft.log`) says which card was used. When a second card was
+available it also holds a line that starts `gpu: drawing on the discrete`.
+
+**Fix.** Pick the card your monitors are plugged into:
+1. Start CamCraft with `--gpu <part of its name>`, for example
+   `--gpu "UHD Graphics 630"`, or set `CAMCRAFT_GPU` to the same text. The
+   names are in the `gpu: seen` lines of the log.
+2. Or run it through X11 instead of Wayland, which keeps the discrete card:
+   `env -u WAYLAND_DISPLAY WINIT_UNIX_BACKEND=x11 camcraft`.
+
 ## GPU compute falls back to the CPU
 
 The log can report `uncaptured GPU error` or `GPU compute device lost`.

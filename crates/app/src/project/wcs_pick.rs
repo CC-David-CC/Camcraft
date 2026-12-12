@@ -8,23 +8,19 @@
 use crate::post::work_offset;
 use crate::setup_offsets::MAX_SLOT;
 
-/// #6132: document-level work offset on a setup-free document (v98).
+/// #6132: document-level work offset on a setup-free document (v99).
 /// Absent is offset 1 (every older file); an older reader must refuse a
-/// v98 file rather than silently post a picked preset at offset 1.
-pub const DOC_WORK_OFFSET_PROJECT_VERSION: u32 = 98;
+/// v99 file rather than silently post a picked preset at offset 1.
+pub const DOC_WORK_OFFSET_PROJECT_VERSION: u32 = 99;
 const _: () = assert!(
-    DOC_WORK_OFFSET_PROJECT_VERSION > super::file::WCS_FROM_PIVOT_PROJECT_VERSION,
-    "v98 (#6132) must stand above v97"
+    DOC_WORK_OFFSET_PROJECT_VERSION > super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION,
+    "v99 (#6132) must stand above v98"
 );
 
-/// Normalize conditional project version steps (v96, v97, v98) onto `PROJECT_VERSION`.
+/// Normalize conditional project version step (v99) onto `PROJECT_VERSION`.
 pub(super) fn normalize_conditional_versions(version: &mut u32) {
     let base = super::file::PROJECT_VERSION;
-    if (*version == DOC_WORK_OFFSET_PROJECT_VERSION
-        || *version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
-        || *version == super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION)
-        && *version > base
-    {
+    if *version == DOC_WORK_OFFSET_PROJECT_VERSION && *version > base {
         *version = base;
     }
 }

@@ -80,13 +80,14 @@ jobs:
       - name: Install Apple Silicon Rust target
         run: rustup target add aarch64-apple-darwin
       - name: Build Apple Silicon release binaries
-        run: cargo build --locked --release --target aarch64-apple-darwin -p camcraft-ui -p camcraft-app -p camcraft-post
+        run: cargo build --locked --release --target aarch64-apple-darwin -p camcraft-ui -p camcraft-app -p camcraft-post -p camcraft-simview
       - uses: actions/upload-artifact@v4
         with:
           name: macos-arm64-bins
           path: |
             target/aarch64-apple-darwin/release/camcraft-ui
             target/aarch64-apple-darwin/release/camcraft-cli
+            target/aarch64-apple-darwin/release/camcraft-sim
             target/aarch64-apple-darwin/release/post
           if-no-files-found: error
           retention-days: 1
@@ -113,13 +114,14 @@ jobs:
       - name: Install Intel Rust target
         run: rustup target add x86_64-apple-darwin
       - name: Build Intel release binaries
-        run: cargo build --locked --release --target x86_64-apple-darwin -p camcraft-ui -p camcraft-app -p camcraft-post
+        run: cargo build --locked --release --target x86_64-apple-darwin -p camcraft-ui -p camcraft-app -p camcraft-post -p camcraft-simview
       - uses: actions/upload-artifact@v4
         with:
           name: macos-x86_64-bins
           path: |
             target/x86_64-apple-darwin/release/camcraft-ui
             target/x86_64-apple-darwin/release/camcraft-cli
+            target/x86_64-apple-darwin/release/camcraft-sim
             target/x86_64-apple-darwin/release/post
           if-no-files-found: error
           retention-days: 1
@@ -147,9 +149,9 @@ jobs:
         env:
           INCLUDE_INTEL: ${{ inputs.intel }}
         run: |
-          chmod +x target/aarch64-apple-darwin/release/camcraft-ui target/aarch64-apple-darwin/release/camcraft-cli target/aarch64-apple-darwin/release/post
+          chmod +x target/aarch64-apple-darwin/release/camcraft-ui target/aarch64-apple-darwin/release/camcraft-cli target/aarch64-apple-darwin/release/camcraft-sim target/aarch64-apple-darwin/release/post
           if [ "$INCLUDE_INTEL" = true ]; then
-            chmod +x target/x86_64-apple-darwin/release/camcraft-ui target/x86_64-apple-darwin/release/camcraft-cli target/x86_64-apple-darwin/release/post
+            chmod +x target/x86_64-apple-darwin/release/camcraft-ui target/x86_64-apple-darwin/release/camcraft-cli target/x86_64-apple-darwin/release/camcraft-sim target/x86_64-apple-darwin/release/post
           fi
       - name: Assemble macOS app and disk image
         env:
@@ -175,6 +177,7 @@ jobs:
             suffix="macos-arm64"
           fi
           unzip -l dist/*-"${suffix}".zip | grep 'CamCraft.app/Contents/MacOS/camcraft-ui'
+          unzip -l dist/*-"${suffix}".zip | grep 'CamCraft.app/Contents/MacOS/camcraft-sim'
           unzip -l dist/*-"${suffix}".zip | grep 'CamCraft.app/Contents/Resources/examples/first-part.camproj'
           hdiutil imageinfo dist/*-"${suffix}".dmg >/dev/null
       - uses: actions/upload-artifact@v4

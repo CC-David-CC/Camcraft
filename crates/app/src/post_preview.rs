@@ -147,7 +147,7 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
         // document preview. A sample keeps its program for the author.
         Ok(out) if document && !out.warnings.is_empty() => ScriptPreview {
             errors: vec![ScriptError {
-                message: format!("post blocked - {} warning(s): {}", out.warnings.len(), out.warnings.join("; ")),
+                message: format!("post blocked - {}", crate::post_refusal_groups::warning_list(&out.warnings)),
                 line: None,
                 column: None,
             }],

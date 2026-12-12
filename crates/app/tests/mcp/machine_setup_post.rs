@@ -33,10 +33,13 @@ fn client_with_face() -> Client {
 #[test]
 fn posting_mismatched_post_on_machine_naming_its_post_warns() {
     let mut c = client_with_face();
+    // #6542: a user-picked post stays across a machine mount and keeps the machine's post offer.
+    c.ok("select_post", json!({ "post": "Haas" }));
     let mounted = c.ok("load_machine", json!({ "builtin": "Fehlmann Picomax 55 (iTNC 530)" }));
     assert_eq!(mounted["post_offer"]["post"], json!("Heidenhain Klartext"), "{mounted}");
 
-    // On Fehlmann Picomax 55, Fanuc is already refused by the manualToolChange gate.
+    // Switching to Fanuc on Fehlmann Picomax 55 is refused by the manualToolChange gate.
+    c.ok("select_post", json!({ "post": "Fanuc" }));
     let dir = tempfile::tempdir().expect("temp dir");
     let out_fanuc = dir.path().join("fanuc.nc");
     let refused = c.refused("post", json!({ "output": out_fanuc }));
@@ -65,9 +68,10 @@ fn posting_mismatched_post_on_machine_naming_its_post_warns() {
     );
 
     // On a machine with ATC naming its own post (Tormach 770MX -> Tormach PathPilot),
-    // posting with Fanuc succeeds and warns of the post mismatch.
+    // explicitly selecting Fanuc succeeds on post and warns of the post mismatch.
     let mut c2 = client_with_face();
     c2.ok("load_machine", json!({ "builtin": "Tormach 770MX" }));
+    c2.ok("select_post", json!({ "post": "Fanuc" }));
     let out_tormach_fanuc = dir.path().join("tormach_fanuc.nc");
     let posted_mismatch = c2.ok("post", json!({ "output": out_tormach_fanuc }));
     let w2 = posted_mismatch["warning"].as_str().unwrap_or_default();
@@ -97,12 +101,12 @@ fn work_offset_preset_can_be_set_without_declared_setup() {
     let nc = std::fs::read_to_string(&out).expect("read posted program");
     assert!(nc.contains("Q339=+5"), "posted Klartext program must use preset 5:\n{nc}");
 
-    // Save and reopen preserves the document work offset (written at conditional project v98).
+    // Save and reopen preserves the document work offset (written at conditional project v99).
     let proj = dir.path().join("preset5.camcraft");
     c.ok("save_project", json!({ "path": proj }));
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(&proj).expect("read saved project"))
         .expect("parse saved project JSON");
-    assert_eq!(saved["version"], json!(98), "document work offset must write project version 98: {saved}");
+    assert_eq!(saved["version"], json!(99), "document work offset must write project version 99: {saved}");
     let mut c2 = Client::new();
     c2.ok("open_project", json!({ "path": proj }));
     let out2 = dir.path().join("preset5_reopened.h");

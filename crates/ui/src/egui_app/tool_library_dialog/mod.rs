@@ -62,6 +62,7 @@ mod flutes;
 pub(crate) mod holder_view;
 pub(crate) mod help;
 pub(crate) mod holders;
+pub(crate) mod indexable_mill;
 pub(crate) mod list;
 pub(crate) mod list_header;
 mod list_rows;
