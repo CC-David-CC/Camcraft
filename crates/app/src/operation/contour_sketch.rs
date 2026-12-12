@@ -12,13 +12,11 @@ use flecs_ecs::prelude::World;
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::sketch_chains::ChainId;
-use crate::machining2d::{ContourParams, GenError, Side};
+use crate::machining2d::{self, ContourParams, GenError, Side};
 
 use super::contour_sketch_pick::collect_chains;
 use super::wcs_yaw::Rot2;
 use super::{AreaCtx, OpParams, SrcRef, apply_area_controls, stitch};
-
-mod parts;
 
 #[derive(Clone, Debug)]
 pub(super) struct ResolvedSketchChain {
@@ -285,12 +283,12 @@ pub(super) fn generate_plan(
                 c.contour_side(false);
             }
             let reg = apply_area_controls(verify_region.clone(), ctx.as_ref())?;
-            match parts::run_closed(&reg, &g_cp, spec_opt) {
+            match machining2d::closed_contour(&reg, &g_cp, spec_opt) {
                 Ok(mut sub) => {
                     if let Some(m) = carried_top(&super::top_stock::contour_reach(&reg, false, d), &sub) {
                         g_cp.links.approach.material_top = Some(m);
                         max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
-                        sub = parts::run_closed(&reg, &g_cp, spec_opt)?;
+                        sub = machining2d::closed_contour(&reg, &g_cp, spec_opt)?;
                     }
                     let only = closed_items.first().copied().filter(|_| closed_items.len() == 1);
                     super::contour_sketch_open::check_closed_path(&walls, only, &sub, &g_cp)
@@ -315,9 +313,12 @@ pub(super) fn generate_plan(
             let mut ordered = closed_items;
             ordered.sort_by_key(|c| usize::from(c.eff_side != Some(Side::Inside)));
             let area_ctx = area.take();
-            let passes = parts::first_passes(&ordered, cp, op_side, area_ctx.as_ref(), spec_opt)?;
-            for (item, pass) in ordered.into_iter().zip(passes) {
-                let parts::FirstPass { reg, mut c_cp, eff_side, first } = pass?;
+            let sides: Vec<Side> = ordered.iter().map(|i| i.eff_side.unwrap_or(match op_side { Side::Inside => Side::Inside, _ => Side::Outside })).collect();
+            let chains: Vec<machining2d::ClosedChain<'_>> = ordered.iter().zip(&sides).map(|(i, &side)| machining2d::ClosedChain { pts: &i.pts, side, climb: i.eff_climb }).collect();
+            let area_of = |raw: Region, side: Side| apply_area_controls(raw, area_ctx.clone().map(|mut c| { c.contour_side(side == Side::Inside); c }).as_ref());
+            let passes = machining2d::closed_first_passes(&chains, cp, spec_opt, area_of)?;
+            for ((item, eff_side), pass) in ordered.into_iter().zip(sides).zip(passes) {
+                let machining2d::FirstPass { region: reg, params: mut c_cp, first } = pass?;
                 match first {
                     Ok(mut sub) => {
                         if let Some(m) = carried_top(
@@ -326,7 +327,7 @@ pub(super) fn generate_plan(
                         ) {
                             c_cp.links.approach.material_top = Some(m);
                             max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
-                            sub = parts::run_closed(&reg, &c_cp, spec_opt)?;
+                            sub = machining2d::closed_contour(&reg, &c_cp, spec_opt)?;
                         }
                         super::contour_sketch_open::check_closed_path(&walls, Some(item), &sub, &c_cp)
                             .map_err(|error| error.after_moves(&path.moves))?;

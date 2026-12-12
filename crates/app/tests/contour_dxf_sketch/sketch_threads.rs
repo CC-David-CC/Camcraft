@@ -1,5 +1,5 @@
 //! #6729: closed sketch chains cut the same on 1 and N part threads.
-//! Gate map: app::operation (contour_sketch, contour_sketch::parts), camcraft_motion::parallel.
+//! Gate map: app::operation (contour_sketch), camcraft_motion::machining2d (contour_parts), camcraft_motion::parallel.
 //! Provenance: synthetic CIRCLE entities in a temp DXF, and this suite's own fixtures.
 
 use std::f64::consts::TAU;
