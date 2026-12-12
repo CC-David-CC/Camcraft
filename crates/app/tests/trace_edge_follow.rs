@@ -214,3 +214,107 @@ fn a_picked_closed_chain_takes_outside_and_inside() {
     let why = generate(&world).expect_err("a loop has no left");
     assert!(why.contains("closed loop"), "{why}");
 }
+
+/// #6509 review: every field of the edge-follow record moves the
+/// operation's stamp, so a changed record never reads as current (or as
+/// the earlier failure); a planar Trace keeps the stamp it had.
+#[test]
+fn each_edge_follow_field_moves_the_stamp() {
+    let (world, mut h) = brick();
+    traced(&world, &mut h, Some(follow(EdgeFollowSide::Right)));
+    let op = model::find_by_name(&world, "T1").and_then(|e| model::operation_of(&world, &e)).expect("op");
+    let stamp = |edge| operation::current_stamp(&world, MILL, &op.src, &trace(edge), "T1", None).expect("stamp");
+    let base = follow(EdgeFollowSide::Right);
+    let all = [
+        stamp(None),
+        stamp(Some(base)),
+        stamp(Some(EdgeFollow { radial: 6.0, ..base })),
+        stamp(Some(EdgeFollow { depth: 3.0, ..base })),
+        stamp(Some(EdgeFollow { side: EdgeFollowSide::Left, ..base })),
+        stamp(Some(EdgeFollow { keep: Some([[-10.0, -20.0], [10.0, -20.0]]), ..base })),
+        stamp(Some(EdgeFollow { keep: Some([[-10.0, -20.0], [12.0, -20.0]]), ..base })),
+    ];
+    for (i, a) in all.iter().enumerate() {
+        for b in &all[i + 1..] {
+            assert_ne!(a, b, "each record field must move the stamp: {all:?}");
+        }
+    }
+    assert_eq!(stamp(None), stamp(None), "the stamp is stable");
+}
+
+/// The move a part-hit warning names, if it names one.
+fn hit_at(w: &Warning) -> Option<usize> {
+    match w {
+        Warning::Gouge { at }
+        | Warning::RapidInPart { at }
+        | Warning::RapidInStock { at }
+        | Warning::ShankHit { at, .. }
+        | Warning::SweepHit { at, .. }
+        | Warning::HolderHit { at, .. } => Some(*at),
+        _ => None,
+    }
+}
+
+/// #6509 review (hop plane): the hop plane is checked only against the
+/// picked edges. A rapid at that plane over a taller part feature between
+/// two picked edges is judged like every other move, and it blocks the
+/// post; a hop over the feature does not.
+#[test]
+fn a_hop_through_a_taller_feature_is_judged_and_blocks_the_post() {
+    let run = |retract: f64| {
+        let world = new_world();
+        let mut h = History::default();
+        // A 40 x 40 brick (z 0..10) with a 40 x 10 wall (z 10..25) across
+        // its middle: the front and back top edges stand at z 10.
+        let mut f: Vec<_> = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0)).facets.to_vec();
+        f.extend(cube(Point3::new(-20.0, -5.0, 10.0), Point3::new(20.0, 5.0, 25.0)).facets.iter().copied());
+        h.execute(&world, ImportModel::from_mesh("plate", camcraft_app::geometry::Mesh::from_facets(f)));
+        let stock = SetStock::new(&world, camcraft_app::stock::StockShape::Box { dx: 60.0, dy: 60.0, dz: 30.0 }, Default::default());
+        h.execute(&world, stock.expect("stock"));
+        let t = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("catalog mill");
+        h.execute(&world, AddTool::new(&world, MILL, t).expect("tool"));
+        let e = model::find_by_name(&world, "plate").expect("model");
+        let feats = model::features_of(&world, &e).expect("features");
+        let picks: Vec<GeoSel> = feature::chains(&feats)
+            .into_iter()
+            .filter(|c| {
+                let p = feature::chain_points(&feats, c);
+                !c.closed
+                    && p.len() >= 2
+                    && p.iter().all(|q| (q[2] - 10.0).abs() < EPS && (q[1] - p[0][1]).abs() < EPS && (q[1].abs() - 20.0).abs() < EPS)
+            })
+            .map(|c| GeoSel { entity: "plate".into(), feature: FeatureSel::Chain(c.id) })
+            .collect();
+        assert_eq!(picks.len(), 2, "the front and back top edges");
+        let mut p = trace(Some(EdgeFollow { radial: 0.0, depth: 0.0, side: EdgeFollowSide::On, keep: None }));
+        if let OpParams::Trace { retract_z, clearance_z, top_z, .. } = &mut p {
+            *retract_z = Some(Height::fixed(retract));
+            *clearance_z = Height::fixed(40.0);
+            *top_z = Height::fixed(25.0);
+        }
+        h.execute(&world, CreateOperation::new(&world, "T1", MILL, SrcRef::Entity("plate".into()), p).expect("create"));
+        h.execute(&world, SetOperationGeometry::new(&world, "T1", picks).expect("pick"));
+        let (path, _) = generate(&world).expect("generates");
+        let warnings = judged(&world, &mut h);
+        // The hits on a sideways rapid at the hop plane that crosses the wall.
+        let crossing = warnings
+            .iter()
+            .filter_map(hit_at)
+            .filter(|&i| {
+                path.moves.get(i).is_some_and(|m| {
+                    m.kind == MoveKind::Rapid
+                        && (m.from.z - retract).abs() < 1e-6
+                        && (m.to.z - retract).abs() < 1e-6
+                        && m.from.y.min(m.to.y) < -5.0
+                        && m.from.y.max(m.to.y) > 5.0
+                })
+            })
+            .count();
+        (crossing, warnings.iter().any(Warning::blocks_post), posts(&world, &format!("hop-{retract}")))
+    };
+    let (low_hits, low_blocks, low_posts) = run(15.0);
+    assert!(low_hits > 0, "a hop at 15 mm through the 25 mm wall is a named hit");
+    assert!(low_blocks && !low_posts, "the hit blocks the post");
+    let (high_hits, _, _) = run(30.0);
+    assert_eq!(high_hits, 0, "a hop over the wall is clear");
+}

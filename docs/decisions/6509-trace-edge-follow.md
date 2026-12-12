@@ -22,10 +22,16 @@ outline (#3370, #3371).
   counter-clockwise; left of an open chain it follows the drawn direction,
   right of it the travel runs back.
 - **Depth passes.** `depth` is reached in steps of the Trace's `stepdown`.
+  A stepdown that needs more than `MAX_PASSES` (100 000) passes, and a path
+  of more than `MAX_EDGE_MOVES` (5 000 000) moves, are refused by name
+  before the path is built (review of PR #6661).
 - **The kept run.** `keep` holds two plan points. A closed loop is cut from
   the foot of the first point forward (in the travel sense) to the foot of
   the second; an open chain keeps the stretch between the two feet in its
-  drawn direction. One kept run is for one picked edge.
+  drawn direction. One kept run is for one picked edge. A kept run of a
+  closed loop is offset as an open chain in the loop's travel sense, so
+  the side sign turns with that sense: outside is the left of a clockwise
+  travel and the right of a counter-clockwise one.
 - **The gouge law.** An edge-follow Trace is not a mark: `is_mark_kind` is
   false for it and its depth law is `Keep` (the solid law, nothing
   excused). A cut into the part blocks the post unless the model shows the
@@ -33,6 +39,13 @@ outline (#3370, #3371).
   edge follow on each source that is the part: the pocket family's
   "no stock region, nothing to keep" reading does not apply, because the
   picked edges are the part's own.
+- **The hop plane.** The planner checks the hop plane only against the
+  highest point of the picked edges. A rapid at that plane over a taller
+  part feature is judged by the same solid law as each other move, and it
+  blocks the post (`a_hop_through_a_taller_feature_is_judged_and_blocks_the_post`).
+- **The stamp.** The whole edge-follow record (radius, height, side and
+  kept run) is part of the operation's generation stamp, after a tag. A
+  planar Trace keeps the stamp bytes that it had.
 - **The plunge.** Each pass rapids down to `plunge_height` over the higher
   of Top Z and the pass start, then plunges at the plunge feed. Bottom Z is
   a floor: a tip under it is refused by name.
@@ -41,8 +54,9 @@ outline (#3370, #3371).
   that does not fit the chain, an inside offset wider than the loop, a
   retract plane under the edge, and a kept run with more than one edge.
 - **File step v99.** A file whose Trace states the record writes v99, above
-  every other conditional step (v98 is #4718's floor stock step), so an older reader refuses it instead of
-  posting a planar trace that the author did not see.
+  every other conditional step (v98 is #4718's floor stock step), so an
+  older reader refuses it instead of posting a planar trace that the
+  author did not see.
 - **Old planner only.** The record is planned by the old Trace planner.
   The path kernel's Trace recipe (#4891) does not plan it yet.
 

@@ -24,7 +24,9 @@
 //!   stepdown, or at or above the edge (zero or less), is one pass.
 //! - **Refusals by name.** A tip under `floor_z`, a retract or clearance
 //!   plane under the edge, a vertical edge, a side that does not fit
-//!   the chain, and an inside offset wider than the loop.
+//!   the chain, an inside offset wider than the loop, a stepdown that
+//!   needs more than `MAX_PASSES` passes, and a path of more than
+//!   [`MAX_EDGE_MOVES`] moves.
 //! - **No mark credit.** The caller judges this path with the full solid
 //!   law: a cut into the part is a gouge unless the model shows it.
 
@@ -90,11 +92,14 @@ impl EdgeTraceParams {
         Ok(())
     }
 
-    /// The tip depths under the edge, first pass first.
-    fn depths(&self) -> Vec<f64> {
+    /// The tip depths under the edge, first pass first. A stepdown that
+    /// would need more than [`MAX_PASSES`](super::face::MAX_PASSES) passes is
+    /// refused by name before the ladder is built (#6509 review).
+    fn depths(&self) -> Result<Vec<f64>, GenError> {
         if self.depth <= self.stepdown {
-            return vec![self.depth];
+            return Ok(vec![self.depth]);
         }
+        super::face::pass_budget("stepdown", self.depth, self.stepdown)?;
         let mut out = Vec::new();
         let mut d = self.stepdown;
         while d < self.depth - SAME {
@@ -102,9 +107,14 @@ impl EdgeTraceParams {
             d += self.stepdown;
         }
         out.push(self.depth);
-        out
+        Ok(out)
     }
 }
+
+/// Most moves one edge follow may lay. Many passes over long, finely
+/// sampled edges could otherwise build a path of gigabytes; the path is
+/// refused by name before it is built.
+pub const MAX_EDGE_MOVES: usize = 5_000_000;
 
 /// Plan the edge-follow trace over `chains` (3D points in the generator's
 /// frame), each cut whole or, with `keep`, only its kept run. One `keep`
@@ -134,9 +144,18 @@ pub fn edge_trace(chains: &[Vec<Point3>], keep: Option<EdgeKeep>, p: &EdgeTraceP
             "edge follow: the retract plane {hop:.3} mm is not over the highest edge point {top:.3} mm - raise the retract and clearance heights"
         )));
     }
+    let depths = p.depths()?;
+    let points: usize = paths.iter().map(|l| l.len().saturating_add(4)).fold(0usize, |a, n| a.saturating_add(n));
+    let moves = points.saturating_mul(depths.len());
+    if moves > MAX_EDGE_MOVES {
+        return Err(GenError::Invalid(format!(
+            "edge follow: {} passes over the picked edges need about {moves} moves, more than {MAX_EDGE_MOVES} - raise the stepdown or pick less edge",
+            depths.len()
+        )));
+    }
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     for path in &paths {
-        for d in p.depths() {
+        for &d in &depths {
             pass(&mut b, path, d, hop, p)?;
         }
     }
@@ -187,7 +206,16 @@ fn axis_paths(mut e: Edge, keep: Option<EdgeKeep>, p: &EdgeTraceParams) -> Resul
     // already runs in the loop's travel sense.
     let back = !e.closed && !on && ((d > 0.0) != p.climb);
     let e = match keep {
-        Some(k) => keep_run(&e, k.from, k.to)?,
+        Some(k) => {
+            // A kept run of a closed loop is offset as an open chain (left
+            // positive) in the loop's travel sense. Outside is the left of
+            // a clockwise travel and the right of a counter-clockwise one,
+            // so the region sign turns with the sense (#6509 review).
+            if e.closed && !cw {
+                d = -d;
+            }
+            keep_run(&e, k.from, k.to)?
+        }
         None => e,
     };
     let src = walk(&e);

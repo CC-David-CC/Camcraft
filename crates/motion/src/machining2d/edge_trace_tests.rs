@@ -94,11 +94,56 @@ fn climb_outside_runs_clockwise_and_conventional_reverses() {
 #[test]
 fn depth_is_reached_in_stepdowns() {
     let p = EdgeTraceParams { depth: 5.0, stepdown: 2.0, ..params() };
-    assert_eq!(p.depths(), vec![2.0, 4.0, 5.0]);
+    assert_eq!(p.depths().unwrap(), vec![2.0, 4.0, 5.0]);
     let path = edge_trace(&[square(50.0, |_, _| 10.0)], None, &p).unwrap();
     let plunges: Vec<f64> = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to.z).collect();
     assert_eq!(plunges, vec![8.0, 6.0, 5.0]);
-    assert_eq!(EdgeTraceParams { depth: -1.0, ..params() }.depths(), vec![-1.0]);
+    assert_eq!(EdgeTraceParams { depth: -1.0, ..params() }.depths().unwrap(), vec![-1.0]);
+}
+
+/// #6509 review: a tiny stepdown is refused by name before the ladder or
+/// the path is built (it once returned 39.5 million moves).
+#[test]
+fn a_tiny_stepdown_is_refused_by_name() {
+    let p = EdgeTraceParams { depth: 5.0, stepdown: 1e-5, ..params() };
+    let err = edge_trace(&[square(5.0, |_, _| 10.0)], None, &p).unwrap_err().to_string();
+    assert!(err.contains("passes") && err.contains("stepdown"), "{err}");
+}
+
+/// Passes under the pass bound that would still lay more than
+/// `MAX_EDGE_MOVES` moves over a finely sampled edge are refused by name.
+#[test]
+fn a_path_over_the_move_bound_is_refused_by_name() {
+    let ring: Vec<Point3> = (0..=720)
+        .map(|i| {
+            let a = i as f64 * std::f64::consts::TAU / 720.0;
+            Point3::new(50.0 * a.cos(), 50.0 * a.sin(), 10.0)
+        })
+        .collect();
+    let p = EdgeTraceParams { depth: 5.0, stepdown: 1e-4, ..params() };
+    let err = edge_trace(&[ring], None, &p).unwrap_err().to_string();
+    assert!(err.contains("moves") && err.contains(&MAX_EDGE_MOVES.to_string()), "{err}");
+}
+
+/// #6509 review: a kept run of a closed loop keeps its side for each
+/// side and each travel sense (outside and inside, climb and conventional).
+#[test]
+fn a_kept_run_keeps_its_side_in_both_senses() {
+    // Mid-side ends: the run turns two corners in either travel sense.
+    let keep = EdgeKeep { from: Point2 { x: 50.0, y: 0.0 }, to: Point2 { x: -50.0, y: 0.0 } };
+    for side in [EdgeSide::Outside, EdgeSide::Inside] {
+        for climb in [true, false] {
+            let p = EdgeTraceParams { side, climb, ..params() };
+            let path = edge_trace(&[square(50.0, |_, _| 10.0)], Some(keep), &p).unwrap();
+            let want = if side == EdgeSide::Outside { 5.0 } else { -5.0 };
+            let f = feeds(&path);
+            assert!(!f.is_empty());
+            for q in &f {
+                let got = dist_to_square(*q, 50.0);
+                assert!((got - want).abs() < 0.01, "{side:?} climb={climb}: axis {q:?} is {got} from the edge, not {want}");
+            }
+        }
+    }
 }
 
 #[test]
