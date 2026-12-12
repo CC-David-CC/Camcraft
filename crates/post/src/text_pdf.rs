@@ -1,5 +1,7 @@
-//! A small PDF writer for the setup sheet (#5911): plain text pages in the
-//! built-in Courier font, A4, no outside program and no crate.
+//! A small PDF writer for text documents (#5911, first user: the setup
+//! sheet of the app): plain text pages in the built-in Courier font, A4,
+//! no outside program and no crate. It knows strings and bytes only: no
+//! document, no world.
 //! Provenance: ISO 32000-1 (PDF 1.4) file structure - header, numbered
 //! objects, cross-reference table, trailer - read from the public spec.
 

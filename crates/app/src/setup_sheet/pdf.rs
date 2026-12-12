@@ -1,11 +1,13 @@
 //! The setup sheet as a PDF (#5911): one section for each setup, the text
 //! sheet as it is, then the optional steps for a new operator. The text
 //! export is not changed.
+//! The bytes come from the text PDF writer of `camcraft-post`
+//! (`camcraft_post::text_pdf`); this file only reads the document.
 //! Provenance: our own layout over `setup_sheet::render_all`.
 
 use flecs_ecs::prelude::World;
 
-use super::{pdf_writer, render_all, steps::render_steps};
+use super::{render_all, steps::render_steps};
 use crate::setup;
 
 /// The PDF bytes of the document's setup sheets. `detailed_steps` adds the
@@ -24,5 +26,5 @@ pub fn render_pdf(world: &World, detailed_steps: bool) -> Vec<u8> {
             format!("{sheet}{}", render_steps(world, ctx))
         })
         .collect();
-    pdf_writer::build(&sections)
+    camcraft_post::text_pdf::build(&sections)
 }

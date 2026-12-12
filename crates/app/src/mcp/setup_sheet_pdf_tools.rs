@@ -11,7 +11,7 @@ use crate::script::Env;
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "export_setup_sheet_pdf",
-    description: "Write the setup sheets (one section for each setup, the text of the setup sheet export) to a PDF file. detailed_steps (default false) adds numbered steps for a new operator to each setup: tools to load, the work offset and zero point, and each tool's operations with their time. A step that the project data cannot support is left out. A file write, not a document change. Refused by name: an unwriteable path.",
+    description: "Write the setup sheets (one section for each setup, the text of the setup sheet export) to a PDF file. detailed_steps (default false) adds numbered steps for a new operator to each setup: tools to load, the work offset and zero point, and the operations in program order with their time (adjacent operations with the same tool are one step; a suppressed operation gets no step). A step that the project data cannot support is left out. A file write, not a document change. Refused by name: an unwriteable path.",
     schema: s_export,
     run: export_setup_sheet_pdf,
 }];
