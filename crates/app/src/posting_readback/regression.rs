@@ -5,9 +5,13 @@ use camcraft_gcode::readback::{Check, RuleId};
 use camcraft_gcode::{Dialect, ReferencePositions};
 
 use crate::cl::{Move, MoveKind, Toolpath};
-use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock};
+use crate::commands::{
+    AddTool, CreateOperation, CreatePatternFolder, CreateSetup, GenerateOperation, History, SetSetupPost,
+    SetSetupWorkOffset, SetStock,
+};
 use crate::geometry::Point3;
 use crate::operation::{Height, OpParams, SrcRef};
+use crate::schema::{PatternKind, PatternOrder};
 use crate::stock::StockShape;
 
 #[test]
@@ -69,9 +73,47 @@ fn transformed_writer_frames_are_not_checked_by_name() {
     }
 }
 
+fn assert_frame_refused(record: Record, reason: &str) {
+    let post = PostRef::Named(KLARTEXT.into());
+    let cps = posting::builtin_post_text(KLARTEXT).expect("shipped script");
+    let why = qualify_source(Some(&post), cps, &[record], &json!({}))
+        .expect_err("frame was not qualified");
+    assert!(why.contains(reason), "{why}");
+}
+
+#[test]
+fn part_turn_and_shift_each_refuse_read_back() {
+    let path = Toolpath::new(vec![Move::new(
+        MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 0.0, 0.0), Some(200.0),
+    )]);
+    let records = crate::post::dump(&path, &crate::post::Dump {
+        part_turn: Some([0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 5.0, 0.0, 0.0]),
+        ..Default::default()
+    });
+    for param in ["PartTurn", "PartShift"] {
+        let record = records.iter().find(|r| matches!(r, Record::Param { name, .. } if name == param))
+            .expect("writer emitted the part transform");
+        assert_frame_refused(record.clone(), "turned part");
+    }
+}
+
+#[test]
+fn part_in_spindle_refuses_read_back() {
+    let record = Record::Param { name: "PartInSpindle".into(), value: json!(2) };
+    assert_frame_refused(record, "part in the spindle");
+}
+
+#[test]
+fn each_trunnion_parameter_refuses_read_back() {
+    for param in ["TrunnionAPivot", "TrunnionWcsOffset", "TrunnionWorkDatum"] {
+        let record = Record::Param { name: param.into(), value: json!("0 0 0") };
+        assert_frame_refused(record, "trunnion setup");
+    }
+}
+
 /// A generated operation supplies the live Z settings and tool table. The cached moves use the
 /// pocket golden so the two off-plan rapids have fixed line numbers in its matching NC fixture.
-fn golden_pocket_world() -> World {
+fn golden_pocket_world(tormach_offset_slot: Option<usize>) -> World {
     let world = crate::world::new_world();
     let mut history = History::default();
     let tool = "EM-0600-4FL";
@@ -79,6 +121,12 @@ fn golden_pocket_world() -> World {
     history.execute(&world, AddTool::new(&world, tool, def).expect("tool"));
     let stock = StockShape::Box { dx: 50.0, dy: 50.0, dz: 1.0 };
     history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+    if let Some(slot) = tormach_offset_slot {
+        history.execute(&world, CreateSetup::new(&world, None, None).expect("materialize setup"));
+        let post = Some(PostRef::Named("Tormach PathPilot".into()));
+        history.execute(&world, SetSetupPost::new(&world, "Setup1", post).expect("setup post"));
+        history.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(slot)).expect("work offset"));
+    }
     let slot = OpParams::Slot {
         links: crate::links::Links::PLANAR,
         a: crate::geo2d::Point2::new(-8.0, -2.0),
@@ -115,8 +163,52 @@ fn golden_pocket_world() -> World {
 }
 
 #[test]
+fn active_pattern_copies_refuse_the_read_back_plan() {
+    let world = golden_pocket_world(None);
+    let pattern = CreatePatternFolder::new(
+        &world,
+        &PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 },
+        PatternOrder::ByTool,
+        &["Pocket1".into()],
+    ).expect("pattern with an active member");
+    let name = pattern.name().to_owned();
+    History::default().execute(&world, pattern);
+    let why = plan_of(&world).err().expect("pattern copies were accepted");
+    assert_eq!(why, format!("{name}: read-back cannot reproduce a posted pattern"));
+}
+
+#[test]
+fn work_offset_above_six_refuses_the_read_back_plan() {
+    let world = golden_pocket_world(Some(6));
+    let why = plan_of(&world).err().expect("work offset above six was accepted");
+    assert_eq!(why, "Pocket1: read-back cannot compare work offset 7");
+}
+
+#[test]
+fn read_back_refuses_a_mismatched_operation_count() {
+    let world = golden_pocket_world(None);
+    let (plan, _) = plan_of(&world).expect("the active operation has a plan");
+    assert_eq!(plan.ops.len(), 1);
+    let posted = Posted {
+        bundle_files: Vec::new(),
+        controller_review: None,
+        ops: 2,
+        lines: 2,
+        program: "0 BEGIN PGM TEST MM\n1 END PGM TEST MM\n".into(),
+        readback_source: Ok(()),
+        line_pos: Vec::new(),
+        blocks: Vec::new(),
+        not_judged: None,
+    };
+    let result = readback_of(&world, &posted);
+    assert_eq!(result.verdict, Verdict::NotChecked, "{result:?}");
+    assert_eq!(result.rows[0].rule, NOT_RUN_RULE);
+    assert!(result.rows[0].message.contains("2 posted operations with 1 planned operations"), "{result:?}");
+}
+
+#[test]
 fn clearance_and_retract_use_distinct_resolved_floors() {
-    let world = golden_pocket_world();
+    let world = golden_pocket_world(None);
     let (plan, ops) = plan_of(&world).expect("the active operation has a plan");
     let op = &plan.ops[0];
     assert_eq!((op.clearance_z, op.retract_z), (5.0, 2.0));

@@ -203,6 +203,7 @@ fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
             .ok_or_else(|| format!("{name}: read-back cannot compare work offset {wcs}"))?;
         let heights = operation::resolve_params(world, setup, Some(&op.src), &op.params)
             .map_err(|why| format!("{name}: cannot resolve posted heights: {why}"))?;
+        // The writer's frame guards reject axis flips and other transforms before we build this plan.
         let frame = PlanFrame { origin, sign: [1.0; 3] };
         let facts = OpFacts {
             name: &name,
@@ -228,6 +229,12 @@ fn readback_of(world: &World, posted: &Posted) -> ReadbackView {
         Ok(p) => p,
         Err(e) => return ReadbackView::not_checked(format!("the plan of the operations could not be built: {e}")),
     };
+    if posted.ops != plan.ops.len() {
+        return ReadbackView::not_checked(format!(
+            "read-back cannot compare {} posted operations with {} planned operations",
+            posted.ops, plan.ops.len()
+        ));
+    }
     let klartext = KlartextOptions::default();
     let input = CheckInput {
         text: &posted.program,

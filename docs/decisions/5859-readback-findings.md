@@ -49,11 +49,17 @@
   refusal for frames that read-back cannot reproduce. The tests are
   `suppressed_operations_with_and_without_cache_do_not_enter_the_readback_plan`,
   `clearance_and_retract_use_distinct_resolved_floors`, and
-  `transformed_writer_frames_are_not_checked_by_name`. The plan also refuses active pattern
-  copies. Pattern output was not exercised.
+  `transformed_writer_frames_are_not_checked_by_name`. The MCP test
+  `yawed_and_flipped_klartext_jobs_refuse_read_back_by_name` checks both entry points.
+  The plan refuses active pattern copies and offsets outside its supported range.
+  `active_pattern_copies_refuse_the_read_back_plan` checks the refusal before posting.
+  `work_offset_above_six_refuses_the_read_back_plan` checks the first unsupported offset.
+  Read-back also refuses a mismatch between the writer's and plan's operation counts, as
+  checked by `read_back_refuses_a_mismatched_operation_count`.
 - **Why:** Suppressed operations are outside the writer's program. An off-plan traverse must use
   the floor for its location in the program. A frame or pattern that changes the posted points
-  needs an equivalent plan before the comparison can judge them.
+  needs an equivalent plan before the comparison can judge them. A count mismatch means
+  the plan does not account for the program that the writer emitted.
 - **Dropped:** Using all document operations, inferring both heights from the highest rapid, and
   assuming untransformed coordinates for every setup.
 - **Cost to change:** Extend plan construction to use the writer's transforms or copy expansion.
