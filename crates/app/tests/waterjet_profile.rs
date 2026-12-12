@@ -26,6 +26,10 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::waterjet_tools::waterjet_tool;
 use camcraft_app::world::new_world;
 
+// #5858: the Waterjet Profile over a directly prepared profile.
+#[path = "waterjet_profile/prepared.rs"]
+mod prepared;
+
 const NOZZLE: &str = "Nozzle";
 
 fn ring(h: f64, z: f64) -> [Point3; 4] {

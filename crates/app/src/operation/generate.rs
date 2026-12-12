@@ -209,37 +209,21 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             || stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()),
         );
     }
-    // The waterjet cut (#1883) is its own law too: picked contours (or
-    // the model's through-silhouette) cut with the nozzle's kerf; the
-    // generator certifies its kerf and cover laws.
-    if let OpParams::WaterjetProfile(op) = &params {
+    // The waterjet cut (#1883) and the laser cut (#4081) are their own
+    // laws: picked contours (or the model's through-silhouette) cut with
+    // the nozzle's or the head's kerf; each generator certifies its kerf
+    // and cover laws. The geometry is prepared in `sheet_profile` (#5858).
+    if let OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) = &params {
         let picks = contour_sel.take().transpose()?.map(|(loops, chains, _)| (loops, chains));
-        return super::waterjet_op::generate_waterjet(
-            op,
-            &tool,
-            &hs,
+        let source = super::sheet_profile::SheetSource {
             picks,
-            || region_for_job(&mut picked_region, &mut section_z, &src, &params, &material, None),
-            (&material.facets, material.excess),
+            base: || region_for_job(&mut picked_region, &mut section_z, &src, &params, &material, None),
+            facets: &material.facets,
+            model_excess: material.excess,
             // #5107: the plate of an edge start is the setup's stock outline.
-            || stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()),
-        );
-    }
-    // The laser cut (#4081) rides the waterjet's laws under its own
-    // voice: picked contours (or the model's through-silhouette) cut
-    // with the laser head's kerf.
-    if let OpParams::LaserProfile(op) = &params {
-        let picks = contour_sel.take().transpose()?.map(|(loops, chains, _)| (loops, chains));
-        return super::laser_op::generate_laser(
-            op,
-            &tool,
-            &hs,
-            picks,
-            || region_for_job(&mut picked_region, &mut section_z, &src, &params, &material, None),
-            (&material.facets, material.excess),
-            // #5107: the plate of an edge start is the setup's stock outline.
-            || stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()),
-        );
+            plate: || super::sheet_profile::stock_plate(stock_facets.as_deref()),
+        };
+        return super::sheet_profile::generate(&params, &tool, &hs, source);
     }
     // The center punch (#4587) cuts nothing: a mark at the centre of
     // each picked circle (or each circle of the model's

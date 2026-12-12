@@ -4,9 +4,11 @@
 //! - A pass whose own C span no whole-turn shift fits in a limited C
 //!   travel is refused by the C unwind law (`cl::unwind_c`, through
 //!   `rotary_gate::stamp_spindle_c`): the standing screw bar winds
-//!   about 440 degrees per pass, past a 400-degree travel. The control
-//!   (a 720-degree travel unwinds it at the links) waits for #6703 (the
-//!   guided kernel takes #6356's exit) and carries its known-fail marker.
+//!   about 440 degrees per pass, past a 400-degree travel. A whole-turn
+//!   rewind holds every pass of C span S only on a travel of at least
+//!   S + 360 (#6703): 720 degrees still refuses the pass whose start
+//!   falls outside its window, by name; the control at 840 degrees
+//!   unwinds every pass at its links.
 //! - On the microARC's A table, a stated A travel the passes turn past
 //!   blocks the post by name (the machine check), never posted.
 //! - Lead or lag is refused (the radial pose, until #6467's shank sweep).
@@ -72,20 +74,30 @@ fn a_pass_that_spans_past_a_limited_c_travel_is_refused_by_the_unwind_law() {
 }
 
 /// The control: the same passes unwind at their clearance links on a
-/// travel that holds one pass. Red until #6703: the guided kernel's
-/// exit FEEDS out to clearance as its last move, and the unwind law
-/// reads that feed's end as cut reach, so no radial link counts as
-/// clear and the whole path is refused (safe, by name). #6356 gave
-/// Rotary Flow the exit the law knows; #6703 takes it here.
+/// travel that holds every pass. A rewind shifts C by whole turns, so
+/// a pass of C span S fits at any start angle only when the travel is
+/// at least S + 360 (#6703): 440.03 + 360 = 800.03 deg, rounded up to
+/// -420..420 (840 deg).
 #[test]
-#[ignore = "known-fail #6703 | operations | rotary_guided::refusals::a_720_degree_c_unwinds_each_guided_pass_at_its_links | a 720-degree C holds each pass"]
-fn a_720_degree_c_unwinds_each_guided_pass_at_its_links() {
-    let r = generate(&screw_on((-360.0, 360.0)));
-    // known-fail-assert
-    assert!(r.is_ok(), "a 720-degree C holds each pass: {:?}", r.as_ref().err());
+fn an_840_degree_c_unwinds_each_guided_pass_at_its_links() {
+    let r = generate(&screw_on((-420.0, 420.0)));
+    assert!(r.is_ok(), "an 840-degree C holds each pass: {:?}", r.as_ref().err());
     let (path, _) = r.expect("checked");
     let (lo, hi) = path.moves.iter().filter_map(|m| m.rotary).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c), h.max(c)));
-    assert!(lo >= -360.0 - 1e-9 && hi <= 360.0 + 1e-9, "every C inside the travel: {lo}..{hi}");
+    assert!(lo >= -420.0 - 1e-9 && hi <= 420.0 + 1e-9, "every C inside the travel: {lo}..{hi}");
+}
+
+/// #6703: 720 degrees is less than S + 360, so it holds only the passes
+/// whose start angle lands in its 280-degree window. The links are
+/// clear (the refusal names a pass between links, not a missing link):
+/// the first pass that starts outside the window is refused by name,
+/// with its own span and the travel.
+#[test]
+fn a_720_degree_c_refuses_the_guided_pass_its_window_cannot_hold() {
+    let why = generate(&screw_on((-360.0, 360.0))).map(|_| ()).expect_err("a 440-degree pass outside the 720-degree window");
+    assert!(why.contains("Rotary Guided"), "the refusal names the kind: {why}");
+    assert!(why.contains("deg (440.0"), "the refusal names the pass's own span: {why}");
+    assert!(why.contains("C travel -360.000..360.000 cannot hold it"), "the unwind law's words: {why}");
 }
 
 #[test]

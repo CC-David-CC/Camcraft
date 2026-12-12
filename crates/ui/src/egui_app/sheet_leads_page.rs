@@ -1,4 +1,5 @@
-//! The lead plan of a sheet cut (#4586) on the operation page (#5107):
+//! The lead plan of a sheet cut (#4586) on the operation page (#5107) of
+//! the plasma, waterjet and laser profiles:
 //! the lead-in and lead-out styles (with the angle of an angled lead),
 //! the corner start, the edge start, the lead overrides of single
 //! contours and the manual cut sequence, on Lead in / Lead out. Every
@@ -79,15 +80,25 @@ fn contour_row(ui: &mut Ui, label: &str, n: &mut usize) {
     prop_row(ui, label, |ui| int_range_row(ui, n, 1..=MAX_CONTOUR));
 }
 
+/// What an edge start does at the plate edge for the torch: no pierce.
+pub(super) const EDGE_TORCH: &str = "with no pierce (a hole or an open run on the plate cannot take one)";
+/// For the jet (#5107): no pierce on the plate, but the cut data has no
+/// edge start record, so the post still dwells and starts the abrasive.
+pub(super) const EDGE_JET: &str = "with no pierce on the plate (a hole or an open run on the plate cannot take one); the post still writes its pierce dwell and its valve and abrasive start at each start off the plate";
+/// For the beam (#5107): no pierce on the plate, but the post still dwells.
+pub(super) const EDGE_BEAM: &str = "with no pierce on the plate (a hole or an open run on the plate cannot take one); the post still writes its pierce dwell at each start off the plate";
+
 /// The lead plan rows of the Lead in / Lead out tab. `id` keeps the
 /// combos of each profile kind apart; `lead_in` and `lead_out` are the
-/// operation's lengths, the seed of an override's own length.
-pub(super) fn lead_plan_rows(ui: &mut Ui, u: Unit, id: &str, leads: &mut LeadPlan, lead_in: f64, lead_out: f64) {
+/// operation's lengths, the seed of an override's own length; `edge`
+/// says what an edge start does at the plate edge for this profile
+/// (`EDGE_TORCH`, `EDGE_JET`, `EDGE_BEAM`).
+pub(super) fn lead_plan_rows(ui: &mut Ui, u: Unit, id: &str, leads: &mut LeadPlan, lead_in: f64, lead_out: f64, edge: &str) {
     style_rows(ui, &format!("{id}.lead_in_style"), "Lead-in", &mut leads.style_in);
     style_rows(ui, &format!("{id}.lead_out_style"), "Lead-out", &mut leads.style_out);
     check_row(ui, "Corner start", &mut leads.corner_start);
     check_row(ui, "Edge start", &mut leads.edge_start);
-    hint(ui, "an angled lead turns from the cut's tangent to the scrap side (0 to 180 degrees); a corner start begins each contour at an outside corner with room for the leads; an edge start leads each outer contour in from off the plate, with no pierce (a hole or an open run on the plate cannot take one)");
+    hint(ui, &format!("an angled lead turns from the cut's tangent to the scrap side (0 to 180 degrees); a corner start begins each contour at an outside corner with room for the leads; an edge start leads each outer contour in from off the plate, {edge}"));
     override_rows(ui, u, id, &mut leads.contours, lead_in, lead_out);
     sequence_rows(ui, &mut leads.order);
 }
