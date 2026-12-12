@@ -202,16 +202,65 @@ pub(super) fn offset_plan(e: &Edge, d: f64) -> Result<Vec<Vec<Point2>>, GenError
     Ok(out)
 }
 
+/// Most height samples one edge follow may take, over all its picked
+/// edges (500 m of edge at [`SAMPLE`]). A long edge sampled every
+/// [`SAMPLE`] could otherwise fill memory before the move bound is read;
+/// the trace is refused by name before any edge is lifted (#6509 review).
+pub const MAX_EDGE_SAMPLES: usize = 1_000_000;
+
+/// Most foot tests (a sample against one edge segment) one edge follow
+/// may make, over all its picked edges: each sample reads every segment
+/// of its edge, so a long fine edge could otherwise run for hours.
+pub const MAX_EDGE_FOOT_TESTS: usize = 500_000_000;
+
+/// What is left of the sample and foot-test bounds while the picked
+/// edges are lifted one by one.
+pub(super) struct LiftBudget {
+    samples: usize,
+    tests: usize,
+}
+
+impl LiftBudget {
+    pub(super) fn new() -> Self {
+        Self { samples: MAX_EDGE_SAMPLES, tests: MAX_EDGE_FOOT_TESTS }
+    }
+
+    /// Take the cost of lifting `path` against `src` from the budget, or
+    /// refuse by name; returns the sample count of each segment.
+    pub(super) fn take(&mut self, path: &[Point2], src: &[Point3]) -> Result<Vec<usize>, GenError> {
+        let over = || {
+            GenError::Invalid(format!(
+                "edge follow: the picked edges need more than {MAX_EDGE_SAMPLES} height samples or {MAX_EDGE_FOOT_TESTS} edge tests - pick less edge"
+            ))
+        };
+        let mut counts = Vec::with_capacity(path.len().saturating_sub(1));
+        let mut total = 0usize;
+        for w in path.windows(2) {
+            let len = (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
+            let f = (len / SAMPLE).ceil();
+            if !f.is_finite() || f > self.samples as f64 {
+                return Err(over());
+            }
+            // In range: finite, not negative, and at most `self.samples`.
+            let n = (f as usize).max(1);
+            total = total.checked_add(n).filter(|t| *t <= self.samples).ok_or_else(over)?;
+            counts.push(n);
+        }
+        let tests = total.checked_mul(src.len()).filter(|t| *t <= self.tests).ok_or_else(over)?;
+        self.samples -= total;
+        self.tests -= tests;
+        Ok(counts)
+    }
+}
+
 /// Lift a plan-view path to the edge's height: each point (sampled at
-/// most [`SAMPLE`] apart) takes the height of its nearest foot on `src`
-/// (the higher foot of a tie). Samples that lie on one straight line in
-/// 3D (within [`STRAIGHT`]) are merged, so a straight run at one slope
-/// posts as one move.
-pub(super) fn lift(path: &[Point2], src: &[Point3]) -> Vec<Point3> {
-    let mut out = Vec::new();
-    for (k, w) in path.windows(2).enumerate() {
-        let len = (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
-        let n = ((len / SAMPLE).ceil() as usize).max(1);
+/// most [`SAMPLE`] apart; `counts` from [`LiftBudget::take`]) takes the
+/// height of its nearest foot on `src` (the higher foot of a tie).
+/// Samples that lie on one straight line in 3D (within [`STRAIGHT`]) are
+/// merged, so a straight run at one slope posts as one move.
+pub(super) fn lift(path: &[Point2], src: &[Point3], counts: &[usize]) -> Vec<Point3> {
+    let mut out = Vec::with_capacity(counts.iter().fold(1usize, |a, n| a.saturating_add(*n)));
+    for (k, (w, &n)) in path.windows(2).zip(counts).enumerate() {
         let first = if k == 0 { 0 } else { 1 };
         for j in first..=n {
             let t = j as f64 / n as f64;
@@ -226,8 +275,15 @@ pub(super) fn lift(path: &[Point2], src: &[Point3]) -> Vec<Point3> {
 /// dropped: the move then passes through it.
 const STRAIGHT: f64 = 1e-4;
 
+/// Most samples one merged move may skip (512 mm of edge at [`SAMPLE`]).
+/// Each step of a run re-checks every sample it skips, so a run without
+/// a cap costs the square of its length; a longer straight run posts as
+/// more than one move on the same line (#6509 review).
+pub(super) const MAX_RUN: usize = 1024;
+
 /// Drop the samples that lie on the straight 3D move from the last kept
 /// point to a later one; every dropped sample is checked, not only one.
+/// One move skips at most [`MAX_RUN`] samples.
 fn straighten(pts: &[Point3]) -> Vec<Point3> {
     let Some(&first) = pts.first() else {
         return Vec::new();
@@ -237,7 +293,7 @@ fn straighten(pts: &[Point3]) -> Vec<Point3> {
     let mut j = 1;
     while j < pts.len() {
         let next = j + 1;
-        let on = next < pts.len() && pts[a + 1..next].iter().all(|q| off_line(pts[a], pts[next], *q) <= STRAIGHT);
+        let on = next < pts.len() && next - a <= MAX_RUN && pts[a + 1..next].iter().all(|q| off_line(pts[a], pts[next], *q) <= STRAIGHT);
         if !on {
             out.push(pts[j]);
             a = j;

@@ -25,8 +25,10 @@
 //! - **Refusals by name.** A tip under `floor_z`, a retract or clearance
 //!   plane under the edge, a vertical edge, a side that does not fit
 //!   the chain, an inside offset wider than the loop, a stepdown that
-//!   needs more than `MAX_PASSES` passes, and a path of more than
-//!   [`MAX_EDGE_MOVES`] moves.
+//!   needs more than `MAX_PASSES` passes, picked edges that need more
+//!   than `MAX_EDGE_SAMPLES` height samples or `MAX_EDGE_FOOT_TESTS`
+//!   edge tests (read over all picked edges before any is lifted), and a path of
+//!   more than [`MAX_EDGE_MOVES`] moves.
 //! - **No mark credit.** The caller judges this path with the full solid
 //!   law: a cut into the part is a gouge unless the model shows it.
 
@@ -34,7 +36,7 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
-use super::edge_trace_geom::{edge_of, keep_run, lift, offset_plan, orient, walk, Edge, SAME};
+use super::edge_trace_geom::{edge_of, keep_run, lift, offset_plan, orient, walk, Edge, LiftBudget, SAME};
 use super::face::GenError;
 
 pub use super::edge_trace_geom::EdgeSide;
@@ -130,13 +132,25 @@ pub fn edge_trace(chains: &[Vec<Point3>], keep: Option<EdgeKeep>, p: &EdgeTraceP
             chains.len()
         )));
     }
-    let mut paths: Vec<Vec<Point3>> = Vec::new();
+    let mut plans: Vec<AxisPlan> = Vec::new();
     for c in chains {
-        let e = edge_of(c)?;
-        for plan in axis_paths(e, keep, p)? {
-            paths.push(plan);
-        }
+        plans.extend(axis_plans(edge_of(c)?, keep, p)?);
     }
+    // The sample bounds hold over all picked edges, read before any edge
+    // is lifted (#6509 review).
+    let mut budget = LiftBudget::new();
+    let counts = plans.iter().map(|a| budget.take(&a.plan, &a.src)).collect::<Result<Vec<_>, _>>()?;
+    let paths: Vec<Vec<Point3>> = plans
+        .iter()
+        .zip(&counts)
+        .map(|(a, n)| {
+            let mut l = lift(&a.plan, &a.src, n);
+            if a.back {
+                l.reverse();
+            }
+            l
+        })
+        .collect();
     let top = paths.iter().flatten().fold(f64::NEG_INFINITY, |m, q| m.max(q.z));
     let hop = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
     if hop <= top {
@@ -175,9 +189,17 @@ pub fn edge_trace(chains: &[Vec<Point3>], keep: Option<EdgeKeep>, p: &EdgeTraceP
     Ok(path)
 }
 
-/// The tool-axis paths of one edge at the edge's own height, in travel
-/// order and sense.
-fn axis_paths(mut e: Edge, keep: Option<EdgeKeep>, p: &EdgeTraceParams) -> Result<Vec<Vec<Point3>>, GenError> {
+/// One plan-view path of the tool axis, before it is lifted: the edge
+/// whose heights it takes, and whether it travels back.
+struct AxisPlan {
+    plan: Vec<Point2>,
+    src: Vec<Point3>,
+    back: bool,
+}
+
+/// The plan-view tool-axis paths of one edge, in travel order; each is
+/// lifted to the edge's own height once all are bounded.
+fn axis_plans(mut e: Edge, keep: Option<EdgeKeep>, p: &EdgeTraceParams) -> Result<Vec<AxisPlan>, GenError> {
     let on = p.side == EdgeSide::On || p.radial <= SAME;
     match (e.closed, p.side) {
         (true, EdgeSide::Left | EdgeSide::Right) => {
@@ -226,16 +248,7 @@ fn axis_paths(mut e: Edge, keep: Option<EdgeKeep>, p: &EdgeTraceParams) -> Resul
             p.radial
         )));
     }
-    Ok(plans
-        .iter()
-        .map(|pl| {
-            let mut l = lift(pl, &src);
-            if back {
-                l.reverse();
-            }
-            l
-        })
-        .collect())
+    Ok(plans.into_iter().map(|plan| AxisPlan { plan, src: src.clone(), back }).collect())
 }
 
 /// One pass over `path` (axis at edge height) with the tip `d` under it.

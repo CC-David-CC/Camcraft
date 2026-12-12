@@ -1,4 +1,5 @@
 use super::*;
+use super::super::edge_trace_geom::{MAX_EDGE_FOOT_TESTS, MAX_EDGE_SAMPLES, MAX_RUN, SAMPLE};
 use crate::cl::MoveKind;
 
 /// A square edge loop of half-width `h`, counter-clockwise, its height
@@ -123,6 +124,61 @@ fn a_path_over_the_move_bound_is_refused_by_name() {
     let p = EdgeTraceParams { depth: 5.0, stepdown: 1e-4, ..params() };
     let err = edge_trace(&[ring], None, &p).unwrap_err().to_string();
     assert!(err.contains("moves") && err.contains(&MAX_EDGE_MOVES.to_string()), "{err}");
+}
+
+/// #6509 review: an edge too long to sample is refused by name before
+/// any sample is stored, not after its samples fill memory.
+#[test]
+fn an_edge_too_long_to_sample_is_refused_by_name() {
+    let line = vec![Point3::new(0.0, 0.0, 10.0), Point3::new(1e12, 0.0, 10.0)];
+    let p = EdgeTraceParams { side: EdgeSide::On, ..params() };
+    let err = edge_trace(&[line], None, &p).unwrap_err().to_string();
+    assert!(err.contains("height samples") && err.contains(&MAX_EDGE_SAMPLES.to_string()), "{err}");
+}
+
+/// #6509 review: the sample bound holds over all picked edges together,
+/// not over each edge alone.
+#[test]
+fn the_sample_bound_holds_over_all_picked_edges() {
+    // Each line needs 600 000 samples: under the bound alone, over it
+    // together.
+    let line = |y: f64| vec![Point3::new(0.0, y, 10.0), Point3::new(3.0e5, y, 10.0)];
+    let p = EdgeTraceParams { side: EdgeSide::On, ..params() };
+    let err = edge_trace(&[line(0.0), line(10.0)], None, &p).unwrap_err().to_string();
+    assert!(err.contains("height samples"), "{err}");
+}
+
+/// #6509 review: a long edge of many points is refused by name before
+/// the foot tests (each sample against each segment) run for hours.
+#[test]
+fn an_edge_of_too_many_foot_tests_is_refused_by_name() {
+    // 100 000 points round a 10 m ring: about 125 000 samples, each
+    // tested against every segment - far over the bound.
+    let n = 100_000;
+    let ring: Vec<Point3> = (0..=n)
+        .map(|i| {
+            let a = i as f64 * std::f64::consts::TAU / n as f64;
+            Point3::new(10_000.0 * a.cos(), 10_000.0 * a.sin(), 10.0)
+        })
+        .collect();
+    let p = EdgeTraceParams { side: EdgeSide::On, ..params() };
+    let err = edge_trace(&[ring], None, &p).unwrap_err().to_string();
+    assert!(err.contains(&MAX_EDGE_FOOT_TESTS.to_string()), "{err}");
+}
+
+/// #6509 review: a long straight run merges into capped moves on its
+/// line, so merging costs no more than the run cap times its length.
+#[test]
+fn a_long_straight_run_posts_in_capped_moves_on_its_line() {
+    let line = vec![Point3::new(0.0, 0.0, 10.0), Point3::new(2000.0, 0.0, 10.0)];
+    let p = EdgeTraceParams { side: EdgeSide::On, ..params() };
+    let path = edge_trace(&[line], None, &p).unwrap();
+    let f: Vec<Point3> = feeds(&path).into_iter().filter(|q| (q.z - 8.0).abs() < 1e-9).collect();
+    assert!(f.len() >= 4 && f.len() < 10, "{} feed points on the line", f.len());
+    let cap = MAX_RUN as f64 * SAMPLE + 1e-6;
+    for w in f.windows(2) {
+        assert!(w[0].y.abs() < 1e-9 && (w[1].x - w[0].x).abs() <= cap, "{w:?}");
+    }
 }
 
 /// #6509 review: a kept run of a closed loop keeps its side for each
