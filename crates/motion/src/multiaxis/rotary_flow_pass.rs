@@ -54,25 +54,9 @@ pub(super) struct PassOut {
 // The station law lives in the frame module (#6037, the lateral
 // shift); the pass and the ramp read it from here as before.
 pub(super) use super::rotary_flow_frame::station;
-
-/// Each facet's axis-aligned box: the cheap reach screen of the
-/// drive-curve walk (curve.rs's own law), spelled for the push-out's
-/// swept corridor.
-pub(super) fn boxes_of(facets: &[Triangle]) -> Vec<[f64; 6]> {
-    facets
-        .iter()
-        .map(|f| {
-            [
-                f.a.x.min(f.b.x.min(f.c.x)),
-                f.a.y.min(f.b.y.min(f.c.y)),
-                f.a.z.min(f.b.z.min(f.c.z)),
-                f.a.x.max(f.b.x.max(f.c.x)),
-                f.a.y.max(f.b.y.max(f.c.y)),
-                f.a.z.max(f.b.z.max(f.c.z)),
-            ]
-        })
-        .collect()
-}
+// The reach screen lives in the probe module with the mesh probes
+// (#6461, #6600); callers keep reading `boxes_of` from here.
+pub(super) use super::rotary_flow_probe::boxes_of;
 
 /// Why a station has no ball center.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,6 +281,7 @@ pub(super) fn flow_pass(
         r,
         tol,
         what: "Rotary Flow: a flow pass",
+        kind: "Rotary Flow",
     };
     let mut out = PassOut {
         centers: vec![p0],
@@ -325,6 +310,8 @@ pub(super) struct Walk<'a> {
     /// The walker's own name for the chord-cap refusal: a flow pass,
     /// the spiral, or one of its seam crossings.
     pub(super) what: &'a str,
+    /// The kind's name the depth-cap refusal opens with (#6461).
+    pub(super) kind: &'a str,
 }
 
 impl Walk<'_> {
@@ -359,7 +346,7 @@ impl Walk<'_> {
             let got = self.sweep(p0, p1);
             if got.is_nan() || got < self.r - TOUCH {
                 let jump = (p1 - p0).dot(p1 - p0).sqrt();
-                return Err(GenError::invalid_at(cap_words(got, self.r, jump), p1));
+                return Err(GenError::invalid_at(cap_words(self.kind, got, self.r, jump), p1));
             }
             out.depth_capped = true;
             out.centers.push(p1);
@@ -386,10 +373,11 @@ impl Walk<'_> {
 /// that stand more than a ball radius apart are no narrow band: the
 /// floored push-out jumped over material that stands above the flow
 /// line (#6600) - an overhang, or a lobe the guides' blend crosses -
-/// and a smaller ball does not help there.
-fn cap_words(got: f64, r: f64, jump: f64) -> String {
+/// and a smaller ball does not help there. The words open with the
+/// planning kind's name (#6461).
+fn cap_words(kind: &str, got: f64, r: f64, jump: f64) -> String {
     let swept = format!(
-        "Rotary Flow: a flow chord sweeps the ball {:.4} mm off the part, inside its {r:.3} mm \
+        "{kind}: a flow chord sweeps the ball {:.4} mm off the part, inside its {r:.3} mm \
          radius, at the chord depth cap",
         got.max(0.0)
     );

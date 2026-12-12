@@ -419,6 +419,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         // #2826: the flow band's guide chains ride the same slot -
         // the WCS yaw turns them with the facets they lie on.
         OpParams::RotaryFlow { .. } => Some(drive_chains_of(world, op)),
+        // #6462: the guided passes' guides ride the same slot.
+        OpParams::RotaryGuided { .. } => Some(drive_chains_of(world, op)),
         // #1888: the deburr's picked chains ride the same slot - the
         // WCS yaw turns them with the facets they lie on.
         OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } => Some(super::deburr_picks::chains_of(world, op, exclude_edges)),

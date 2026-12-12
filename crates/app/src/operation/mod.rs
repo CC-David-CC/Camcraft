@@ -57,10 +57,7 @@ use crate::geometry::feature::{self, LoopKind};
 use crate::geometry::revision;
 use crate::geometry::slice::{self, SliceError};
 use crate::geometry::{Point3, transform_point};
-use crate::machining2d::{
-    self, ChamferParams, CircularParams, ContourParams, FaceParams, GenError, Lead, PocketParams,
-    PocketStrategy, Side, SlotParams, TraceParams,
-};
+use crate::machining2d::{self, ChamferParams, CircularParams, ContourParams, FaceParams, GenError, Lead, PocketParams, PocketStrategy, Side, SlotParams, TraceParams};
 use crate::machining3d::{self, Entry3D, Pocket3DParams};
 use crate::model;
 use crate::schema::Operation;
@@ -88,6 +85,9 @@ mod hole_digest;
 mod hole_openings;
 mod slot_fit;
 pub mod slot_floor;
+// #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
+pub mod finish3d_tool;
+mod finish3d_shaped;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
@@ -113,6 +113,9 @@ mod drill_size;
 mod hole_pick;
 mod hole_pick_order;
 pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
+// #6131: group detected holes by diameter and type; plan one op per group.
+mod hole_groups;
+pub use hole_groups::*;
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;
 // #3448: a mill names the radial holes it cannot reach.
@@ -131,6 +134,7 @@ mod slot_sketch_path;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
 mod material_source;
+mod chamfer_note;
 // #3555: Detect holes, split out of `material` (400-line law).
 mod material_holes;
 // #1071: the thread mill's major-circle rims and solid-law bores.
@@ -148,6 +152,8 @@ pub mod waterjet_op;
 mod waterjet_recipe;
 // #4081: the laser profile's seed and generation glue.
 pub mod laser_op;
+// #5858: the waterjet and laser profiles' prepared geometry.
+pub mod sheet_profile;
 // #4081: the laser profile's contours from a whole placed DXF profile.
 mod laser_sketch;
 // #4587: the center punch's seed and generation glue.
@@ -200,7 +206,7 @@ pub(crate) use probe::*;
 mod selection;
 mod deburr_picks;
 mod side_chains;
-pub use side_chains::{rotary_flow_sides, side_label};
+pub use side_chains::{rotary_flow_sides, rotary_guided_guides, side_label};
 mod contour_auto_pick;
 pub use selection::*;
 mod picks;
@@ -248,9 +254,7 @@ mod contour_sketch_pick;
 mod sketch_mark;
 mod sketch_memo;
 pub use contour_sketch_pick::{SketchChainInfo, sketch_chain_infos_fresh, sketch_z_range_fresh};
-pub use sketch_memo::{
-    display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads,
-};
+pub use sketch_memo::{display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads};
 mod contour_sketch;
 mod contour_sketch_open;
 mod contour_chain_rows;
@@ -266,10 +270,7 @@ mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
 pub(crate) mod boundary_sketch;
-pub use boundary_picks::{
-    PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop,
-    extend_to_loop_in, run_pick, toggle_run,
-};
+pub use boundary_picks::{PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop, extend_to_loop_in, run_pick, toggle_run};
 pub use boundary_ctx::op_stamp;
 use boundary_ctx::*;
 // #763: the one machining-frame seam — the composed door for an
@@ -300,6 +301,7 @@ mod cross_traverse;
 mod cross_turret;
 mod drill_reach;
 mod bore_reach;
+mod bore_rings;
 use camcraft_motion::break_through;
 pub use bore_reach::DetectedHoles;
 pub use break_through::BELOW_STOCK_NOTE;
@@ -325,6 +327,8 @@ mod rotary_window;
 pub(crate) mod spindle_law;
 pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
 mod rotary_gate;
+// #6462: the Rotary Guided generate arm.
+mod rotary_guided_arm;
 mod rotary_traverse;
 mod rotary_picks;
 mod air_law;
@@ -347,12 +351,7 @@ mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
 mod first_traverse_live;
-pub use first_traverse_live::{
-    effective_warnings as first_traverse_effective_warnings,
-    entity_warnings as first_traverse_entity_warnings,
-    entity_warnings_cached as first_traverse_entity_warnings_cached,
-    post_warnings as first_traverse_post_warnings,
-};
+pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
 mod first_traverse_posed;
 mod first_traverse_table;
 mod top_stock;

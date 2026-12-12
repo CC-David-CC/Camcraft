@@ -31,8 +31,14 @@ impl State {
     /// The status bar's "Regenerate all stale": on the worker when
     /// background generation is on, else here and now.
     pub(crate) fn regenerate_all(&mut self) {
+        self.regenerate_sparing(Vec::new());
+    }
+
+    /// #6721: as `regenerate_all`, with the Stale operations named in
+    /// `spared` left alone (`RegenerateBatch::sparing`).
+    pub(crate) fn regenerate_sparing(&mut self, spared: Vec<String>) {
         if !self.gen_jobs.background {
-            let command = RegenerateAll::new(&self.world);
+            let command = RegenerateBatch::new(&self.world).sparing(spared).run_here(&self.world);
             self.land_regenerate_all(command);
             return;
         }
@@ -43,8 +49,20 @@ impl State {
             );
             return;
         }
-        let batch = RegenerateBatch::new(&self.world);
+        let batch = RegenerateBatch::new(&self.world).sparing(spared);
         self.run_batch(batch, Instant::now());
+    }
+
+    /// Tests: a batch that runs, whose first round the test holds and sends
+    /// back through the returned sender when it chooses.
+    #[cfg(test)]
+    pub(crate) fn hold_batch_for_test(&mut self) -> (RegenerateRound, mpsc::Sender<FinishedRound>) {
+        let mut batch = RegenerateBatch::new(&self.world);
+        let round = batch.next_round(&self.world).expect("a Stale operation to regenerate");
+        let (tx, rx) = mpsc::channel();
+        let label = round_label(&round);
+        self.gen_jobs.batch = Some(BatchRun { batch, rx, started: Instant::now(), label });
+        (round, tx)
     }
 
     /// Stage the next round and give it to a worker, or land the batch

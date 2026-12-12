@@ -77,6 +77,8 @@ impl ParamsDto {
             OpParams::WaterjetProfile(op) => ParamsDto::WaterjetProfile(WaterjetDto::from_op(op)),
             OpParams::LaserProfile(op) => ParamsDto::LaserProfile(LaserDto::from_op(op)),
             OpParams::CenterPunch(op) => ParamsDto::CenterPunch(CenterPunchDto::from_op(op)),
+            // #6462: the guided passes' keys (`rotary_guided_dto`).
+            OpParams::RotaryGuided { .. } => ParamsDto::RotaryGuided(RotaryGuidedDto::from_op(p)),
             OpParams::WireContour(op) => ParamsDto::WireContour(WireContourDto::from_op(op)),
             OpParams::SinkerBurn(op) => ParamsDto::SinkerBurn(SinkerDto::from_op(op)),
             OpParams::SinkerSideBurn(op) => ParamsDto::SinkerSideBurn(SinkerSideDto::from_op(op)),
@@ -656,6 +658,7 @@ impl ParamsDto {
                 fill_openings,
                 gap_link,
                 waterlines,
+                stepdown,
                 pass_start,
                 picks,
             } => ParamsDto::Finish3D {
@@ -680,6 +683,7 @@ impl ParamsDto {
                 fill_openings: *fill_openings,
                 gap_link: (*gap_link).into(),
                 waterlines: *waterlines,
+                stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: PathPicksDto::from_picks(picks),
             },
@@ -1627,6 +1631,7 @@ impl ParamsDto {
             ParamsDto::PlasmaProfile(d) => d.to_params(),
             ParamsDto::WaterjetProfile(d) => d.to_params(),
             ParamsDto::LaserProfile(d) => d.to_params(),
+            ParamsDto::RotaryGuided(d) => d.to_params(),
             ParamsDto::CenterPunch(d) => d.to_params(),
             ParamsDto::WireContour(d) => d.to_params(),
             ParamsDto::SinkerBurn(d) => d.to_params(),
@@ -2168,6 +2173,7 @@ impl ParamsDto {
                 fill_openings,
                 gap_link,
                 waterlines,
+                stepdown,
                 pass_start,
                 picks,
             } => OpParams::Finish3D {
@@ -2192,6 +2198,7 @@ impl ParamsDto {
                 fill_openings: *fill_openings,
                 gap_link: (*gap_link).into(),
                 waterlines: *waterlines,
+                stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: picks.to_picks(),
             },

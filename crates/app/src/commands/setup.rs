@@ -87,6 +87,9 @@ pub struct CreateSetup {
     wcs: Option<(String, Location, [bool; 3])>,
     /// The active setup before this command, restored by its inverse.
     prev_active: Option<String>,
+    /// #6132: document-level work offset adopted when materializing the first setup.
+    prev_doc_work_offset: Option<usize>,
+    materializing: bool,
 }
 
 impl CreateSetup {
@@ -132,12 +135,17 @@ impl CreateSetup {
         let order = setup::next_order(world).ok_or_else(|| {
             CommandError::Invalid("cannot create setup: setup order is exhausted".into())
         })?;
+        let prev_doc_work_offset = if materializing {
+            setup::document_work_offset(world)
+        } else {
+            None
+        };
         let def = if materializing {
             SetupDef {
                 stock: STOCK_NAME.to_string(),
                 wcs: LEGACY_WCS_NAMES[0].to_string(),
                 datum_from: String::new(),
-                work_offset: None,
+                work_offset: prev_doc_work_offset,
                 part_alignment: None,
                 machine: None,
                 post: None, post_source: Default::default(),
@@ -238,6 +246,8 @@ impl CreateSetup {
             stock,
             wcs,
             prev_active: setup::stored_active(world),
+            prev_doc_work_offset,
+            materializing,
         })
     }
 
@@ -278,11 +288,17 @@ impl Command for CreateSetup {
         }
         // The new setup is the one you work in (module header: creation
         // activates; undo restores what was active).
+        if self.materializing {
+            setup::set_document_work_offset(world, None);
+        }
         setup::set_active(world, Some(self.name.clone()));
     }
 
     fn invert(&self, world: &World) {
         setup::set_active(world, self.prev_active.clone());
+        if self.materializing {
+            setup::set_document_work_offset(world, self.prev_doc_work_offset);
+        }
         if let Some(s) = &self.stock
             && let Some(e) = model::find_by_name(world, &s.name)
         {
@@ -299,34 +315,6 @@ impl Command for CreateSetup {
     }
 }
 
-/// Choose the ACTIVE setup: where new operations and new furniture
-/// join. Inert for every stamp (module header) - this command moves a
-/// cursor, not geometry.
-pub struct ActivateSetup {
-    name: Option<String>,
-    prev: Option<String>,
-}
-
-impl ActivateSetup {
-    pub fn new(world: &World, name: Option<&str>) -> Result<Self, CommandError> {
-        if let Some(n) = name
-            && !setup::exists(world, n)
-        {
-            return Err(CommandError::NotFound(n.to_string()));
-        }
-        Ok(ActivateSetup {
-            name: name.map(str::to_string),
-            prev: setup::active(world),
-        })
-    }
-}
-
-impl Command for ActivateSetup {
-    fn apply(&self, world: &World) {
-        setup::set_active(world, self.name.clone());
-    }
-
-    fn invert(&self, world: &World) {
-        setup::set_active(world, self.prev.clone());
-    }
-}
+#[path = "setup_activate.rs"]
+mod activate;
+pub use activate::ActivateSetup;
