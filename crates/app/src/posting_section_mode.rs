@@ -41,7 +41,9 @@ pub fn classify(params: &OpParams, path: &Toolpath) -> Option<SectionMode> {
         | OpParams::RotaryOffset { .. }
         // The flow band turns the work about the stated axis on
         // every pass (#2826): simultaneous, the twins' answer.
-        | OpParams::RotaryFlow { .. } => {
+        | OpParams::RotaryFlow { .. }
+        // #6462: the guided passes turn the work the same way.
+        | OpParams::RotaryGuided { .. } => {
             if post::dialect::states_live_tool(path) {
                 None
             } else {

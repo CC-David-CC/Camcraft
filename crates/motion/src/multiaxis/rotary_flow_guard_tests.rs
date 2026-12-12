@@ -40,8 +40,9 @@ fn a_radial_plunge_through_an_overhang_is_refused_as_a_plunge() {
     let boxes = boxes_of(&facets);
     // Control: the same plunge stopped 1.5 mm short of the facet is
     // proved - the refusal below is the facet's, not the move's.
-    prove_path(&plunge(15.0), &facets, &boxes, 1.0, 0.01).expect("a plunge clear of the facet is proved");
-    let e = prove_path(&plunge(11.0), &facets, &boxes, 1.0, 0.01)
+    prove_path("Rotary Flow", &plunge(15.0), &facets, &boxes, 1.0, 0.01)
+        .expect("a plunge clear of the facet is proved");
+    let e = prove_path("Rotary Flow", &plunge(11.0), &facets, &boxes, 1.0, 0.01)
         .expect_err("a plunge through the overhang is refused");
     let msg = e.to_string();
     assert!(msg.contains("(a plunge)") && msg.contains("sweeps the ball"), "{msg}");

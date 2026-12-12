@@ -17,6 +17,7 @@ mod doosan_dnm_post;
 mod end_units;
 mod fanuc_aicc;
 mod fanuc_aicc_tcpm; // #3321: AICC off at the G43.4 arm and at G31
+mod fanuc_lathe_unit_block; // #4351: G21 / G20 alone on its block
 mod fanuc_g43_z_word; // #6320: G43 H with its Z word in one block
 mod fanuc_manual_guide_blank;
 mod fanuc_mgi_blank;

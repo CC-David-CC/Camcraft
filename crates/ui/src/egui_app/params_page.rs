@@ -251,6 +251,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
                 | OpParams::RotaryParallel { .. }
                 | OpParams::RotaryOffset { .. }
                 | OpParams::RotaryFlow { .. }
+                | OpParams::RotaryGuided { .. }
         )
     {
         let axis = state.frame_cache.rotary_axis.read(
@@ -310,6 +311,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     super::multiaxis_page::fields(ui, world, params, &mut cx);
     super::multiaxis_deburr_page::fields(ui, world, params, &mut cx);
     super::rotary_page::fields(ui, world, params, &mut cx);
+    super::rotary_guided_page::fields(ui, world, params, &mut cx);
     super::turning_page::fields(ui, world, params, &mut cx);
     super::turning_more_page::fields(ui, world, params, &mut cx);
     super::hole_pick_row::row(ui, state, tab);

@@ -198,7 +198,7 @@ fn detect_for_op(env: &mut Env, a: &Map<String, Value>, op_name: &str) -> Result
         max_diameter: opt_pos_f64(a, "max_diameter")?,
         hole_type,
     };
-    let operation::DetectedHoles { params: next, skipped, undersize } =
+    let operation::DetectedHoles { params: next, skipped, undersize, counterbores } =
         operation::detect_holes_filtered(&env.world, &key, &op.params, op.setup.as_deref(), &op.src, &filter)?;
     let (holes, radial) = match &next {
         OpParams::Drill { holes, cross, .. } => (holes.len(), cross.len()),
@@ -213,6 +213,7 @@ fn detect_for_op(env: &mut Env, a: &Map<String, Value>, op_name: &str) -> Result
         "radial_holes": radial,
         "skipped": skipped,
         "undersize": undersize,
+        "counterbores": counterbores,
         "status": "stale"
     }))
 }

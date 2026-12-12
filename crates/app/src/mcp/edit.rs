@@ -276,6 +276,8 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     if let Some(t) = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e)) {
         operation::seed_helix_for_tool(&mut params, t.diameter);
         operation::seed_slot_for_tool(&mut params, t.diameter);
+        // #1531: a flat end mill or bull-nose 3D Finish starts on Waterline.
+        operation::finish3d_tool::seed_finish3d_for_tool(&mut params, t.kind);
         // #890: the feed from the tool's row for the document material;
         // an explicit params patch below still wins.
         crate::cutting_rows::seed_feed_for_tool(&env.world, &mut params, &t);

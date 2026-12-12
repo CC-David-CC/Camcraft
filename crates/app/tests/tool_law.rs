@@ -175,7 +175,8 @@ fn family_edges_spot_checks() {
     assert!(!OpType::Pocket.info().accepts(ToolKind::Drill));
     // The generators' shape doors, restated as family: ball finishing,
     // cone chamfering, the tap-form thread mill.
-    assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::BALL);
+    // #1531: 3D Finish takes a flat end mill or bull-nose in Waterline.
+    assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::FINISH_3D);
     assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Deburr.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Thread.info().tool_kinds, tool_law::THREAD_MILL);
