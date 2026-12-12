@@ -162,7 +162,7 @@ fn conflicting_definitions_of_one_tool_preserve_the_cli_destination() {
 
 #[test]
 fn milling_cutter_kinds_are_explicit_and_incompatible_tools_refuse_the_cli_save() {
-    for kind in ["flat end mill", "ball-nose", "bull-nose", "chamfer mill"] {
+    for kind in ["flat end mill", "ball-nose", "bull-nose", "chamfer mill", "thread mill"] {
         let stream = STREAM.replace("Flat end mill", kind);
         assert!(post(MCH, &stream, &Value::Null).is_ok(), "{kind}");
     }
@@ -170,6 +170,9 @@ fn milling_cutter_kinds_are_explicit_and_incompatible_tools_refuse_the_cli_save(
         let stream = STREAM.replace("Flat end mill", kind);
         assert_cli_keeps_destination("non-mill", &stream, "unsupported tool kind");
     }
+    // #6567: the probe refusal names the missing probing cycles.
+    let probe = STREAM.replace("Flat end mill", "touch probe");
+    assert_cli_keeps_destination("probe", &probe, "writes no TCH PROBE cycles");
     // #4227: a drill or a tap is a tool of this post, but only in a drilling cycle.
     for kind in ["drill", "tap"] {
         let stream = STREAM.replace("Flat end mill", kind);
