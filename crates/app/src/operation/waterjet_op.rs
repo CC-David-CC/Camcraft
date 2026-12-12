@@ -9,16 +9,14 @@
 //! practice; RS-274 / ISO 6983).
 
 use crate::cl::Toolpath;
-use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::slice;
-use crate::geometry::Triangle;
+use crate::geo2d::Region;
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 use crate::waterjet::{waterjet_profile_on_plate, LeadShape, OpenSide, WaterjetParams};
 
 use super::kinds::Carried;
-use super::material::FOOTPRINT_SAMPLES;
+use super::sheet_profile::{SheetProfile, SheetSource};
 use super::types::{JetLead, JetSide, OpParams, WaterjetOp};
 use super::ResolvedHeights;
 
@@ -101,35 +99,27 @@ pub fn waterjet_params(op: &WaterjetOp, tool: &Tool, hs: &ResolvedHeights, model
     })
 }
 
-/// Generate: `picks` is the picked contours (closed rings, open runs)
-/// when the source is a selection; otherwise `base` - the model's
-/// through-silhouette - is cut whole. The kerf may never reach
-/// `facets`' silhouette, judged with that model's excess given back.
-/// `plate` reads the outline of the setup's stock; it is called only for
-/// an edge start (#5107).
-pub(super) fn generate_waterjet(
+/// Generate: the process's own inputs first (the tool, the sheet, the
+/// kerf), then the geometry `source` prepares (#5858), then the cut.
+pub(super) fn generate_waterjet<B, P>(
     op: &WaterjetOp,
     tool: &Tool,
     hs: &ResolvedHeights,
-    picks: Option<(Vec<Loop>, Vec<Vec<Point2>>)>,
-    base: impl FnOnce() -> Result<Region, GenError>,
-    (facets, model_excess): (&[Triangle], f64),
-    plate: impl FnOnce() -> Option<Region>,
-) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let p = waterjet_params(op, tool, hs, model_excess)?;
-    let part = if facets.is_empty() {
-        Region::empty()
-    } else {
-        slice::project(facets, FOOTPRINT_SAMPLES)
-            .map_err(|e| GenError::Invalid(format!("waterjet profile: the part's silhouette is unreadable: {e}")))?
-    };
-    let (loops, chains) = match picks {
-        Some(geom) => geom,
-        None => (base()?.loops().to_vec(), Vec::new()),
-    };
-    // #5107: an edge start leads in from off the sheet (the stock outline).
-    let plate = if op.leads.edge_start { plate() } else { None };
-    let path = waterjet_profile_on_plate(&loops, &chains, &part, &p, plate.as_ref())?;
+    source: SheetSource<'_, B, P>,
+) -> Result<(Toolpath, Vec<Warning>), GenError>
+where
+    B: FnOnce() -> Result<Region, GenError>,
+    P: FnOnce() -> Option<Region>,
+{
+    let p = waterjet_params(op, tool, hs, source.model_excess)?;
+    let profile = source.prepare("waterjet profile", op.leads.edge_start)?;
+    cut_waterjet(&p, &profile)
+}
+
+/// The cut over a prepared profile (#5858): the kerf may never reach
+/// `profile.part`, judged with the model's excess `p` carries.
+pub fn cut_waterjet(p: &WaterjetParams, profile: &SheetProfile) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let path = waterjet_profile_on_plate(&profile.loops, &profile.chains, &profile.part, p, profile.plate.as_ref())?;
     Ok((path, Vec::new()))
 }
 
