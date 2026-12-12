@@ -3,7 +3,6 @@
 //! Provenance: synthetic CIRCLE entities in a temp DXF, and this suite's own fixtures.
 
 use std::f64::consts::TAU;
-use std::sync::Mutex;
 
 use camcraft_app::cl::Move;
 use camcraft_app::commands::ImportModel;
@@ -15,27 +14,16 @@ use super::*;
 
 type Cut = (Vec<Move>, Vec<String>);
 
-/// Serializes the tests that set the process part-thread limit.
-static GUARD: Mutex<()> = Mutex::new(());
-
-/// Restores the part-thread limit to its default, also after a panic.
-struct ResetThreads;
-
-impl Drop for ResetThreads {
-    fn drop(&mut self) {
-        camcraft_motion::parallel::set_part_threads(0);
-    }
+/// The pool of `n` threads the test runs in, so the result does not hang
+/// on the machine's core count.
+fn pool(n: usize) -> rayon::ThreadPool {
+    rayon::ThreadPoolBuilder::new().num_threads(n).build().expect("pool")
 }
 
-/// Run `f` with 1 part thread and with 4, and check that both give the same result.
-fn same_on_1_and_n<T: PartialEq + std::fmt::Debug>(f: impl Fn() -> T) -> T {
-    let _lock = GUARD.lock().unwrap_or_else(|e| e.into_inner());
-    let _reset = ResetThreads;
-    camcraft_motion::parallel::set_part_threads(1);
-    let serial = f();
-    camcraft_motion::parallel::set_part_threads(4);
-    assert!(rayon::current_num_threads() >= 2, "the N-thread run needs a pool of 2 or more threads");
-    let threaded = f();
+/// Run `f` on a pool of 1 thread and on a pool of 4, and check that both give the same result.
+fn same_on_1_and_n<T: PartialEq + std::fmt::Debug + Send>(f: impl Fn() -> T + Sync) -> T {
+    let serial = pool(1).install(&f);
+    let threaded = pool(4).install(&f);
     assert_eq!(serial, threaded, "1 and 4 part threads must give the same result");
     serial
 }
@@ -245,22 +233,32 @@ fn probe_closed_chain_times_on_1_and_n_threads() {
         (50.0, 110.0, 17.5), (150.0, 110.0, 17.5),
         (250.0, 110.0, 25.0), (50.0, 180.0, 25.0), (150.0, 180.0, 25.0), (250.0, 180.0, 25.0),
     ];
-    let _lock = GUARD.lock().unwrap_or_else(|e| e.into_inner());
-    let _reset = ResetThreads;
+    // One timed generation on a fresh world. It returns the time, the result and the pool size it ran in.
+    fn timed_run(circles: &[(f64, f64, f64)], lead: Lead) -> (f64, Result<Cut, String>, usize) {
+        let (dir, world, _history) = ring_world("thr-probe", circles);
+        let ids: Vec<ChainId> = ring_chains(&world).into_iter().map(|(id, _)| id).collect();
+        let op = ring_op(&ids, lead, -8.0);
+        let start = std::time::Instant::now();
+        let out = cut(&world, &op);
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        std::fs::remove_dir_all(dir).expect("remove fixture");
+        (ms, out, rayon::current_num_threads())
+    }
+    let one = pool(1);
     for (lead_name, lead) in [("default", default_lead()), ("none", Lead::None)] {
         let mut kept: Vec<Result<Cut, String>> = Vec::new();
-        for (threads_name, threads) in [("1", 1usize), ("pool", 0usize)] {
-            camcraft_motion::parallel::set_part_threads(threads);
+        for (threads_name, on_one) in [("1", true), ("pool", false)] {
             let mut times = Vec::new();
             let mut first: Option<Result<Cut, String>> = None;
+            let mut pool_seen = 0;
             for _ in 0..5 {
-                let (dir, world, _history) = ring_world("thr-probe", &circles);
-                let ids: Vec<ChainId> = ring_chains(&world).into_iter().map(|(id, _)| id).collect();
-                let op = ring_op(&ids, lead, -8.0);
-                let start = std::time::Instant::now();
-                let out = cut(&world, &op);
-                times.push(start.elapsed().as_secs_f64() * 1000.0);
-                std::fs::remove_dir_all(dir).expect("remove fixture");
+                let (ms, out, n) = if on_one {
+                    one.install(|| timed_run(&circles, lead))
+                } else {
+                    timed_run(&circles, lead)
+                };
+                times.push(ms);
+                pool_seen = n;
                 if first.is_none() {
                     first = Some(out);
                 }
@@ -270,9 +268,8 @@ fn probe_closed_chain_times_on_1_and_n_threads() {
             let median = sorted[sorted.len() / 2];
             let runs: Vec<String> = times.iter().map(|t| format!("{t:.1}")).collect();
             println!(
-                "probe 6729 lead={lead_name} threads={threads_name} runs_ms=[{}] median_ms={median:.1} pool={}",
-                runs.join(", "),
-                rayon::current_num_threads()
+                "probe 6729 lead={lead_name} threads={threads_name} runs_ms=[{}] median_ms={median:.1} pool={pool_seen}",
+                runs.join(", ")
             );
             kept.push(first.expect("five runs"));
         }

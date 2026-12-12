@@ -53,7 +53,9 @@ pub(super) fn first_passes(
     })
 }
 
-/// The first pass of one chain: its side, its region, its contour.
+/// The first pass of one chain: its side, its region, its contour. A part
+/// that starts after a cancel stops at once, because the 2D contour path has
+/// no cancel point of its own.
 fn one_pass(
     item: &ResolvedSketchChain,
     cp: &ContourParams,
@@ -61,6 +63,9 @@ fn one_pass(
     area_ctx: Option<&AreaCtx>,
     spec_opt: Option<&crate::verify::AvoidSpec>,
 ) -> Result<FirstPass, GenError> {
+    if camcraft_motion::cancel::requested() {
+        return Err(GenError::Cancelled);
+    }
     let eff_side = item.eff_side.unwrap_or(match op_side {
         Side::Inside => Side::Inside,
         _ => Side::Outside,

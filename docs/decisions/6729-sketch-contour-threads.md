@@ -14,6 +14,7 @@ A 2D Contour on picked sketch chains with an explicit side (`can_group_natural` 
 2. A part always returns `Ok`. The chain's outcome is a value in its slot, so `map_parts` never skips a later part. A refusal is such a value. A panic is caught in the part and is also a value: the refusal `PART_PANICKED`.
 3. The grouped branch, the open-chain loop and the chain order (the stable sort that puts holes first) do not change.
 4. The new code is in a child module of `contour_sketch.rs`, so `operation/mod.rs` does not change.
+5. A part that starts after a cancel returns `GenError::Cancelled` at once (`cancel::requested`, which counts no step). The 2D contour path has no cancel point of its own, so without this check each later chain would run its whole first pass after a cancel.
 
 ### Why
 
@@ -31,4 +32,4 @@ A 2D Contour on picked sketch chains with an explicit side (`can_group_natural` 
 ### Cost to change later
 
 - Low. The fold is the old loop body, so a future change to the per-chain steps edits one place.
-- A part does more work than before when an earlier chain refuses: the later chains still run their first pass, and the fold then drops the results. The output does not change.
+- A part does more work than before when an earlier chain refuses: the later chains still run their first pass, and the fold then drops the results. The output does not change. On N threads the extra wait is at most one group of parts, which is one chain when there are no more chains than threads. On 1 thread (the browser build) it is the sum of the later chains' first passes.
