@@ -42,7 +42,7 @@ pub struct MachiningMesh {
     pub positions: Vec<P3>,
     /// Triangles, counter-clockwise seen from outside.
     pub triangles: Vec<[u32; 3]>,
-    /// The record face of each triangle.
+    /// The record face of each triangle (#6594 contract): one entry per triangle, an index into the same body's `record.faces`, dropped only with its triangle (the weld).
     pub tri_face: Vec<u32>,
     /// What was asked and what was measured.
     pub report: MeshReport,
@@ -288,10 +288,10 @@ pub fn machining_mesh(
     let tris: Vec<[usize; 3]> = triangles.iter().map(|t| t.map(|i| i as usize)).collect();
     let mut volume = mesh_signed_volume(&positions, &tris).unwrap_or(f64::NAN);
     let mut triangles = triangles;
-    // An inward solid of one shell is turned outward and said by the
-    // caller from `turned_outward` (#917); a void solid, zero or NaN stays
-    // a refusal (`turn_outward`).
-    let turned_outward = turn_outward(&mut triangles, volume).map(|v| volume = v).is_some();
+    // An inward solid of one shell is turned outward here, or the reader
+    // turned it (#6304). The caller says the turn from `turned_outward`
+    // (#917). A void solid, zero or NaN stays a refusal (`turn_outward`).
+    let turned_outward = turn_outward(&mut triangles, volume).map(|v| volume = v).is_some() || solid.turned_outward;
     if !(volume.is_finite() && volume > 0.0) {
         return Err(MeshRefusal::Volume(volume));
     }

@@ -3,7 +3,7 @@
 //! Provenance: synthetic box meshes with subdivided walls; no vendor material consulted.
 
 use super::planes::{
-    FRESH_READS, LAST_SCOPE_WORK, PROVEN_FLANK_READS, SHADOW_FAULT, Scope, Sections, exhaust_scope_for_test, flank_planes,
+    FRESH_READS, LAST_SCOPE_WORK, PROVEN_FLANK_READS, READ_ONLY_DIVISOR, SHADOW_FAULT, Scope, Sections, exhaust_scope_for_test, flank_planes,
 };
 use super::ladder;
 use crate::geo2d::{Loop, Point2, Region};
@@ -90,13 +90,27 @@ fn whole_model_outside_ring_clear_of_a_dense_mesh_reads_a_bounded_number_of_plan
 fn plane_work_budget_refuses_by_name() {
     let facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
     let mut sec = Sections::with_budget(&facets, &[], 2 * facets.len());
-    assert!(sec.at(3.0).is_ok());
-    assert!(sec.at(4.0).is_ok());
-    let why = sec.at(5.0).err().expect("the third fresh plane is over budget").to_string();
+    assert!(sec.read(3.0, true).is_ok());
+    assert!(sec.read(4.0, true).is_ok());
+    let why = sec.read(5.0, true).err().expect("the third fresh plane is over budget").to_string();
     assert!(why.contains("work budget"), "named refusal: {why}");
-    assert!(sec.readable(6.0).is_err(), "a readable-only reading spends the same budget");
+    assert!(sec.read(6.0, false).is_err(), "a readable-only reading spends the same budget");
     // A plane read before the budget ran out stays readable (cached).
-    assert!(sec.at(3.0).is_ok());
+    assert!(sec.read(3.0, true).is_ok());
+}
+
+#[test]
+fn flank_to_tip_reuses_the_section_and_charges_only_the_full_allowance() {
+    let facets = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
+    let mut sec = Sections::with_budget(&facets, &[], facets.len() + facets.len() / READ_ONLY_DIVISOR);
+    FRESH_READS.with(|c| c.set(0));
+    assert!(sec.read(3.0, false).is_ok());
+    assert!(sec.read(3.0, true).is_ok());
+    assert!(sec.read(3.0, true).is_ok());
+    assert!(sec.read(4.0, false).is_ok());
+    assert_eq!(FRESH_READS.with(std::cell::Cell::get), 2);
+    let why = sec.read(4.0, true).err().expect("the next upgrade exceeds the budget");
+    assert!(why.contains("work budget"), "{why}");
 }
 
 #[test]
@@ -184,13 +198,55 @@ fn a_shadow_failure_at_a_tip_plane_still_refuses_for_a_hull_clear_ring() {
     // The tip plane of each level is read in full: section and overhead shadow.
     let facets = dense_box(30.0, 40.0, 10.0, 8);
     let ring = ring_outside();
-    SHADOW_FAULT.with(|f| f.set(true));
+    SHADOW_FAULT.with(|f| f.set(Some(8.0)));
     let mut notes = Vec::new();
     let lad = ladder(std::slice::from_ref(&ring), &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
-    SHADOW_FAULT.with(|f| f.set(false));
+    SHADOW_FAULT.with(|f| f.set(None));
     let why = lad.unread[0].as_deref().expect("a shadow failure at the tip is an unreadable plane");
     assert!(why.contains("injected shadow failure"), "{why}");
     assert!(lad.per_ring[0].is_empty());
+}
+
+#[test]
+fn a_shadow_failure_at_a_sampled_flank_refuses_for_a_hull_clear_ring() {
+    let facets = dense_box(30.0, 40.0, 10.0, 8);
+    let ring = ring_outside();
+    SHADOW_FAULT.with(|f| f.set(Some(facets[14].a.z)));
+    let mut notes = Vec::new();
+    let lad = ladder(&[ring], &facets, &[], &[8.0], 10.0, 3.0, 0.0, &mut notes);
+    SHADOW_FAULT.with(|f| f.set(None));
+    let why = lad.unread[0].as_deref().expect("a shadow failure at a sampled flank refuses");
+    assert!(why.contains("injected shadow failure"), "{why}");
+    assert!(lad.per_ring[0].is_empty());
+}
+
+#[test]
+fn shadow_failure_in_floor_search_is_an_unreadable_plane() {
+    let facets = dense_box(30.0, 40.0, 10.0, 8);
+    let ring = ring_inside();
+    SHADOW_FAULT.with(|f| f.set(Some(facets[14].a.z)));
+    let mut notes = Vec::new();
+    let lad = ladder(&[ring], &facets, &[], &[10.0, 5.0], 11.0, 3.0, 0.0, &mut notes);
+    SHADOW_FAULT.with(|f| f.set(None));
+    let why = lad.unread[0].as_deref().expect("an unreadable floor must refuse by name");
+    assert!(why.contains("injected shadow failure"), "{why}");
+    assert_eq!(lad.per_ring[0], vec![10.0]);
+    assert!(notes.iter().all(|note| !note.contains("solid below")), "{notes:?}");
+}
+
+#[test]
+fn out_of_range_shadow_facet_refuses_below_its_top() {
+    // This facet is horizontal and above the query plane. The section is empty
+    // there, but the facet cannot be represented in the shadow index.
+    let facets = [Triangle::new(
+        Point3::new(2e12, 0.0, 10.0),
+        Point3::new(2e12, 1.0, 10.0),
+        Point3::new(2e12 + 1.0, 0.0, 10.0),
+    )];
+    let mut sec = Sections::new(&facets, &[]);
+    assert!(sec.read(10.0, true).is_ok());
+    let why = sec.read(5.0, true).err().expect("the unsupported shadow refuses");
+    assert!(why.contains("overhead shadow") && why.contains("coordinate range"), "{why}");
 }
 
 /// Two touching bodies (a narrow block on a wide base), so the outline grows below Top Z.

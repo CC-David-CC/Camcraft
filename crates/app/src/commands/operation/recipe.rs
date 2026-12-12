@@ -124,6 +124,8 @@ fn has_saved_geometry(params: &OpParams) -> bool {
         // The flow band's guide chains are entity picks on the op's own
         // selection law (op.src), not params coordinates (#2826).
         | OpParams::RotaryFlow { .. }
+        // The guided passes' guides ride the same selection (#6462).
+        | OpParams::RotaryGuided { .. }
         | OpParams::Facing { .. }
         | OpParams::ProfileRough { .. }
         | OpParams::ProfileFinish { .. }

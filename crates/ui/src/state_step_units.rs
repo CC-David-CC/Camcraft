@@ -86,7 +86,7 @@ mod worker_lost_tests {
         state.step_units_waiting.push_back(StepUnitsAsk { path: PathBuf::from("waiting.step"), as_fixture: None });
         let (tx, rx) = std::sync::mpsc::channel();
         drop(tx);
-        state.import_rx = Some(rx);
+        state.import.rx = Some(rx);
         state.poll_import();
         assert!(state.status.contains("worker lost"), "{}", state.status);
         assert_eq!(state.step_units_ask.as_ref().map(|a| a.path.clone()), Some(PathBuf::from("waiting.step")));

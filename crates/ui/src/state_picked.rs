@@ -203,10 +203,10 @@ impl State {
         let result = ImportModel::from_bytes(name, data, budget);
         // A disk import may be in flight on native: its file, clock and
         // fixture binding are its own, so they are set aside around ours.
-        let held = (self.import_file.take(), self.import_started.take(), self.import_as_fixture.take());
-        self.import_started = Some(Instant::now());
+        let held = (self.import.file.take(), self.import.started.take(), self.import_as_fixture.take());
+        self.import.started = Some(Instant::now());
         self.finish_import(result);
-        (self.import_file, self.import_started, self.import_as_fixture) = held;
+        (self.import.file, self.import.started, self.import_as_fixture) = held;
     }
 
     /// The bytes twin of `open_project_path`. The document has no path

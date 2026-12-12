@@ -29,6 +29,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod brep_view;
 mod error;
 pub mod machining_mesh;
 pub mod machining_mesh_open;
@@ -55,6 +56,7 @@ mod step_assumed_unit;
 mod step_curve_guard;
 pub mod step_edge_gap;
 mod step_length_units;
+mod step_placement;
 mod step_face_winding;
 mod step_units_guard;
 pub mod step_vertex_gap;

@@ -96,6 +96,8 @@ mod layout;
 pub(crate) mod workspace;
 mod load_field;
 mod pass_start_row;
+// #1531: the 3D Finish Waterline's stepdown row.
+mod finish3d_stepdown_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).
@@ -242,11 +244,15 @@ mod holes_page;
 mod pockets_page;
 #[cfg(test)]
 pub(crate) use pockets_page::row_text as pockets_row_text;
+mod model_holes_page;
+#[cfg(test)]
+pub(crate) use model_holes_page::row_text as model_holes_row_text;
 mod probe_page;
 // #670: the Plasma Profile's page.
 mod plasma_page;
 mod plasma_rules_page;
 mod waterjet_page;
+mod sheet_leads_page;
 mod sheet_tabs_page;
 // #4081: the Laser Profile's page.
 mod laser_page;
@@ -277,6 +283,8 @@ mod op_page;
 pub(crate) mod os_quit;
 mod params_page;
 mod rotary_page;
+// #6463: Rotary Guided's fields (multiaxis_page.rs is at the line law).
+mod rotary_guided_page;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
@@ -442,6 +450,10 @@ mod ribbon_icon_tests;
 mod plasma_ribbon_tests;
 #[cfg(test)]
 mod waterjet_ribbon_tests;
+#[cfg(test)]
+mod sheet_leads_page_tests;
+#[cfg(test)]
+mod sheet_leads_jet_tests;
 #[cfg(test)]
 mod sheet_tabs_page_tests;
 #[cfg(test)]

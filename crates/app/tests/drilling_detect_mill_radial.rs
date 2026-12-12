@@ -12,6 +12,9 @@
 //! radial hole); no vendor material consulted.
 
 mod punched_bar;
+/// #6535: counterbores on a flipped setup.
+#[path = "drilling_detect_mill_radial/plate_flip.rs"]
+mod plate_flip;
 /// #3555: the same detection in a rotated (aligned) setup on a mill.
 #[path = "drilling_detect_mill_radial/setup.rs"]
 mod setup;
