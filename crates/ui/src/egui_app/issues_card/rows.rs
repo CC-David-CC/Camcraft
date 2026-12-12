@@ -57,6 +57,8 @@ pub(crate) enum Fix {
     ShowFixture(String),
     /// #5955: open the "Import failed" notice again.
     ShowImportFailure,
+    /// #6238: open the Checks tab, where the stock-sim verdict is.
+    ShowChecks,
 }
 
 impl Fix {
@@ -71,6 +73,7 @@ impl Fix {
             Fix::ToolLibrary(_) => "Open tool library",
             Fix::ShowFixture(_) => "Show fixture",
             Fix::ShowImportFailure => "Show details",
+            Fix::ShowChecks => "Show checks",
         }
     }
 }
@@ -96,6 +99,7 @@ impl IssueRow {
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
             | Fix::ShowImportFailure
+            | Fix::ShowChecks
             | Fix::ToolLibrary(_) => None,
         })
     }
@@ -111,6 +115,7 @@ impl IssueRow {
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
+            Fix::ShowChecks => Some("Post"),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
     }
@@ -267,6 +272,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     fixture_rows(state, &mut out);
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
+    super::sim_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
     out.sort_by_key(|r| r.level);

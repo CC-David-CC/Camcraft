@@ -103,6 +103,7 @@ pub(super) fn flow_ramp(
         r,
         tol,
         what: "Rotary Flow: the spiral seam",
+        kind: "Rotary Flow",
     };
     // The last point held in a local: the walk appends behind it, and
     // a ramp always appends at least its endpoint - no panic on a

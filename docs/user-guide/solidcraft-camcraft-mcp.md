@@ -125,6 +125,10 @@ Then use that STEP path for the CamCraft import and link below.
 Export only the intended part when the design has other bodies; use
 SolidCraft's `bodies` export filter with the actual body names. STEP is a
 geometry hand-off, not a parametric or cross-app history transfer.
+A STEP copy of a design with components (a linked design, a placed copy or a
+moved component) is an assembly STEP file. CamCraft refuses it by name when
+the assembly moves, turns or repeats a part, because it does not apply
+assembly placements yet (#6707).
 
 ### 2. Import and inspect the link in CamCraft
 

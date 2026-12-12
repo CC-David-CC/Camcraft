@@ -71,6 +71,12 @@ pub const ROUGH_MILLS: &[ToolKind] = &[ToolKind::EndMill, ToolKind::BallNose, To
 /// refuses a non-ball at its door - the table says the same, earlier.
 pub const BALL: &[ToolKind] = &[ToolKind::BallNose];
 
+/// 3D Finish (#1531): the ball in every pattern, and a flat end mill or a
+/// bull-nose in the Waterline pattern only (`finish3d_tool` says which
+/// pattern, by name). The ball stays first: it is the kind a refusal
+/// suggests from the catalog.
+pub const FINISH_3D: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
+
 /// Lathe nose kinds (Facing, Profile Rough/Finish, Chamfering, Taper and
 /// Multi-Pass Turning): the insert's nose circle is the cut.
 pub const INSERT: &[ToolKind] = &[ToolKind::Turning];

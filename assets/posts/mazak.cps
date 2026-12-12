@@ -1239,6 +1239,13 @@ function onProbeGuard() {
     if (has(from[ai]) && Math.abs(to[ai] - from[ai]) < 1e-6) continue;  // an axis that holds still
     moving.push(ai);
   }
+  // #6704: no axis moves - the tool already stands at the target, so
+  // there is nothing to protect. A G31 here would be the one skip block
+  // with no IF..GOTO check; none is written, and no label is taken.
+  if (moving.length == 0) {
+    note("PROTECTED PROBE MOVE OF NO LENGTH - NOT WRITTEN");
+    return;
+  }
   var labels = probeLabels(moving.length, "a protected probe move (G31)");
   if (!labels) return;
   block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);

@@ -279,3 +279,25 @@ fn mazak_touch_label_past_n99999_after_91k_numbered_blocks_is_refused() {
         assert!(!over.program.contains(kept), "refused, so no `{kept}` is written");
     }
 }
+
+/// #6704: a protected probe move (`GUARD`) that moves no axis. The tool
+/// already stands at its target after the move to its start, so there
+/// is nothing to protect: no G31 is written (a bare G31 with no
+/// `IF..GOTO` check was the one unchecked skip path), no alarm label is
+/// taken, and a note says why. A guard that moves one axis keeps its G31
+/// and its one check.
+#[test]
+fn mazak_guard_that_moves_no_axis_writes_no_g31() {
+    let post = |probe: &str| engine::run_with(MAZAK, &Value::Null, &numbered_probe_stream(0, probe), &Value::Null).expect("post engine");
+    let still = post("GUARD 0 0 5000 F 300000");
+    assert!(still.warnings.is_empty(), "nothing is refused: {:?}", still.warnings);
+    let p = &still.program;
+    assert!(!p.lines().any(|l| l.split_whitespace().any(|w| w == "G31")), "no G31 for a move of no length:\n{p}");
+    assert!(!p.contains("GOTO") && !p.contains("#3000="), "no check and no alarm label is taken:\n{p}");
+    assert!(p.contains("(PROTECTED PROBE MOVE OF NO LENGTH - NOT WRITTEN)"), "a note says why:\n{p}");
+    let one = post("GUARD 0 0 1000 F 300000");
+    let q = &one.program;
+    assert_eq!(q.lines().filter(|l| l.split_whitespace().any(|w| w == "G31")).count(), 1, "a guard that moves Z keeps its G31:\n{q}");
+    assert_eq!(q.lines().filter(|l| l.contains("GOTO")).count(), 1, "and its one check:\n{q}");
+    assert!(!q.contains("NO LENGTH"), "no note for a move with length:\n{q}");
+}

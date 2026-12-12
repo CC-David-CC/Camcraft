@@ -88,6 +88,9 @@ mod hole_digest;
 mod hole_openings;
 mod slot_fit;
 pub mod slot_floor;
+// #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
+pub mod finish3d_tool;
+mod finish3d_shaped;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
@@ -130,6 +133,7 @@ mod slot_sketch_path;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
 mod material_source;
+mod chamfer_note;
 // #3555: Detect holes, split out of `material` (400-line law).
 mod material_holes;
 // #1071: the thread mill's major-circle rims and solid-law bores.
@@ -199,7 +203,7 @@ pub(crate) use probe::*;
 mod selection;
 mod deburr_picks;
 mod side_chains;
-pub use side_chains::{rotary_flow_sides, side_label};
+pub use side_chains::{rotary_flow_sides, rotary_guided_guides, side_label};
 mod contour_auto_pick;
 pub use selection::*;
 mod picks;
@@ -299,6 +303,7 @@ mod cross_traverse;
 mod cross_turret;
 mod drill_reach;
 mod bore_reach;
+mod bore_rings;
 use camcraft_motion::break_through;
 pub use bore_reach::DetectedHoles;
 pub use break_through::BELOW_STOCK_NOTE;
@@ -324,6 +329,8 @@ mod rotary_window;
 pub(crate) mod spindle_law;
 pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
 mod rotary_gate;
+// #6462: the Rotary Guided generate arm.
+mod rotary_guided_arm;
 mod rotary_traverse;
 mod rotary_picks;
 mod air_law;
