@@ -56,6 +56,7 @@ fn contour(comp: Compensation) -> OpParams {
         finish: None,
         finish_feed: None,
         picks: Default::default(),
+        floor_stock: 0.0,
     }
 }
 

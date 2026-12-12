@@ -214,11 +214,11 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
 pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
-    // Raw operations can reach generation without the Create/Edit doors.
-    // Refuse picked Chamfer combinations before a machining frame is built.
-    if matches!(op.params, OpParams::Chamfer2D { .. })
-        && let Some(why) = op.params.pick_refusal()
-    {
+    // Raw operations can reach generation without the Create/Edit doors:
+    // refuse picked Chamfer combinations before a machining frame is built,
+    // and (#4855) a loaded swarf tolerance past its bound, by name.
+    let chamfer = matches!(op.params, OpParams::Chamfer2D { .. }).then(|| op.params.pick_refusal()).flatten();
+    if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
@@ -419,6 +419,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         // #2826: the flow band's guide chains ride the same slot -
         // the WCS yaw turns them with the facets they lie on.
         OpParams::RotaryFlow { .. } => Some(drive_chains_of(world, op)),
+        // #6462: the guided passes' guides ride the same slot.
+        OpParams::RotaryGuided { .. } => Some(drive_chains_of(world, op)),
         // #1888: the deburr's picked chains ride the same slot - the
         // WCS yaw turns them with the facets they lie on.
         OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } => Some(super::deburr_picks::chains_of(world, op, exclude_edges)),
@@ -588,12 +590,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     Ok(GenJob {
         op_name: op_name.to_owned(),
+        params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
         tool,
         body,
         neck,
         lathe_body,
         tool_name: op.tool.clone(),
-        params: op.params.clone(),
         src: op.src.clone(),
         material,
         frame,

@@ -87,6 +87,8 @@ pub mod post_preview;
 pub mod post_store;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;
+// #6126: a long warning list of a blocked post, grouped.
+pub mod post_refusal_groups;
 // #2950: the browser's own .mch and .cps files, kept for the session.
 pub use camcraft_post::session_files;
 // #530: the op-family door at post; #5489: `misfit` flags one op.

@@ -153,6 +153,9 @@ Actions runs only on a pushed release tag (`release.yml`).
   what was dropped.
 - [Machine onboarding](docs/MACHINE-ONBOARDING.md): source facts, registration,
   software-test seams, and current limitations for machine definitions/posts.
+- [2D Contour on a whole model](docs/user-guide/contour-whole-model.md): how
+  the contour follows lower outlines, the thin strip of a slow chamfer, and
+  its notes.
 - [SolidCraft and CamCraft over MCP](docs/user-guide/solidcraft-camcraft-mcp.md):
   one external agent, a local CAD-to-CAM walkthrough, and cross-app safety limits.
 - `AGENTS.md`: engineering rules (clean-room protocol, the never-crash /

@@ -28,6 +28,7 @@ mod medial;
 mod side_offset;
 // #4732: the convex loop of one contribution to `Region::union_all`.
 mod hull;
+mod union_all;
 // #2771: the loop type, and the display triangulation (hole bridge, ear clipper).
 mod ear_clip;
 mod ring;
@@ -143,18 +144,32 @@ impl Region {
         //    sketch input (`new`) refuse rather than half-compute (Prime
         //    Directive); for slicer output (`from_slices`) the even-odd
         //    decomposition IS the canonical reading, so keep the pieces.
-        //    A simple loop yields exactly one path either way.
-        let mut simple: Vec<Loop> = Vec::new();
+        //    A simple loop yields exactly one path either way. A strictly
+        //    convex single-turn quantized polygon cannot cross itself, so
+        //    skip the per-loop Clipper pass for it.
+        let mut simple: Vec<Loop> = if parity { Vec::with_capacity(loops.len()) } else { Vec::new() };
+        let mut units: Vec<Paths64> = if parity { Vec::new() } else { Vec::with_capacity(loops.len()) };
         for l in &loops {
-            let dec = union_subjects_64(&vec![l.to_path64()?], FillRule::EvenOdd);
+            let path = l.to_path64()?;
+            if !decompose_crossings && union_all::is_simple_convex_ccw(&path) {
+                if parity {
+                    simple.push(Loop::from_path64(&path));
+                } else {
+                    units.push(vec![path]);
+                }
+                continue;
+            }
+            let dec = union_subjects_64(&vec![path], FillRule::EvenOdd);
             if dec.len() > 1 && !decompose_crossings {
                 return Err(GeoError::Invalid("loop crosses itself".into()));
             }
-            for o in dec {
-                let o = Loop::from_path64(&o);
-                if o.pts.len() >= 3 {
-                    simple.push(o);
+            let filtered: Paths64 = dec.into_iter().filter(|o| o.len() >= 3).collect();
+            if parity {
+                for o in filtered {
+                    simple.push(Loop::from_path64(&o));
                 }
+            } else if !filtered.is_empty() {
+                units.push(filtered);
             }
         }
         // 2. Orient by nesting depth: even depth CCW (material), odd CW
@@ -163,8 +178,8 @@ impl Region {
         //    union fuses them), not as a hole punched in the first.
         //    `union_all` skips this step entirely: its loops are all
         //    material by contract, so nesting is coverage, never a hole.
-        let oriented: Vec<Loop> = if parity {
-            simple
+        if parity {
+            let oriented: Vec<Loop> = simple
                 .iter()
                 .enumerate()
                 .map(|(i, l)| {
@@ -183,15 +198,13 @@ impl Region {
                         }
                     }
                 })
-                .collect()
-        } else {
-            simple
-        };
-        // 3. Fuse: overlapping outers become one material; nesting stays.
-        Ok(Self::from_paths(union_subjects_64(
-            &to_paths(&oriented)?,
-            FillRule::NonZero,
-        )))
+                .collect();
+            return Ok(Self::from_paths(union_subjects_64(
+                &to_paths(&oriented)?,
+                FillRule::NonZero,
+            )));
+        }
+        Ok(Self::from_paths(union_all::fuse_units(units)))
     }
 
     pub fn empty() -> Region {

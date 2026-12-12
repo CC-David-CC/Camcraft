@@ -216,7 +216,8 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
             bodies.extend(body);
             let classes =
                 if struck.contains(&name) { vec![crate::viewport::STRUCK_CLASS; verts.len()] } else { Vec::new() };
-            GpuPart { verts, selected: model::is_selected(&state.world, &entity), stock: false, fill: false, classes }
+            let source = camcraft_app::pick::source_partition(&state.world, &entity); // #6582: the wire's source faces
+            GpuPart { source, verts, selected: model::is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
     drop(models);
@@ -231,6 +232,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
             // `machined::vertex_classes`; plain material until judged), and
             // the GPU eye, when it traces, still paints over the slot.
             (_, Some(mesh)) => parts.push(GpuPart {
+                source: None,
                 verts: turned_tris(state, &mesh, Some((Arc::as_ptr(&mesh) as u64, mesh.len())), work_view.as_ref()),
                 selected: false,
                 stock: true,
@@ -241,6 +243,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
             // it IS the stock's surface after the program, judged - same
             // blend law, and the solid it replaces would only veil it.
             (Some(ps), None) => parts.push(GpuPart {
+                source: None,
                 verts: turned_points(
                     state,
                     &ps.surface.verts,
@@ -278,6 +281,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                         None => Vec::new(),
                     };
                     parts.push(GpuPart {
+                        source: None,
                         verts,
                         selected: model::is_selected(&state.world, &entity),
                         stock: true,
@@ -296,7 +300,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         let id = (mesh.as_ptr() as u64, mesh.len());
         let verts = turned_tris(state, mesh, Some(id), work_view.as_ref());
         let classes = vec![crate::incoming_view::INCOMING_CLASS; verts.len()];
-        parts.push(GpuPart { verts, selected: false, stock: true, fill: false, classes });
+        parts.push(GpuPart { source: None, verts, selected: false, stock: true, fill: false, classes });
     }
     let fills = crate::frame_cost::span("scene/parts.region_fills");
     for (z, region, fill_id) in crate::interact::shown_regions(state) {
@@ -311,7 +315,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         // cannot resolve) is rebuilt every frame like the region itself.
         let id = fill_id.map(|i| (i, tris.len()));
         let verts = turned_flat(state, &tris, z, id, work_view.as_ref());
-        parts.push(GpuPart { verts, selected: false, stock: false, fill: true, classes: Vec::new() });
+        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
     }
     drop(fills);
     // The Boundary group's preview of the area the draft machines (M11.5
@@ -321,7 +325,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     if let Some((z, tris)) = crate::boundary_viz::preview_fill(state) {
         let id = (tris.as_ptr() as u64, tris.len());
         let verts = turned_flat(state, tris, z, Some(id), work_view.as_ref());
-        parts.push(GpuPart { verts, selected: false, stock: false, fill: true, classes: Vec::new() });
+        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
     }
     (parts, bodies, sources)
 }
@@ -497,5 +501,5 @@ fn view_bits(view: Option<&crate::work_turn::TurnView>) -> crate::frame_cache::T
 fn sim_body_part(state: &State) -> Option<GpuPart> {
     let tris = sim_tool_tris(state)?;
     let verts = tris.iter().flat_map(|t| [t.a, t.b, t.c].map(|p| [ftoz(p.x), ftoz(p.y), ftoz(p.z)])).collect();
-    Some(GpuPart { verts, selected: false, stock: false, fill: false, classes: Vec::new() })
+    Some(GpuPart { source: None, verts, selected: false, stock: false, fill: false, classes: Vec::new() })
 }

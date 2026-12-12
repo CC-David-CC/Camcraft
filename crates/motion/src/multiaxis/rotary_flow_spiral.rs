@@ -230,6 +230,7 @@ fn seam_crossing(
         r,
         tol,
         what: "Rotary Flow: the spiral seam crossing",
+        kind: "Rotary Flow",
     };
     let mut last = p0;
     for s in 0..SEEDS {
@@ -302,6 +303,7 @@ pub(super) fn spiral_band(
             r,
             tol,
             what: "Rotary Flow: the spiral",
+            kind: "Rotary Flow",
         };
         for span in 0..knots.len() - 1 {
             let (u0, u1) = (knots[span], knots[span + 1]);

@@ -81,6 +81,8 @@ pub(crate) struct CheckRow {
 #[derive(Default)]
 struct Paths {
     ops: usize,
+    /// Suppressed operations: out of the program, so not judged (#6583).
+    suppressed: usize,
     current: usize,
     collision: Vec<String>,
     fixture: Vec<String>,
@@ -93,7 +95,14 @@ fn paths(state: &State) -> Paths {
         if !model::is_operation(w, &e) || program_entry::is_entry(w, &e) {
             continue;
         }
-        p.ops += 1;
+        // A suppressed operation is out of the program: it does not count as
+        // judged, but a hit on its path still fails the row.
+        let suppressed = camcraft_app::active_program::is_suppressed(w, &e);
+        if suppressed {
+            p.suppressed += 1;
+        } else {
+            p.ops += 1;
+        }
         let word = OperationState::of(w, &e).word;
         if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
             continue;
@@ -105,7 +114,7 @@ fn paths(state: &State) -> Paths {
             (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged))
         })
         .unwrap_or((false, false, false));
-        if !unjudged {
+        if !unjudged && !suppressed {
             p.current += 1;
         }
         if hit {
@@ -128,9 +137,13 @@ fn names(list: &[String]) -> String {
     }
 }
 
+const SUPPRESSED_CAUSE: &str = "Every operation is suppressed: nothing to check.";
+
 /// Why a check that found nothing still did not judge everything, if so.
 fn coverage(p: &Paths) -> Option<String> {
-    if p.ops == 0 {
+    if p.ops == 0 && p.suppressed > 0 {
+        Some(SUPPRESSED_CAUSE.to_owned())
+    } else if p.ops == 0 {
         Some("No operation to check.".to_owned())
     } else if p.current == 0 {
         Some("No operation has a current toolpath.".to_owned())
@@ -156,14 +169,16 @@ fn from_hits(check: Check, hits: &[String], p: &Paths, what: &str) -> CheckRow {
 /// reads), as the stored warnings never carry a gouge only the sim finds.
 /// A refusal the sim could not judge did not run; any other refusal (a
 /// gouge, a cut into a kept part) fails the row with the gate's own text.
-/// The sim runs only here, when every operation is judged and clean, and
-/// only when the cached rows' inputs change (`checks_cache`).
+/// The sim runs only when every operation is judged and clean, and only
+/// when the cached rows' inputs change: its one reading is shared with the
+/// Issues card's sim rows (`sim_rows`).
 fn with_sim(state: &State, row: CheckRow) -> CheckRow {
     if row.verdict != Verdict::Passed {
         return row;
     }
     let check = row.check;
-    let sim = camcraft_app::posting::sim_clause(&state.world);
+    let sim = super::sim_rows::clause(state).unwrap_or_else(|| std::sync::Arc::new(camcraft_app::posting::sim_clause(&state.world)));
+    let sim = camcraft_app::posting::SimClause::clone(&sim);
     match sim.problem {
         Some(p) if p.starts_with(camcraft_app::posting::NOT_JUDGED) => {
             CheckRow { check, verdict: Verdict::DidNotRun, cause: format!("The post gate refuses: {p}.") }
@@ -179,6 +194,12 @@ fn with_sim(state: &State, row: CheckRow) -> CheckRow {
 /// The machine travel row: the machine's limit check over the program.
 fn travel_row(state: &State, p: &Paths) -> CheckRow {
     let check = Check::Travel;
+    // #6583: no program (no operation, or all suppressed) is no input, not a
+    // refusal of the check: the row did not run, whatever the machine is.
+    if let Some(why) = camcraft_app::active_program::membership(&state.world).refusal() {
+        let cause = if why == camcraft_app::active_program::NO_OPERATIONS { "No operation to check." } else { SUPPRESSED_CAUSE };
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause: cause.to_owned() };
+    }
     let checks = camcraft_app::posting::machine_checks(&state.world);
     if checks.is_empty() {
         return CheckRow { check, verdict: Verdict::DidNotRun, cause: "No machine: the travel limits are not known.".to_owned() };
@@ -222,6 +243,13 @@ fn setups_without_machine(state: &State) -> (usize, usize) {
     let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
     let missing = ctxs.iter().filter(|ctx| camcraft_app::setup_mount::machine_of(w, **ctx).1.is_none()).count();
     (missing, ctxs.len())
+}
+
+/// #6238: whether the collision row passes on the stored warnings alone
+/// (every operation judged, no hit): only then does the stock sim judge it.
+pub(crate) fn collision_passes(state: &State) -> bool {
+    let p = paths(state);
+    from_hits(Check::Collision, &p.collision, &p, "collision").verdict == Verdict::Passed
 }
 
 /// The three rows, in order.

@@ -23,6 +23,9 @@ use std::process::{Command, Output};
 #[cfg(unix)]
 #[path = "cli/symlink_install.rs"]
 mod symlink_install;
+// #6462: Rotary Guided through the process lane.
+#[path = "cli/rotary_guided.rs"]
+mod rotary_guided;
 
 fn tmp(tag: &str, ext: &str) -> PathBuf {
     let mut p = std::env::temp_dir();

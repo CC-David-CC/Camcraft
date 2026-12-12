@@ -623,6 +623,7 @@ function startPreamble() {
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);
+  var stopped = false;       // the probe's M5 is written
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
@@ -638,6 +639,9 @@ function startPreamble() {
       manualStop();
       loadedTool = tNo;
     }
+    // #6525: the lift below moves Z, so a probe's stop comes first -
+    // right after the tool change (or before G43 when the tool stays).
+    if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after the change, even without one
     if (tlo) block(["G43", "H" + ni(tNo)]);
     // #1596: Z up again before the section's first X/Y move - M6 (a
@@ -650,7 +654,7 @@ function startPreamble() {
     block(["S" + ni(sRpm), "M3"]);
     spindleOn = true;
   }
-  if (probeStop) { block(["M5"]); spindleOn = false; }
+  if (probeStop && !stopped) { block(["M5"]); spindleOn = false; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;
   coolant = touchProbe ? "" : coolantFor(coolantAsk);

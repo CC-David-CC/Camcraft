@@ -1414,7 +1414,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
         // axis (#2826) - never world Z planes: a radius drawn at a Z
         // would advertise a window the band does not have. The picked
         // chains bound it; nothing to paint here.
-        operation::OpParams::RotaryFlow { .. } => {}
+        // #6462: the guided passes' heights are the same radii.
+        operation::OpParams::RotaryFlow { .. } | operation::OpParams::RotaryGuided { .. } => {}
     }
     out.retain(|p| p.z.is_finite());
     out

@@ -410,6 +410,9 @@ function startPreamble() {
     toolWait = false;
   }
   var touchProbe = spindleWait && !(sRpm > 0);   // a stated speed of 0
+  // #574 / #6552: a probe states its spindle stopped before its first
+  // move - right after the change, whatever the changer did.
+  if (touchProbe) block(["M5"]);
   probeSection = touchProbe && kindProbe;
   if (spindleWait && sRpm > 0) { block(["M3", "S" + ni(sRpm)]); spindleOn = true; }
   spindleWait = false;

@@ -159,7 +159,7 @@ jobs:
           echo "tip=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           # The verdict job needs the same tested tip from every lane.
           git rev-parse HEAD > lane-tip.txt
-          echo "release/v$VERSION at $(git rev-parse HEAD), split point $split, version $ver, lane ${{ strategy.job-index + 1 }}/${{ strategy.job-total }}"
+          echo "release/v$VERSION at $(git rev-parse HEAD), split point $split, version $ver, lane $(( ${{ strategy.job-index }} + 1 ))/${{ strategy.job-total }}"
       - name: Release gate tier (no pixel snapshots)
         shell: bash
         # The UI suites open windows: under a runner service with no display
@@ -167,7 +167,7 @@ jobs:
         # requirements). sccache comes from the runner's own environment.
         run: |
           set -o pipefail
-          args=(xtask gate release --no-snapshots --lane "${{ strategy.job-index + 1 }}/${{ strategy.job-total }}")
+          args=(xtask gate release --no-snapshots --lane "$(( ${{ strategy.job-index }} + 1 ))/${{ strategy.job-total }}")
           if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
           wrap=()
           if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
@@ -182,7 +182,7 @@ jobs:
           note=""
           if [ "$DRY_RUN" = true ]; then note=" (dry run: plan only)"; fi
           {
-            echo "### Release gate v$VERSION at ${tip:-unknown}, lane ${{ strategy.job-index + 1 }}/${{ strategy.job-total }}$note"
+            echo "### Release gate v$VERSION at ${tip:-unknown}, lane $(( ${{ strategy.job-index }} + 1 ))/${{ strategy.job-total }}$note"
             echo '```'
             sed -n '/^== gate summary/,$p' gate-output.txt 2>/dev/null || echo "no gate output"
             echo '```'
@@ -191,7 +191,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cut-lane-${{ strategy.job-index + 1 }}
+          name: cut-lane-${{ strategy.job-index }}
           path: |
             gate-logs/
             gate-output.txt

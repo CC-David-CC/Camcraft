@@ -433,6 +433,7 @@ function startPreamble() {
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   block(["G17", "G71", "G90", "G94", wcsWord, "G40", "G80"]);
   planeG = 17;
+  var touchProbe = spindleWait && !(sRpm > 0);
   if (toolWait) {
     if (idx > 0 && optBool("optionalStop", false)) {
       retractSafeZ();
@@ -444,10 +445,14 @@ function startPreamble() {
     curX = null; curY = null;
     if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
     block(["T" + ni(tNo), "M6"]);
+    // #574 / #6552: a probe states its spindle stopped right after the
+    // change, before its offset and any move.
+    if (touchProbe) block(["M5"]);
     block(["D" + ni(tNo)]);
     toolWait = false;
+  } else if (touchProbe) {
+    block(["M5"]);           // the same tool: no change, still a stated stop
   }
-  var touchProbe = spindleWait && !(sRpm > 0);
   probeSection = touchProbe && kindProbe;
   if (spindleWait && sRpm > 0) {
     block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);

@@ -22,6 +22,8 @@ mod safety;
 mod typed_hole;
 #[path = "cut_recipe/waterjet.rs"]
 mod waterjet;
+#[path = "cut_recipe/waterjet_recipe.rs"]
+mod waterjet_recipe;
 
 use camcraft_app::commands::{
     AddTool, ApplyCutRecipe, CreateOperation, GenerateOperation, History, SetStock, SetStockMaterial,

@@ -567,8 +567,14 @@ function startPreamble() {
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
+  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
+  var touchProbe = spindleWait && !(sRpm > 0);
+  // #574 / #6552: a probe states its spindle stopped before its first
+  // move: right after T M6, or before the lift when the tool stays.
+  var stopped = false;
   if (toolWait) {
     toolNote();
+    if (touchProbe && loadedTool === tNo) { block(["M5"]); stopped = true; }
     retract();
     // #3445: a tool this program loaded, with no stop since, is still in
     // the spindle: no M6 (a pause and maybe a probe run on grblHAL).
@@ -581,8 +587,7 @@ function startPreamble() {
     xyUnknown = true;        // a manual change may have jogged X and Y
     toolWait = false;
   }
-  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
-  var touchProbe = spindleWait && !(sRpm > 0);
+  if (touchProbe && !stopped) block(["M5"]);
   if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;

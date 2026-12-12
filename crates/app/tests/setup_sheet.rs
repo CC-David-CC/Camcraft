@@ -7,11 +7,14 @@
 //! Helpers are duplicated from `tests/setups.rs` (cross-test-file imports
 //! are not the idiom here).
 //!
-//! Gate map (M4.4): covers app::commands, app::geometry, app::operation, app::schema, app::setup_sheet, geometry::geometry::stock, tools::tools, app::world.
+//! Gate map (M4.4): covers app::commands, app::geometry, app::operation, app::schema, app::setup_sheet, app::active_program, app::mcp, geometry::geometry::stock, tools::tools, app::world.
 
 // #1449: the pre-drilled entry lines under an operation row.
 #[path = "setup_sheet/predrilled.rs"]
 mod predrilled;
+// #5911: the setup sheet as a PDF, with the steps for a new operator.
+#[path = "setup_sheet/pdf.rs"]
+mod pdf;
 
 use flecs_ecs::prelude::World;
 

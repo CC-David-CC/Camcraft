@@ -129,6 +129,8 @@ pub mod points_pick;
 pub mod start_exit_pick;
 // #6098: the Geometry tab's hole pick (one hole in or out of the list).
 pub mod hole_pick;
+// #6099: modifier-click toggle and Select-all for geometry picks.
+pub mod geo_pick_toggle;
 pub mod wire_sync_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;
@@ -149,6 +151,8 @@ mod file_pick_tests;
 #[cfg(test)]
 mod step_units_tests;
 #[cfg(test)]
+mod import_frame_tests;
+#[cfg(test)]
 mod law_tests;
 #[cfg(test)]
 mod ortho_pick_tests;
@@ -156,6 +160,8 @@ mod ortho_pick_tests;
 mod refusal_focus_tests;
 #[cfg(test)]
 mod detect_holes_note_tests;
+#[cfg(test)]
+mod hole_groups_tests;
 #[cfg(test)]
 mod refusal_ghost_tests;
 #[cfg(test)]

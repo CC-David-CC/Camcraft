@@ -23,6 +23,7 @@ use crate::machining2d::GenError;
 thread_local! {
     static FLAG: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
     static PASSED: Cell<u64> = const { Cell::new(0) };
+    static INNER_PASSED: Cell<u64> = const { Cell::new(0) };
 }
 
 /// The cancel flag of this thread while the scope lives. Drop restores
@@ -68,6 +69,14 @@ pub fn points_reached() -> u64 {
     PASSED.with(Cell::get)
 }
 
+/// How many inner-loop cancel points this thread reached, with or without a
+/// scope. Separate from [`points_reached`] so callers that pin exact
+/// progress step counts per level keep their counts unchanged.
+#[must_use]
+pub fn inner_points_reached() -> u64 {
+    INNER_PASSED.with(Cell::get)
+}
+
 /// A cancel point: `Err(GenError::Cancelled)` when this thread's cancel
 /// flag is set. It also counts one step on this thread's progress sink.
 pub fn check() -> Result<(), GenError> {
@@ -78,6 +87,32 @@ pub fn check() -> Result<(), GenError> {
         return Err(GenError::Cancelled);
     }
     Ok(())
+}
+
+/// Inner-loop cancel point: returns `Err(GenError::Cancelled)` when the
+/// thread's cancel flag is set, without emitting a progress step.
+pub fn check_inner() -> Result<(), GenError> {
+    INNER_PASSED.with(|n| n.set(n.get().wrapping_add(1)));
+    if requested() {
+        return Err(GenError::Cancelled);
+    }
+    Ok(())
+}
+
+/// Poll [`check_inner`] whenever `idx & mask == 0` (`mask = 2^k - 1`).
+pub fn check_every(idx: usize, mask: usize) -> Result<(), GenError> {
+    if idx & mask == 0 {
+        return check_inner();
+    }
+    Ok(())
+}
+
+/// Poll [`check`] on iteration 0 and [`check_every`] afterwards.
+pub fn check_first_and_every(idx: usize, mask: usize) -> Result<(), GenError> {
+    if idx == 0 {
+        return check();
+    }
+    check_every(idx, mask)
 }
 
 #[cfg(test)]

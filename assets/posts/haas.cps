@@ -362,6 +362,7 @@ function retractHome(xyToo) {
     // Manual 2025, "Completion" blocks, pp. 202 and 204: G53 G49 Z0, then
     // G53 Y0). The next section's tool call writes G43 again.
     block(["G53", "G49", "G0", w("Z", machine.safeRetractZ)]);
+    zUp = true;
     if (xyToo) { aHome(); block(["G53", "G0", "Y0."]); }
     return;
   }
@@ -369,10 +370,14 @@ function retractHome(xyToo) {
   // M30 reads incremental (Haas Mill NGC Operator's Manual 2025, M88/M89
   // sample program, p. 449: G91 G28 Z0, then G90, then M30).
   block(["G91", "G28", "Z0"]);
+  zUp = true;
   if (xyToo) block(["G28", "X0", "Y0"]);
   block(["G90"]);
   if (xyToo) aHome();  // #1984: after G90, so the A word is absolute
 }
+// #4372: Z stands at its safe retract height (a Go home or a setup-change
+// lift); the next preamble opens the section and clears it.
+var zUp = false;
 function xyz(p) {
   if (indexed()) {  // #1984: the whole tip, turned into the indexed frame
     var q = tip(p.X, p.Y, p.Z);
@@ -1542,6 +1547,12 @@ function startPreamble() {
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  // #4372 (the #4341 law): the safe-start block below cancels the length
+  // offset (G49) and T M6 follows. A Fanuc-family control can move Z on a
+  // G49 block with no axis word, so a later section first lifts Z by the
+  // safeRetract method, unless a Go home or a setup change already did.
+  if (secStarted > 0 && !zUp) retractHome(false);
+  zUp = false;
   // #1977: G94 (feed per minute) joins the safe-start block: a G93 or
   // G95 that an earlier program left modal never reads this program's F
   // words (Haas Mill NGC Operator's Manual 2025, G94 p. 386).

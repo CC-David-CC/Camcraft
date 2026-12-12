@@ -71,6 +71,7 @@ pub mod rotary_cap;
 pub mod arc_fit;
 pub mod arc_guard;
 pub mod cut_resume;
+mod repeat_move;
 pub mod section_mode;
 pub mod table_station;
 pub mod tap_hand;

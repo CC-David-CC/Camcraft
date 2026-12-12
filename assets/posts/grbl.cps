@@ -494,6 +494,12 @@ function startPreamble() {
   opNotes();
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
+  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
+  var touchProbe = spindleWait && !(sRpm > 0);
+  // #574 / #6552: a probe states its spindle stopped before its first
+  // move. Grbl writes no tool-change word, so the stop comes first: before
+  // the Z lift and before the operator loads the probe.
+  if (touchProbe) block(["M5"]);
   if (toolWait) {
     toolNote();
     retract();
@@ -514,8 +520,6 @@ function startPreamble() {
     xyUnknown = true;        // a manual change may have jogged X and Y
     toolWait = false;
   }
-  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
-  var touchProbe = spindleWait && !(sRpm > 0);
   if (spindleWait && sRpm > 0 && reverseOk()) { block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;

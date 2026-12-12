@@ -360,6 +360,44 @@ pub enum OpParams {
         /// [`Self::RotaryContour`]'s `stated_axis`.
         stated_axis: Option<[f64; 3]>,
     },
+    /// Rotary Guided (#6462, slice 2 of #6460): a ball-nose finish
+    /// whose passes run end to end over the model's whole axial extent
+    /// about the STATED axis (Rotary Flow's law), STEERED by the picked
+    /// guide chains - the guides set the pass direction only, never
+    /// the area (see [`crate::multiaxis::rotary_guided`]). Picks that
+    /// connect end to end join into one guide (#6091's grouping). The
+    /// heights read as BALL-CENTER RADII about the axis, as Rotary
+    /// Flow's do; the passes link with Lift hops on the retract
+    /// cylinder. The tool poses on the radial: lead and lag stay
+    /// refused until the shank sweep of #6467.
+    RotaryGuided {
+        /// Scallop height and chord budget, mm.
+        tolerance: f64,
+        /// Stepover between neighbouring passes' ball centres, mm,
+        /// measured on the surface; `None` follows the scallop law
+        /// from the tolerance.
+        stepover: Option<f64>,
+        /// Ball-center radius of the clearance cylinder.
+        clearance_z: Height,
+        /// Ball-center radius of the pass-link cylinder; `None` links
+        /// at clearance.
+        retract_z: Option<Height>,
+        feed: f64,
+        plunge_feed: f64,
+        climb: bool,
+        /// #6037: the lateral tool shift, mm (Rotary Flow's law).
+        lateral_shift: f64,
+        /// The optional axial window `[from, to]`, mm along the axis
+        /// from the work offset origin (the axis's dominant component
+        /// read positive: an X axis reads WCS X). `None` machines the
+        /// model's whole axial extent.
+        axial_window: Option<[f64; 2]>,
+        lead_deg: f64,
+        lag_deg: f64,
+        max_tilt_deg: f64,
+        /// #2772 parts 1-2: the op's own stated rotation axis.
+        stated_axis: Option<[f64; 3]>,
+    },
     /// 2D chamfer (M2.4 B): one ride whose center line stands so the
     /// taper tool's CONE lies on the chamfer face the two authored
     /// numbers state - `width` along the top plane, `angle_deg` off it.
@@ -637,9 +675,11 @@ pub enum OpParams {
     /// Ball-nose surface finishing. The model is the finished
     /// surface. `Waterline`: each ring is the ball-center tangent
     /// locus of the forbidden region at its center plane, levels
-    /// stepped by the scallop law - `Δz = 2√(r·tol)` - so there is no
-    /// stepdown field: the tolerance IS the depth increment's author
-    /// (see [`crate::finishing3d`]). `Parallel`/`ParallelMulti`/
+    /// stepped by the scallop law - `Δz = 2√(r·tol)` - so a ball reads
+    /// no stepdown: the tolerance IS the depth increment's author
+    /// (see [`crate::finishing3d`]). A flat end mill or bull-nose cuts
+    /// the Waterline pattern only, at its stated `stepdown` (#1531,
+    /// `finishing3d::shaped_waterline`). `Parallel`/`ParallelMulti`/
     /// `Scallop`: a Z-following raster over the shallow terrain (once
     /// at the direction angle, crossed along the axes or the diagonals),
     /// then the same scallop ladder's rings on the steep flanks - the
@@ -738,6 +778,11 @@ pub enum OpParams {
         /// older operation; `false` cuts the shallow pass only and
         /// notes any steep flanks left uncut.
         waterlines: bool,
+        /// The Z step between levels, mm (#1531), read by the Waterline
+        /// pattern with a flat end mill or bull-nose, which needs it
+        /// stated. A ball's levels follow the scallop law, and a ball
+        /// refuses a stated one by name. `None` is every older file.
+        stepdown: Option<f64>,
         /// Where the nested offset loops start (#3362, the shared
         /// parameter of #3316): read by Contour and Flat only. `Auto`
         /// is every earlier file, byte for byte.
@@ -1683,6 +1728,7 @@ impl OpParams {
             OpParams::SlotUndercut(_) => OpType::SlotUndercut,
             OpParams::TrochoidalSlot { .. } => OpType::TrochoidalSlot,
             OpParams::RotaryFlow { .. } => OpType::RotaryFlow,
+            OpParams::RotaryGuided { .. } => OpType::RotaryGuided,
         }
     }
 
@@ -1782,7 +1828,8 @@ impl OpParams {
             // Rotary Flow is the stated-axis answer the same way
             // (#2826): the kernel poses radially about the stated
             // line, per move - an index would fight the pose law.
-            | OpParams::RotaryFlow { .. } => None,
+            | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. } => None,
         }
     }
 
@@ -1842,7 +1889,8 @@ impl OpParams {
             | OpParams::Probe { clearance_z, .. }
             // The radial reading's own number (#2826, #2774): the
             // clearance cylinder's radius about the stated axis.
-            | OpParams::RotaryFlow { clearance_z, .. } => *clearance_z,
+            | OpParams::RotaryFlow { clearance_z, .. }
+            | OpParams::RotaryGuided { clearance_z, .. } => *clearance_z,
         }
     }
 
@@ -1924,7 +1972,7 @@ impl OpParams {
             // The flow band's picks are its extent (#2826): no
             // section plane exists, so the shadow draws at the
             // clearance radius's plane - the probe's own answer.
-            OpParams::RotaryFlow { clearance_z, .. } => *clearance_z,
+            OpParams::RotaryFlow { clearance_z, .. } | OpParams::RotaryGuided { clearance_z, .. } => *clearance_z,
         }
     }
 
@@ -2121,7 +2169,8 @@ impl OpParams {
             // The radial heights (#2826): the clearance and retract
             // radii alone - the picks bound the band, no window pair
             // exists to visit.
-            OpParams::RotaryFlow { clearance_z, retract_z, .. } => {
+            OpParams::RotaryFlow { clearance_z, retract_z, .. }
+            | OpParams::RotaryGuided { clearance_z, retract_z, .. } => {
                 f(*clearance_z);
                 opt(retract_z, &mut f);
             }

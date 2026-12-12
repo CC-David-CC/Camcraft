@@ -339,6 +339,7 @@ fn stamp_full(
         params,
         OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. }
             | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. }
     ) {
         match crate::rotary_stated::axis_lines(world, setup, params) {
             Some(Ok(lines)) => {

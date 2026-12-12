@@ -39,9 +39,12 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Mach4 | `mach4.cps` | Mach4 Mill | None dedicated |
 | RichAuto DSP A11 | `richauto.cps` | RichAuto DSP A11 router | None dedicated |
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
+| Centroid CNC12 Mill | `centroid-mill.cps` | Centroid CNC12 / Acorn 3-axis mill (state: drafted; not verified on a machine) | None dedicated; generic `3axis-vmc.mch` template |
 | Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
+| Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
+| Centroid CNC12 Lathe | `centroid-lathe.cps` | Centroid CNC12 / Acorn 2-axis turning (state: drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
 | Generic ISO Wire EDM | `wire-iso.cps` | Generic RS-274 motion; EDM words from machine codes | No control-specific pairing; fill the wire machine's EDM code templates |
 | Sodick Wire EDM (Mark 21) | `sodick-wire.cps` | Sodick Mark 21 / EX21, vertical 2-axis work | `sodick-alc400g.mch`; select the post manually and replace example technology values |
@@ -83,6 +86,10 @@ path in the label. Check this path when two scripts have similar names.
 
 ### Controller details
 
+- **Centroid CNC12 / Acorn (mill and lathe):** both `centroid-mill.cps` and
+  `centroid-lathe.cps` are in state **drafted**. A user with a Centroid CNC12
+  or Acorn machine runs an air cut above the stock and files a machine support
+  report. The state changes to **supported** only after that report.
 - **Tormach milling:** consecutive sections that use the same loaded tool
   skip the repeated G30/M6. Tool compensation and safe clearance still
   apply. A separate program starts without a known loaded tool.
@@ -90,6 +97,23 @@ path in the label. Check this path when two scripts have similar names.
   a time. Before G30, the tool leaves the stock in X, then Z. Missing
   stock or clearance information is refused. Set and check the control's
   stored G30 position before running the program.
+- **Haas lathe (classic and NGC):** one post (`haas-lathe.cps`) serves both
+  the classic Haas lathe control (`control: "classic"`) and the Next
+  Generation Control (`control: "ngc"`). Each section writes a safe start
+  line (`G00 G18 G20/G21 G40 G80 G99`, plus `G172` on NGC). Every length,
+  feed, arc and dwell word carries a decimal point; `G76 A`, `G76 P` and
+  thread start angle `Q` stay integers. At most one M code appears per
+  block, and `M89` cancels high-pressure coolant before any turret index.
+  Live tooling, C-axis, Y-axis and secondary spindle work are refused.
+
+  | Control variant | Post script | Status | Notes |
+  |---|---|---|---|
+  | Haas Lathe Classic | `haas-lathe.cps` (`control: "classic"`) | drafted | No `G172`; `G154 P1`-`P99` requires software v5.02+ option; full-circle single-block arcs refused |
+  | Haas Lathe NGC | `haas-lathe.cps` (`control: "ngc"`) | drafted | Writes `G172` in each safe start line; `G54`-`G59` and `G154 P1`-`P99` enabled |
+
+  A user with the machine must run an air cut and report the result through
+  the **Machine support report** form before a row changes from `drafted`
+  to `supported`.
 - **grblHAL, Carvera and TinyG:** the first XY traverse needs a stated
   clearance or retract plane. A missing plane is refused; the refused
   move is not written, including through the standalone post tool.

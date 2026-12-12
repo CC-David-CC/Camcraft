@@ -174,7 +174,7 @@ pub(super) fn plan_cleanup_on(
         crate::quality::measure(&lane_path, &mut stock, &spec).map_err(err)?;
         let one_p = PocketParams { top_z: 1.0, bottom_z: 0.0, stepdown: 1.0, clearance_z: 3.0, retract_z: Some(2.0), ..*p };
         let mut cb = PathBuilder::approached(Point3::new(lattice(start.x), lattice(start.y), 2.0));
-        emit_cleanup(&mut cb, chains, &one_p, 0.0, 1.0, 2.0);
+        emit_cleanup(&mut cb, chains, &one_p, 0.0, 1.0, 2.0)?;
         let q = crate::quality::measure(&cb.finish(), &mut stock, &spec).map_err(err)?;
         Ok((q.max_deg, Point3::new(q.max_at.x, q.max_at.y, p.bottom_z)))
     };

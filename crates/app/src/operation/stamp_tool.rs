@@ -207,5 +207,7 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
     crate::tool_body::digest(world, &tool_entity, h);
     // #852: a drawn neck the stack laws read - bytes only with one.
     crate::tool_cutter::digest(world, &tool_entity, &tool, h);
+    // #3047: the recipe rows a Waterjet Profile reads - bytes only when on.
+    super::waterjet_recipe::stamp_rows(&tool, params, h);
     Some(())
 }
