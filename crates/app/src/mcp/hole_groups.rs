@@ -54,27 +54,31 @@ fn group_view(env: &Env, idx: usize, g: &HoleGroup) -> Value {
     })
 }
 
+fn checked_group_index(n: u64, count: usize) -> Result<usize, String> {
+    let Ok(i) = usize::try_from(n) else {
+        return Err(format!("\"create\" index {n} is out of range (found {count} group(s))"));
+    };
+    if i >= count {
+        return Err(format!("\"create\" index {i} is out of range (found {count} group(s))"));
+    }
+    Ok(i)
+}
+
 fn parse_create_indices(a: &Map<String, Value>, count: usize) -> Result<Option<Vec<usize>>, String> {
     match a.get("create") {
         None | Some(Value::Null) | Some(Value::Bool(false)) => Ok(None),
         Some(Value::Bool(true)) => Ok(Some((0..count).collect())),
-        Some(v) if v.is_u64() => {
-            let i = v.as_u64().unwrap_or(u64::MAX) as usize;
-            if i >= count {
-                return Err(format!("\"create\" index {i} is out of range (found {count} group(s))"));
-            }
-            Ok(Some(vec![i]))
-        }
+        Some(Value::Number(num)) => match num.as_u64() {
+            Some(n) => Ok(Some(vec![checked_group_index(n, count)?])),
+            None => Err(format!("\"create\" must be true, false, a group index, or an array of indices, got {num}")),
+        },
         Some(Value::Array(arr)) => {
             let mut out = Vec::with_capacity(arr.len());
             for item in arr {
                 let Some(n) = item.as_u64() else {
                     return Err(format!("\"create\" array elements must be group indices, got {item}"));
                 };
-                let i = n as usize;
-                if i >= count {
-                    return Err(format!("\"create\" index {i} is out of range (found {count} group(s))"));
-                }
+                let i = checked_group_index(n, count)?;
                 if !out.contains(&i) {
                     out.push(i);
                 }
