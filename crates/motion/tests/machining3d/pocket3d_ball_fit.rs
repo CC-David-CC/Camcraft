@@ -17,6 +17,7 @@ use camcraft_motion::links::Links;
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{GenError, PocketStrategy};
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, SKIPPED_LEVELS, pocket3d};
+use camcraft_motion::multiaxis::{AxisControl, multiaxis_rough};
 
 const FLOOR: f64 = 14.0;
 const TOP: f64 = 20.0;
@@ -265,4 +266,16 @@ fn a_bull_nose_fits_by_its_flat_and_its_corner_together() {
         "the note names each skipped level: {note}"
     );
     assert!(note.contains("8 mm tool") && note.contains("0 mm stock to leave"), "the reason: {note}");
+}
+
+/// #4967: Multi-Axis Rough runs the same ladder, and its note names it.
+#[test]
+fn multi_axis_rough_names_itself_in_the_skipped_levels_note() {
+    let facets = slot_block(3.1, 90);
+    let pp = params(0.0, 0.0, 21.0);
+    let pocket = pocket3d(&facets, &footprint(), &pp).expect("the upper levels cut");
+    let rough = multiaxis_rough(&facets, &footprint(), &pp, &AxisControl::default(), None).expect("the upper levels cut");
+    let [want] = skip_notes(&pocket)[..] else { panic!("one skip note: {:?}", pocket.notes) };
+    let got: Vec<&String> = rough.notes.iter().filter(|n| n.contains("skipped levels")).collect();
+    assert_eq!(got, [&want.replacen("3D Pocket", "Multi-Axis Rough", 1)]);
 }

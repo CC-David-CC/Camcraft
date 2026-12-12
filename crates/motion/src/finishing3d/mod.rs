@@ -137,6 +137,8 @@ mod ring_seam;
 mod scan;
 mod seg_dist;
 mod shadow;
+// #1531: Waterline for flat and bull-nose cutters.
+mod shaped;
 mod support;
 mod swarf;
 mod validate;
@@ -170,3 +172,4 @@ pub use swarf::{swarf, swarf_multi};
 pub use ring_seam::{waterline, waterline_outside_seamed, waterline_seamed, RingSeam};
 pub use morph::morph;
 pub use shadow::{contour, contour_from, project, reads_pass_start};
+pub use shaped::{shaped_waterline, ShapedWaterline, TRAVEL_MARGIN};

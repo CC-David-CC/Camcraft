@@ -1155,13 +1155,28 @@ function travelAxis(p) {  // where the target and the nominal trip differ most
 // programming manual, the alarm macro variable #3000), so each probe
 // alarm uses a number of 21 or more, one for each kind.
 var ALARM_TOLERANCE = 21, ALARM_NO_CONTACT = 22, ALARM_GUARD_HIT = 23;
-function alarmUnless(cond, n, text) {  // alarm #3000=n unless cond holds
-  do { probeLabel += 1; } while (usedBlockNumbers[probeLabel]);
-  usedBlockNumbers[probeLabel] = true;
-  if (nPast(probeLabel)) return;  // #4344: no label past N99999
-  block(["IF[" + cond + "]GOTO" + probeLabel]);
+// #4344: a label past N99999 cannot be written. So the k labels of a
+// probe move's (or result's) alarms are taken before its first block:
+// if the last one is past N99999, the move is refused by name and none
+// of its blocks is written - a G31 never runs without its check.
+function probeLabels(k, what) {
+  var labels = [], n = probeLabel;
+  for (var i = 0; i < k; i++) {
+    do { n += 1; } while (usedBlockNumbers[n]);
+    labels.push(n);
+  }
+  if (n > N_MAX) {
+    msg(coolantWho() + what + ": its alarm label N" + n + " is past N99999 - the Mazak N word has five digits; refused, not written: split the program, or turn block numbers off or lower the first number or the step");
+    return null;
+  }
+  probeLabel = n;
+  for (var j = 0; j < k; j++) usedBlockNumbers[labels[j]] = true;
+  return labels;
+}
+function alarmUnless(cond, n, text, label) {  // alarm #3000=n unless cond holds
+  block(["IF[" + cond + "]GOTO" + label]);
   block(["#3000=" + n + "(" + text + ")"]);
-  rawBlock(["N" + probeLabel]);
+  rawBlock(["N" + label]);
 }
 function minusU(expr, v) {  // expr - v, the sign folded into the operator
   var s = fn(v);  // macro-B text: a constant is not scaled by DPI (#1836)
@@ -1183,10 +1198,12 @@ function onProbeMove() {
   if (probeCompRefused("a probing move")) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
+  var label = probeLabels(1, "a probing move (G31)");
+  if (!label) return;
   block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
   var ai = travelAxis(p);
   var tgt = [p.X - orgX, p.Y - orgY, p.Z - orgZ][ai];
-  alarmUnless("ABS[" + minusU("#" + (5061 + ai), tgt) + "]GE" + eps(), ALARM_NO_CONTACT, "PROBE NO CONTACT");
+  alarmUnless("ABS[" + minusU("#" + (5061 + ai), tgt) + "]GE" + eps(), ALARM_NO_CONTACT, "PROBE NO CONTACT", label[0]);
   if (has(p.Measure) && p.Measure >= 0) {
     var b = probeBase + 3 * p.Measure;
     block(["#" + b + "=#5061"]);
@@ -1216,11 +1233,25 @@ function onProbeGuard() {
   if (probeCompRefused("a protected probe move")) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
-  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
   var to = [p.X, p.Y, p.Z], from = [p.StartX, p.StartY, p.StartZ], org = [orgX, orgY, orgZ];
+  var moving = [];
   for (var ai = 0; ai < 3; ai++) {
     if (has(from[ai]) && Math.abs(to[ai] - from[ai]) < 1e-6) continue;  // an axis that holds still
-    alarmUnless("ABS[" + minusU("#" + (5061 + ai), to[ai] - org[ai]) + "]LE" + eps(), ALARM_GUARD_HIT, "PROBE HIT ON POSITIONING");
+    moving.push(ai);
+  }
+  // #6704: no axis moves - the tool already stands at the target, so
+  // there is nothing to protect. A G31 here would be the one skip block
+  // with no IF..GOTO check; none is written, and no label is taken.
+  if (moving.length == 0) {
+    note("PROTECTED PROBE MOVE OF NO LENGTH - NOT WRITTEN");
+    return;
+  }
+  var labels = probeLabels(moving.length, "a protected probe move (G31)");
+  if (!labels) return;
+  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  for (var m = 0; m < moving.length; m++) {
+    var mi = moving[m];
+    alarmUnless("ABS[" + minusU("#" + (5061 + mi), to[mi] - org[mi]) + "]LE" + eps(), ALARM_GUARD_HIT, "PROBE HIT ON POSITIONING", labels[m]);
   }
 }
 function onProbeResult() {
@@ -1228,6 +1259,8 @@ function onProbeResult() {
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];
   var dev = 190;  // #190.. hold each axis's deviation, found - expected
+  var labels = probeLabels(axes.length, "a probe result");
+  if (!labels) return;  // no deviation, check or work offset is written
   for (var i = 0; i < axes.length; i++) {
     var a = axes[i];
     var ai = axisIx(a.Axis);
@@ -1239,7 +1272,7 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=" + mean + op + fn(Math.abs(ex))]);
-    alarmUnless("ABS[#" + (dev + i) + "]LE" + fu(p.Tolerance), ALARM_TOLERANCE, "PROBE " + a.Axis + " OUT OF TOLERANCE");
+    alarmUnless("ABS[#" + (dev + i) + "]LE" + fu(p.Tolerance), ALARM_TOLERANCE, "PROBE " + a.Axis + " OUT OF TOLERANCE", labels[i]);
   }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
     var act = 5221 + 20 * (wcsIndex - 1);

@@ -242,6 +242,7 @@ impl OpParams {
                     None => h.write_u8(0),
                 }
                 stamp_finish(h, &p.finish);
+                stamp_leads(h, &p.leads);
                 // #3047: the material that picks the recipe, only when on.
                 super::super::waterjet_recipe::stamp_material(world, setup, self, h);
             }
@@ -275,6 +276,7 @@ impl OpParams {
                     None => h.write_u8(0),
                 }
                 stamp_finish(h, &p.finish);
+                stamp_leads(h, &p.leads);
             }
             // The center punch (#4587): the two planes, the band, the
             // dwell and the head.
@@ -288,6 +290,15 @@ impl OpParams {
             }
             _ => {}
         }
+    }
+}
+
+/// The lead plan of a waterjet or laser cut (#5107), only when it is not
+/// the default - a cut with the default plan keeps the stamp it had.
+fn stamp_leads(h: &mut std::hash::DefaultHasher, l: &crate::waterjet::LeadPlan) {
+    if !l.is_default() {
+        h.write(format!("{l:?}").as_bytes());
+        h.write_u8(0xfd);
     }
 }
 

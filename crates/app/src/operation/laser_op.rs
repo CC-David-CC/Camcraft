@@ -11,7 +11,7 @@ use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::slice;
 use crate::geometry::Triangle;
-use crate::laser::{laser_profile, LaserParams, LeadShape, OpenSide};
+use crate::laser::{laser_profile_on_plate, LaserParams, LeadShape, OpenSide};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
@@ -44,6 +44,7 @@ pub(super) fn seed_laser_profile(c: &Carried) -> OpParams {
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
         finish: crate::sheet::ContourFinish::default(),
+        leads: Default::default(),
     })
 }
 
@@ -93,6 +94,7 @@ pub fn laser_params(op: &LaserOp, tool: &Tool, hs: &ResolvedHeights, model_exces
         cut_z: top,
         model_excess,
         finish: op.finish,
+        leads: op.leads.clone(),
     })
 }
 
@@ -100,6 +102,8 @@ pub fn laser_params(op: &LaserOp, tool: &Tool, hs: &ResolvedHeights, model_exces
 /// when the source is a selection; otherwise `base` - the model's
 /// through-silhouette - is cut whole. The kerf may never reach
 /// `facets`' silhouette, judged with that model's excess given back.
+/// `plate` reads the outline of the setup's stock; it is called only for
+/// an edge start (#5107).
 pub(super) fn generate_laser(
     op: &LaserOp,
     tool: &Tool,
@@ -107,6 +111,7 @@ pub(super) fn generate_laser(
     picks: Option<(Vec<Loop>, Vec<Vec<Point2>>)>,
     base: impl FnOnce() -> Result<Region, GenError>,
     (facets, model_excess): (&[Triangle], f64),
+    plate: impl FnOnce() -> Option<Region>,
 ) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let p = laser_params(op, tool, hs, model_excess)?;
     let part = if facets.is_empty() {
@@ -119,6 +124,8 @@ pub(super) fn generate_laser(
         Some(geom) => geom,
         None => (base()?.loops().to_vec(), Vec::new()),
     };
-    let path = laser_profile(&loops, &chains, &part, &p)?;
+    // #5107: an edge start leads in from off the sheet (the stock outline).
+    let plate = if op.leads.edge_start { plate() } else { None };
+    let path = laser_profile_on_plate(&loops, &chains, &part, &p, plate.as_ref())?;
     Ok((path, Vec::new()))
 }

@@ -67,6 +67,9 @@ mod op_type_fields;
 // #4081: the Laser Profile over MCP.
 #[path = "mcp/laser_profile.rs"]
 mod laser_profile;
+// #6462: Rotary Guided over MCP.
+#[path = "mcp/rotary_guided.rs"]
+mod rotary_guided;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;

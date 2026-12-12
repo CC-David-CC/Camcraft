@@ -40,6 +40,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         use_recipe,
         linearize, picks: _,
         finish,
+        // #5107: the lead plan's rows come with the plasma page's (#6713).
+        leads: _,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Nozzle", kerf, "the nozzle's diameter", 0.8, |ui, v| num(ui, u, v));
