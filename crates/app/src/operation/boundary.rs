@@ -373,7 +373,10 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
                 .flatten()
                 .transpose()?;
             let part = ctx.blocked.as_ref().filter(|_| !ctx.islands);
-            area = check(reach_past_edge(&pre_islands, d, sr.as_ref(), part, &islands)?,"tool containment (the part fills the area)")?;
+            area = check(
+                reach_past_edge(&pre_islands, d, sr.as_ref(), part, &islands)?,
+                "tool containment (the part fills the area)",
+            )?;
         } else {
             area = check(grow(&area, d, CornerStyle::Round)?, "tool containment")?;
             if !rides(ctx.family) {

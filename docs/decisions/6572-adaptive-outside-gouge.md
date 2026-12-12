@@ -28,4 +28,5 @@ generator was wrong.
 
 **Cost to change later.** One function and its one caller in
 `crates/app/src/operation/boundary.rs`; the pin is
-`adaptive_pass_start::fig8_stock_flush_with_the_part_never_floods_it`.
+`adaptive_pass_start::fig8_stock_flush_with_the_part_never_floods_it`
+(heavy lane: 80 s in debug, over the 60 s budget).

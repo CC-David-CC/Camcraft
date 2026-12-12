@@ -197,7 +197,10 @@ fn fig8_inside_adaptive_starts_on_the_part_wall_and_cuts_out_to_the_edge() {
 /// verifier convicted them ("move N cuts past the finish surface"). The
 /// part stays out of the area under each pass start, and no cut comes
 /// nearer the part than the tool radius below its top.
+/// 80 s in debug (two adaptive plans), over the 60 s budget, so the
+/// heavy lane runs it.
 #[test]
+#[ignore = "heavy lane: app heavy: adaptive_pass_start (80 s in debug, #6572) - run with --release -- --ignored"]
 fn fig8_stock_flush_with_the_part_never_floods_it() {
     let world = new_world();
     let mut h = History::default();
