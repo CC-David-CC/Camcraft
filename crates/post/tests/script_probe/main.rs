@@ -14,6 +14,7 @@ mod mazak_sequence_labels;
 mod probe_dialects;
 mod probe_g10_l20;
 mod probe_guard;
+mod probe_guard_no_length;
 mod probe_report;
 mod probe_rotated_wcs;
 mod probe_spindle;
