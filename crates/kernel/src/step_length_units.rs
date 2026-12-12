@@ -30,6 +30,14 @@ pub(crate) struct LengthUnits {
 }
 
 impl LengthUnits {
+    /// The representation context that item `item` is read in: the first
+    /// representation by entity id that lists it, or its surface model's
+    /// (the reader's own rule, as for the length unit). `None` when no
+    /// representation gives the item a context.
+    pub(crate) fn context(&self, item: u64) -> Option<u64> {
+        self.context_of.get(&item).copied()
+    }
+
     /// Why item `item` (a solid, a sheet, or a piece split from a surface
     /// model) must be refused: the reader takes 1 mm per unit for this
     /// item, but the file states a different length unit, so the item
