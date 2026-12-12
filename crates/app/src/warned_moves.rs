@@ -26,6 +26,7 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::StockChamferGouge { at }
         | Warning::StockDeburrGouge { at }
         | Warning::ShankHit { at, .. }
+        | Warning::ShankEnclosure { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
         | Warning::RapidNotJudged { at }
@@ -39,6 +40,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::HolderHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
+        // #1531: the cutting move nearest the worst unformed rest.
+        | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
         | Warning::SinkerFinishOrder { at, .. }

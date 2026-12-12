@@ -69,7 +69,7 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     // v93 retract-feed step of #4719, the v94 step of #1449, the v95
     // coarse_cause step of #4670, the v96 shared geometry step of #5985, the
     // v97 WCS-from-pivot step of #5455 and the v98 floor stock step of
-    // #4718. Such a reader would ignore
+    // #4718, and the v99 document work-offset step of #6132. Such a reader would ignore
     // `spindle_rpm` and post the tool's speed.
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::TRUNNION_MOUNT_PROJECT_VERSION) };
@@ -81,12 +81,13 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::SHARED_GEOMETRY_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::WCS_FROM_PIVOT_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::FLOOR_STOCK_PROJECT_VERSION) };
+    const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::DOC_WORK_OFFSET_PROJECT_VERSION) };
     const { assert!(project::NEWEST_PROJECT_VERSION >= OP_SPINDLE_RPM_PROJECT_VERSION) };
-    // The number on disk: 99, the step above #4718's 98.
-    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 99);
+    // The number on disk: 100, the step above #6132's 99.
+    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 100);
     let world = with_face(Some(4200.0));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), 99, "a file with an override never says a version that an older reader accepts");
+    assert_eq!(version(&text), 100, "a file with an override never says a version that an older reader accepts");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
     let future = project::NEWEST_PROJECT_VERSION + 1;
     doc["version"] = future.into();
@@ -97,10 +98,10 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
 }
 
 /// #4718 and #5172: a Pocket with floor stock (v98) and an override says
-/// v99, reads both back byte-identically, and says v98 again when the
+/// v100, reads both back byte-identically, and says v98 again when the
 /// override is cleared.
 #[test]
-fn floor_stock_and_an_override_save_as_v99_and_clearing_the_override_returns_to_v98() {
+fn floor_stock_and_an_override_save_as_v100_and_clearing_the_override_returns_to_v98() {
     let world = new_world();
     let mut h = History::default();
     let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Location::default());
@@ -124,6 +125,29 @@ fn floor_stock_and_an_override_save_as_v99_and_clearing_the_override_returns_to_
     h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"));
     let cleared = project::save_text(&world).expect("save cleared");
     assert_eq!(version(&cleared), u64::from(project::FLOOR_STOCK_PROJECT_VERSION), "floor stock alone is v98");
+}
+
+/// #6132 and #5172: a document work offset (v99) and an override say v100,
+/// read both back byte-identically, and say v99 again when the override is
+/// cleared. The v99 file still loads in this build.
+#[test]
+fn a_document_work_offset_and_an_override_save_as_v100_and_clearing_the_override_returns_to_v99() {
+    let world = with_face(Some(5000.0));
+    camcraft_app::setup::set_document_work_offset(&world, Some(1));
+    let text = project::save_text(&world).expect("save");
+    assert_eq!(version(&text), u64::from(OP_SPINDLE_RPM_PROJECT_VERSION), "the override steps above v99");
+    let back = new_world();
+    project::open(&back, &text).expect("open v100");
+    assert_eq!(op_rpm(&back), Some(5000.0));
+    assert_eq!(camcraft_app::setup::document_work_offset(&back), Some(1));
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
+    let mut h = History::default();
+    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "F1", None).expect("clear"));
+    let cleared = project::save_text(&world).expect("save cleared");
+    assert_eq!(version(&cleared), u64::from(project::DOC_WORK_OFFSET_PROJECT_VERSION), "the work offset alone is v99");
+    let v99 = new_world();
+    project::open(&v99, &cleared).expect("open v99");
+    assert_eq!(camcraft_app::setup::document_work_offset(&v99), Some(1));
 }
 
 /// v92 was the number of this step before #4719 took v93 and #1449 took

@@ -113,7 +113,7 @@ mod floor_stock_version;
 pub use floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
 mod corner_relief_dto;
 pub use corner_relief_dto::*;
-// #5172: the per-operation spindle speed step (v99).
+// #5172: the per-operation spindle speed step (v100).
 mod op_spindle_version;
 pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 mod pick_dto;
@@ -182,6 +182,9 @@ pub use laser_dto::*;
 // #4587: the center punch's file mirror.
 mod punch_dto;
 pub use punch_dto::*;
+// #6462: the Rotary Guided file mirror.
+mod rotary_guided_dto;
+pub use rotary_guided_dto::*;
 mod wire_edm_dto;
 pub use wire_edm_dto::*;
 // #541: the sinker burn's file mirror.

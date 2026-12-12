@@ -1760,7 +1760,9 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
-    block(["(MSG, CHECK PROBE RESULT #" + dev + "..)"]);
+    // #6141: MSG shows its text as written (only DEBUG puts in a value), so
+    // a `#190..` here would read as a value. The values are on the DEBUG lines.
+    block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
     block(["M0"]);
     loadedTool = null;       // a probe check gives the operator access to the tool
   }

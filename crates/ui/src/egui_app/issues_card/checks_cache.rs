@@ -38,7 +38,7 @@ struct OpKey {
 
 /// Everything the Checks rows read.
 #[derive(Clone, Debug, PartialEq)]
-struct Key {
+pub(crate) struct Key {
     ops: Vec<OpKey>,
     machines: Vec<(String, Option<camcraft_app::machine::Machine>)>,
     /// The document's edit revision: the catch-all for the inputs that are
@@ -47,7 +47,7 @@ struct Key {
 }
 
 impl Key {
-    fn of(state: &State) -> Self {
+    pub(crate) fn of(state: &State) -> Self {
         let w = &state.world;
         let ops = program_entry::sequence(w)
             .into_iter()
@@ -91,6 +91,9 @@ pub(crate) struct ChecksCache {
     /// (tool width and kind, pitch, tolerance) change; not keyed on the
     /// edit revision.
     pub(crate) thread_fit: super::thread_fit_rows::ThreadFitRows,
+    /// #6238: the one stock-sim reading of the Checks collision row and the
+    /// Issues card's sim rows, under the same key as the rows.
+    pub(crate) sim: super::sim_rows::SimRows,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,

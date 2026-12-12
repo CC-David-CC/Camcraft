@@ -169,14 +169,16 @@ fn from_hits(check: Check, hits: &[String], p: &Paths, what: &str) -> CheckRow {
 /// reads), as the stored warnings never carry a gouge only the sim finds.
 /// A refusal the sim could not judge did not run; any other refusal (a
 /// gouge, a cut into a kept part) fails the row with the gate's own text.
-/// The sim runs only here, when every operation is judged and clean, and
-/// only when the cached rows' inputs change (`checks_cache`).
+/// The sim runs only when every operation is judged and clean, and only
+/// when the cached rows' inputs change: its one reading is shared with the
+/// Issues card's sim rows (`sim_rows`).
 fn with_sim(state: &State, row: CheckRow) -> CheckRow {
     if row.verdict != Verdict::Passed {
         return row;
     }
     let check = row.check;
-    let sim = camcraft_app::posting::sim_clause(&state.world);
+    let sim = super::sim_rows::clause(state).unwrap_or_else(|| std::sync::Arc::new(camcraft_app::posting::sim_clause(&state.world)));
+    let sim = camcraft_app::posting::SimClause::clone(&sim);
     match sim.problem {
         Some(p) if p.starts_with(camcraft_app::posting::NOT_JUDGED) => {
             CheckRow { check, verdict: Verdict::DidNotRun, cause: format!("The post gate refuses: {p}.") }
@@ -241,6 +243,13 @@ fn setups_without_machine(state: &State) -> (usize, usize) {
     let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
     let missing = ctxs.iter().filter(|ctx| camcraft_app::setup_mount::machine_of(w, **ctx).1.is_none()).count();
     (missing, ctxs.len())
+}
+
+/// #6238: whether the collision row passes on the stored warnings alone
+/// (every operation judged, no hit): only then does the stock sim judge it.
+pub(crate) fn collision_passes(state: &State) -> bool {
+    let p = paths(state);
+    from_hits(Check::Collision, &p.collision, &p, "collision").verdict == Verdict::Passed
 }
 
 /// The three rows, in order.

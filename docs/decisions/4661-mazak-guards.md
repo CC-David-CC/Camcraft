@@ -11,9 +11,13 @@ only, per the Clean-Room Protocol; no vendor script text.
   contact) and 23 (hit on a protected move). Each kind keeps its own
   number, in the old order, offset by 20.
 - Block numbers (#4344): the N word has five digits. The
-  `sequenceNumberStart` option stops at 99999. A block number or a probe
-  label past N99999 is refused by name, once, and not written. It does
-  not wrap.
+  `sequenceNumberStart` option stops at 99999. A block number past
+  N99999 is refused by name, once, and not written. It does not wrap.
+  A probe alarm's label cannot be left out, so the labels of a probing
+  move, a protected move or a probe result are taken before its first
+  block. If one would be past N99999, that move or result is refused by
+  name and none of its blocks is written: no G31 is posted without its
+  check.
 - Cycle signature (#4531 item 1): hole data is modal (pdf p201-p203,
   p217). The dwell and the F word as written are part of every cycle's
   signature, so a hole that changes either states its own words.
@@ -50,6 +54,9 @@ letter).
 - A separate `G00` block before the cycle: one word on the `G99` block
   says the same thing in one block less.
 - A G43 re-arm for the first section with no tool: no H number is known.
+- Leaving out only the alarm whose label is past N99999 (the first
+  version): the G31 before it was already written, so the probe moved
+  with no no-contact or hit check (review of #6597).
 
 **Output contracts.** The shipped goldens change: every Mazak comment is
 upper case (`(OPERATION: PROBE1 - G54)`), and the probe alarm numbers move

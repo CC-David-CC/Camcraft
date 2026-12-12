@@ -264,9 +264,19 @@ pub(super) fn extent(facets: &[Triangle]) -> f64 {
 /// the first point's azimuth plus a whole turn, so the closing span
 /// is walked like any other (dropping it lost a whole strip, #3630).
 pub(super) fn clean_chain(ch: &[Point3], ci: usize, eps2: f64) -> Result<Vec<Point3>, GenError> {
+    clean_chain_as("Rotary Flow", ch, ci, eps2)
+}
+
+/// [`clean_chain`] in the words of the `kind` named (#6461).
+pub(super) fn clean_chain_as(
+    kind: &str,
+    ch: &[Point3],
+    ci: usize,
+    eps2: f64,
+) -> Result<Vec<Point3>, GenError> {
     if !ch.iter().all(|q| q.is_finite()) {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow: guide chain {} carries a non-finite point",
+            "{kind}: guide chain {} carries a non-finite point",
             ci + 1
         )));
     }
@@ -281,7 +291,7 @@ pub(super) fn clean_chain(ch: &[Point3], ci: usize, eps2: f64) -> Result<Vec<Poi
     }
     if pts.len() < 2 {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow: guide chain {} stands on fewer than two distinct points - nothing to \
+            "{kind}: guide chain {} stands on fewer than two distinct points - nothing to \
              walk",
             ci + 1
         )));

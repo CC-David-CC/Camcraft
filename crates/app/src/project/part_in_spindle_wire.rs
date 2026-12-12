@@ -74,7 +74,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         .any(|operation| operation.params.has_nonzero_floor_stock());
     let floor = if holds_floor_stock { pivot.max(FLOOR_STOCK_PROJECT_VERSION) } else { pivot };
     // #5172: a per-operation spindle speed override steps above every other
-    // step, floor stock included: a file with it is v99, whatever other keys
+    // step, floor stock and the document work offset included: a file with it is v100, whatever other keys
     // it holds.
     let holds_op_spindle_rpm =
         entities.iter().filter_map(|entity| entity.operation.as_ref()).any(|op| op.spindle_rpm.is_some());

@@ -400,7 +400,9 @@ pub fn resolve_params_with(
         // the picks bound the band, so no top or bottom exists to
         // resolve. The resolved numbers are the radii the kernel
         // guards against the work's true radius (#2774).
-        OpParams::RotaryFlow { clearance_z, retract_z, .. } => (
+        // The guided passes read the same two radii (#6462).
+        OpParams::RotaryFlow { clearance_z, retract_z, .. }
+        | OpParams::RotaryGuided { clearance_z, retract_z, .. } => (
             req("Clearance Z", *clearance_z)?,
             None,
             None,
