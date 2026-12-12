@@ -2,7 +2,7 @@
 //! model edge is ridden at its own height less the control point height,
 //! offset by the control point radius to the stated side; a side into the
 //! part is a gouge under the keep law (no mark credit); the record saves
-//! under v99 and reads back byte for byte; a planar Trace keeps its file
+//! under v100 and reads back byte for byte; a planar Trace keeps its file
 //! version.
 //!
 //! Provenance: our own fixtures (a 40 x 40 brick, a 30 mm round boss);

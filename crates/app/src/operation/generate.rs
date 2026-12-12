@@ -228,6 +228,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             picks,
             || region_for_job(&mut picked_region, &mut section_z, &src, &params, &material, None),
             (&material.facets, material.excess),
+            // #5107: the plate of an edge start is the setup's stock outline.
+            || stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()),
         );
     }
     // The laser cut (#4081) rides the waterjet's laws under its own
@@ -242,6 +244,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             picks,
             || region_for_job(&mut picked_region, &mut section_z, &src, &params, &material, None),
             (&material.facets, material.excess),
+            // #5107: the plate of an edge start is the setup's stock outline.
+            || stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()),
         );
     }
     // The center punch (#4587) cuts nothing: a mark at the centre of

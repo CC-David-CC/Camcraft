@@ -151,5 +151,6 @@ pub use predrilled::{PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_P
 pub use rest::material_above;
 pub use skin_lift::{feed_through_skin, SkinFeeds, SKIN_CLEAR, SKIN_FED};
 pub use thin_rest::THIN_REST;
-pub use tool_fit::{FIT_STEP, NO_LEVEL_ON_MODEL, SKIPPED_LEVELS};
+pub(crate) use tool_fit::name_skips;
+pub use tool_fit::{FIT_STEP, NO_LEVEL_ON_MODEL, SKIPPED_LEVELS, SKIPPED_WORDS};
 pub use troch::{TROCH_SETTINGS, pocket3d_trochoidal};

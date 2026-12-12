@@ -144,16 +144,19 @@ impl OpParams {
                     let control = p.comp == super::PlasmaComp::Control;
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
+            // #5107: then the lead plan's numbers, in the generator's words.
             OpParams::WaterjetProfile(p) => p
                 .tabs
                 .as_ref()
                 .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}"))),
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}")))
+                .or_else(|| p.leads_refusal_with(None)),
             OpParams::LaserProfile(p) => p
                 .tabs
                 .as_ref()
                 .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}"))),
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}")))
+                .or_else(|| p.leads_refusal_with(None)),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }

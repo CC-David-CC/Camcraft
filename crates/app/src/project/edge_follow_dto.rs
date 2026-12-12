@@ -11,24 +11,25 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::operation::{EdgeFollow, EdgeFollowSide};
 
-/// v99 (#6509), conditional: an operation states a Trace edge-follow
-/// record (`edge`). A v99 file has the current PROJECT_VERSION shape plus
+/// v100 (#6509), conditional: an operation states a Trace edge-follow
+/// record (`edge`). A v100 file has the current PROJECT_VERSION shape plus
 /// the key, and may also hold the records of the other conditional steps
-/// (`apply.rs`). The step stands above #4718's v98 so that each reader of
-/// an earlier step refuses it.
-pub const EDGE_FOLLOW_PROJECT_VERSION: u32 = 99;
+/// (`apply.rs`). The step stands above #6132's v99 document work offset
+/// and #4718's v98 so that each reader of an earlier step refuses it.
+pub const EDGE_FOLLOW_PROJECT_VERSION: u32 = 100;
 const _: () = assert!(
-    EDGE_FOLLOW_PROJECT_VERSION > super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION
+    EDGE_FOLLOW_PROJECT_VERSION > super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION
+        && EDGE_FOLLOW_PROJECT_VERSION > super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION
         && EDGE_FOLLOW_PROJECT_VERSION > super::file::WCS_FROM_PIVOT_PROJECT_VERSION
         && EDGE_FOLLOW_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION,
     "the edge-follow step of #6509 must stand above every other conditional step"
 );
-// v99 is not the next ladder number. If PROJECT_VERSION moves, a v99 file
-// (the v88 shape plus the key) would read as the new version and skip its
-// migrations. Stop the build so that a person maps v99 again.
+// v100 is not the next ladder number. If PROJECT_VERSION moves, a v100
+// file (the v88 shape plus the key) would read as the new version and skip
+// its migrations. Stop the build so that a person maps v100 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v99 (#6509) reads as the v88 shape: map the edge-follow step again when PROJECT_VERSION moves"
+    "v100 (#6509) reads as the v88 shape: map the edge-follow step again when PROJECT_VERSION moves"
 );
 
 /// The side word of the file and of MCP.
@@ -95,20 +96,25 @@ pub(super) fn holds_edge_follow(entities: &[EntityDto]) -> bool {
 }
 
 /// The newest version a file can carry over `geometry`: the floor-stock
-/// and WCS-from-pivot steps, then the edge-follow step above them
-/// (`NEWEST_PROJECT_VERSION`; kept out of `file.rs` by the 400-line law).
+/// and WCS-from-pivot steps, #6132's document work-offset step, then the
+/// edge-follow step above them (`NEWEST_PROJECT_VERSION`; kept out of
+/// `file.rs` by the 400-line law).
 pub(super) const fn newest_above(geometry: u32) -> u32 {
     let floor = super::floor_stock_version::newest_above(geometry);
-    if EDGE_FOLLOW_PROJECT_VERSION > floor { EDGE_FOLLOW_PROJECT_VERSION } else { floor }
+    let doc = super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION;
+    let below = if doc > floor { doc } else { floor };
+    if EDGE_FOLLOW_PROJECT_VERSION > below { EDGE_FOLLOW_PROJECT_VERSION } else { below }
 }
 
 /// Read a file of a conditional step at the current project shape. The
-/// edge-follow step (v99) adds one Trace key to that shape, which the
+/// edge-follow step (v100) adds one Trace key to that shape, which the
 /// DTOs read natively; such a file may also hold the records of the
-/// other conditional steps, which the floor-stock reader then takes.
+/// other conditional steps, which the document work-offset (#6132) and
+/// floor-stock readers then take.
 pub(super) fn normalize_conditional_versions(file: &mut super::ProjectFile) {
     if file.version == EDGE_FOLLOW_PROJECT_VERSION && EDGE_FOLLOW_PROJECT_VERSION > super::PROJECT_VERSION {
         file.version = super::PROJECT_VERSION;
     }
+    super::wcs_pick::normalize_conditional_versions(&mut file.version);
     super::floor_stock_version::normalize_conditional_versions(file);
 }

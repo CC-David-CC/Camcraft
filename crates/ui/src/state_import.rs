@@ -22,6 +22,8 @@ impl State {
     fn finish_import_inner(&mut self, result: Result<ImportModel, CommandError>) {
         // #662: the file a landed import came from joins the recent models.
         let file = self.import.file.take();
+        // #6721: the link check's own import, and the ops Stale before it.
+        let link = self.link_import_landing(file.as_deref());
         let secs = self
             .import.started
             .take()
@@ -69,7 +71,12 @@ impl State {
                 }
                 if let Some(path) = file.as_deref() {
                     match self.finish_linked_import(&command, path, secs, &changed) {
-                        Ok(true) => return,
+                        Ok(true) => {
+                            if let Some(link) = link {
+                                self.link_update_landed(link);
+                            }
+                            return;
+                        }
                         Ok(false) => {}
                         Err(error) => {
                             self.import_failed(Some(path), error.to_string());
@@ -124,6 +131,7 @@ impl State {
         let file = self.import.file.take();
         self.import.started = None;
         self.import_as_fixture = None;
+        self.forget_link_import();
         // A unit chosen for a dropped file is not kept for a later import.
         self.step_units_next = None;
         if !running && queued == 0 {
@@ -257,9 +265,17 @@ impl State {
             self.import_failed(file, format!("'{name}' is reserved by a model group"));
             return;
         } else {
+            // #6662: the first model of a project is framed, as an opened
+            // project is (#1997): the empty project's view shows the
+            // origin, and a part far from it drew nothing there. A later
+            // model leaves the camera where the user has it.
+            let first = model::model_entities(&self.world).is_empty();
             self.history.execute(&self.world, command);
             self.doc_version += 1;
             self.note_recent_model(file);
+            if first {
+                self.frame_all();
+            }
             *self.status = format!(
                 "{}{changed}",
                 timed_import_status(secs, &format!("imported {name}"), "")

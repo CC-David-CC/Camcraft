@@ -515,7 +515,7 @@ pub enum ParamsDto {
         tilt: Option<TiltDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
-        /// #6509: the edge-follow record (v99).
+        /// #6509: the edge-follow record (v100).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         edge: Option<super::edge_follow_dto::EdgeFollowDto>,
     },

@@ -91,6 +91,8 @@ impl State {
                 // Prime Directive says surface it, never hang waiting.
                 self.import.rx = None;
                 self.import.stop = None;
+                // #6721: a link import that never lands is not the next one.
+                self.forget_link_import();
                 let file = self.import.file.take().map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
                 self.import.started = None;
                 *self.status = String::from("import failed: worker lost");
@@ -146,6 +148,7 @@ impl State {
         self.import.file = None;
         self.import.started = None;
         self.import_as_fixture = None;
+        self.forget_link_import();
         // #5955: a failed import of the old document is not the new one's.
         self.import_failure = None;
         self.step_units_ask = None;

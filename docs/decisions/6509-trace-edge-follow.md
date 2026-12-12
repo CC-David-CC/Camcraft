@@ -63,10 +63,11 @@ outline (#3370, #3371).
   start or exit pick, 'Do not touch' items, a vertical edge stretch, a side
   that does not fit the chain, an inside offset wider than the loop, a
   retract plane under the edge, and a kept run with more than one edge.
-- **File step v99.** A file whose Trace states the record writes v99, above
-  every other conditional step (v98 is #4718's floor stock step), so an
-  older reader refuses it instead of posting a planar trace that the
-  author did not see.
+- **File step v100.** A file whose Trace states the record writes v100,
+  above every other conditional step (v99 is #6132's document work
+  offset, v98 is #4718's floor stock step), so an older reader refuses it
+  instead of posting a planar trace that the author did not see. The
+  step was v99 until #6132 took v99 on main.
 - **Old planner only.** The record is planned by the old Trace planner.
   The path kernel's Trace recipe (#4891) does not plan it yet.
 
@@ -108,7 +109,7 @@ outline (#3370, #3371).
   (`operation/types/params_chains.rs`), the tilt record
   (`project/tilt_dto.rs`), the corner-relief conversions (into
   `project/corner_relief_dto.rs`) and the conditional version steps
-  (into `project/edge_follow_dto.rs`). The UI row module is a child of
+  (into `project/edge_follow_dto.rs`, which also chains #6132's v99 step). The UI row module is a child of
   the page that draws it. The moved code is not changed.
 - In test files, the new `edge: None` field shares a line with the
   field before it, as `tilt: None` already does in

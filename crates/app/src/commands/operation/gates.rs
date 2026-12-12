@@ -295,6 +295,7 @@ pub(super) fn tool_gate(world: &World, params: &OpParams, tool: &str) -> Result<
     }
     thread_gate(world, params, tool)?;
     operation::plasma_op::torch_gate(world, params, tool).map_err(CommandError::Invalid)?;
+    operation::waterjet_op::sheet_leads_gate(world, params, tool).map_err(CommandError::Invalid)?;
     rest_gate(world, params, tool)
 }
 
