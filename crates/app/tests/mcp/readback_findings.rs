@@ -4,12 +4,15 @@
 
 use crate::Client;
 use serde_json::{json, Value};
+use std::path::Path;
+
+const KLARTEXT: &str = "Heidenhain Klartext";
+const PICOMAX: &str = "Fehlmann Picomax 55 (iTNC 530)";
 
 /// A Face job on `machine` (a built-in name; None keeps the default machine) with `post` selected.
-fn client_with_face(post: &str, machine: Option<&str>) -> Client {
+fn client_with_face(dir: &Path, post: &str, machine: Option<&str>) -> Client {
     let mut c = Client::new();
-    let dir = tempfile::tempdir().expect("temp dir");
-    let block = dir.path().join("block.stl");
+    let block = dir.join("block.stl");
     crate::write_box_stl(&block);
     c.ok("import_model", json!({ "path": block }));
     c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }));
@@ -34,8 +37,8 @@ fn finding_rules(v: &Value) -> Vec<String> {
 
 #[test]
 fn a_klartext_post_reads_back_in_the_post_answer_and_in_get_readback() {
-    let mut c = client_with_face("Heidenhain Klartext", Some("Fehlmann Picomax 55 (iTNC 530)"));
     let dir = tempfile::tempdir().expect("temp dir");
+    let mut c = client_with_face(dir.path(), KLARTEXT, Some(PICOMAX));
     let out = dir.path().join("job.h");
     let posted = c.ok("post", json!({ "output": out.display().to_string() }));
     let rb = &posted["readback"];
@@ -53,8 +56,8 @@ fn a_klartext_post_reads_back_in_the_post_answer_and_in_get_readback() {
 
 #[test]
 fn a_program_that_read_back_does_not_read_is_not_checked_never_passed() {
-    let mut c = client_with_face("Fanuc", None);
     let dir = tempfile::tempdir().expect("temp dir");
+    let mut c = client_with_face(dir.path(), "Fanuc", None);
     let out = dir.path().join("job.nc");
     let posted = c.ok("post", json!({ "output": out.display().to_string() }));
     let rb = &posted["readback"];
@@ -64,4 +67,57 @@ fn a_program_that_read_back_does_not_read_is_not_checked_never_passed() {
     assert_eq!(rb["findings"][0]["severity"], json!("not-checked"), "{rb}");
     assert!(rb["findings"][0]["message"].as_str().is_some_and(|m| m.contains("Heidenhain Klartext")), "{rb}");
     assert_eq!(c.ok("get_readback", json!({})), *rb);
+}
+
+#[test]
+fn explicit_post_overrides_select_the_reader_in_both_directions() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    // The Picomax needs a manual-change post. Use the default machine for the Fanuc override.
+    let mut mounted_klartext = client_with_face(dir.path(), KLARTEXT, None);
+    let fanuc = dir.path().join("override.nc");
+    let posted = mounted_klartext.ok("post", json!({ "output": fanuc, "post": "Fanuc" }));
+    let readback = &posted["readback"];
+    assert_eq!(readback["verdict"], json!("not-checked"), "{posted}");
+    assert_eq!(finding_rules(readback), ["read-back"], "{posted}");
+    assert!(readback["findings"][0]["message"].as_str().is_some_and(|m| m.contains("posted by Fanuc")), "{posted}");
+    assert!(std::fs::read_to_string(fanuc).expect("Fanuc file").contains("M30"));
+
+    let mut mounted_fanuc = client_with_face(dir.path(), "Fanuc", Some(PICOMAX));
+    let klartext = dir.path().join("override.h");
+    let posted = mounted_fanuc.ok("post", json!({ "output": klartext, "post": KLARTEXT }));
+    assert!(std::fs::read_to_string(klartext).expect("Klartext file").contains("BEGIN PGM"));
+    assert_eq!(posted["readback"]["verdict"], json!("partial"), "{posted}");
+}
+
+#[test]
+fn suppressed_operations_with_and_without_cache_do_not_enter_the_readback_plan() {
+    for cached in [false, true] {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut c = client_with_face(dir.path(), KLARTEXT, Some(PICOMAX));
+        let baseline = c.ok("get_readback", json!({}));
+        assert_eq!(baseline["verdict"], json!("partial"), "{baseline}");
+        let name = "SuppressedFace";
+        c.ok("add_operation", json!({
+            "kind": "Face", "name": name, "tool": "EM-0400-2FL", "params": { "stepover": 1.0 }
+        }));
+        if cached {
+            let generated = c.ok("generate", json!({ "name": name }));
+            assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+        }
+        let job = dir.path().join("saved.camproj");
+        c.ok("save_project", json!({ "path": job }));
+        let mut doc: Value = serde_json::from_slice(&std::fs::read(&job).expect("saved job")).expect("project JSON");
+        let op = doc["entities"].as_array_mut().expect("entities").iter_mut()
+            .find(|e| e["name"] == name).expect("saved operation");
+        let data = &mut op["operation"];
+        assert_eq!(!data["cache"].is_null() || !data["cache_gz"].is_null(), cached);
+        data["suppressed"] = json!(true);
+        std::fs::write(&job, serde_json::to_vec(&doc).expect("project JSON")).expect("suppress operation");
+        let mut reopened = Client::new();
+        reopened.ok("open_project", json!({ "path": job }));
+        let posted = reopened.ok("post", json!({ "output": dir.path().join("posted.h") }));
+        assert_eq!(posted["ops"], json!(1), "{posted}");
+        assert_eq!(posted["readback"], baseline, "cached={cached}: {posted}");
+        assert_eq!(reopened.ok("get_readback", json!({})), baseline, "cached={cached}");
+    }
 }

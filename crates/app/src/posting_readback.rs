@@ -5,14 +5,16 @@
 //! the only post that read-back reads today (#2227); every other post is "not checked".
 
 use camcraft_gcode::readback::{
-    check, plan_op, CheckInput, ExpectedPlan, Limits, OpContext, OpFacts, PlanFrame, PlanKind, Report, Status, Unit,
+    check, plan_op, CheckInput, ExpectedPlan, Limits, OpContext, OpFacts, PlanFrame, Report, Status, Unit,
 };
 use camcraft_gcode::{KlartextOptions, ParseOptions};
 use flecs_ecs::prelude::World;
 use serde_json::{json, Value};
 
+use crate::post::cnc::Record;
+use crate::posting::{self, Posted};
 use crate::schema::PostRef;
-use crate::{model, setup, tool_numbers};
+use crate::{model, operation, tool_numbers};
 
 /// The built-in post that read-back reads.
 const KLARTEXT: &str = "Heidenhain Klartext";
@@ -108,16 +110,24 @@ impl ReadbackView {
                 message: f.message.clone(),
             })
             .collect();
+        let mut any_passed = false;
         let mut any_unjudged = false;
         for c in &report.checks {
-            if let Status::NotChecked(why) = &c.status {
-                any_unjudged = true;
-                rows.push(ReadbackRow { rule: c.rule.id().to_owned(), severity: Severity::NotChecked, line: None, message: why.clone() });
+            match &c.status {
+                Status::Pass => any_passed = true,
+                Status::Fail => {}
+                Status::NotChecked(why) => {
+                    any_unjudged = true;
+                    rows.push(ReadbackRow { rule: c.rule.id().to_owned(), severity: Severity::NotChecked, line: None, message: why.clone() });
+                }
             }
         }
-        let verdict = if !report.passed() || !report.findings.is_empty() {
+        let verdict = if !report.passed() || !report.findings.is_empty() || report.more > 0 {
             Verdict::Failed
-        } else if report.unjudged().is_some() {
+        } else if !any_passed {
+            if rows.is_empty() {
+                return Self::not_checked("the read-back report contains no checks");
+            }
             Verdict::NotChecked
         } else if any_unjudged {
             Verdict::Partial
@@ -139,14 +149,47 @@ impl ReadbackView {
     }
 }
 
-/// The expected plan of every operation of the world, in posting order, and its operation data.
-/// Clearance and retract are the highest planned rapid; no stock is stated, so `rapid-in-stock` is
-/// not judged.
+/// Qualify the exact source the writer ran before comparing its output with document CL.
+pub(crate) fn qualify_source(post: Option<&PostRef>, cps: &str, records: &[Record], machine: &Value) -> Result<(), String> {
+    if !matches!(post, Some(PostRef::Named(n)) if n == KLARTEXT) {
+        let label = post.map_or_else(|| "an unnamed script".into(), posting::post_ref_label);
+        return Err(format!("read-back reads the built-in {KLARTEXT} post only; this program was posted by {label}"));
+    }
+    if posting::builtin_post_text(KLARTEXT)? != cps {
+        return Err(format!("read-back cannot confirm the script is the built-in {KLARTEXT} post"));
+    }
+    let (_, inverted) = crate::post::invert::stated(machine)?;
+    if !inverted.is_empty() {
+        return Err("read-back cannot reproduce a frame with machine axis inversion".into());
+    }
+    for record in records {
+        let Record::Param { name, .. } = record else { continue };
+        let frame = match name.as_str() {
+            "WcsYaw" => "a rotated work offset",
+            "WcsFlip" => "a flipped work offset",
+            "PartTurn" | "PartShift" => "a turned part",
+            "PartInSpindle" => "a part in the spindle",
+            "TrunnionAPivot" | "TrunnionWcsOffset" | "TrunnionWorkDatum" => "a trunnion setup",
+            _ => continue,
+        };
+        return Err(format!("read-back cannot reproduce the posted frame for {frame}"));
+    }
+    Ok(())
+}
+
+/// Expected CL and resolved heights of the same active operations that the writer uses.
+/// The plan does not state stock, so `rapid-in-stock` is unjudged.
 fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
+    let active = posting::program_ops(world)?;
+    for (name, pattern) in crate::pattern_folder::folders(world) {
+        if !pattern.suppressed && active.iter().any(|(op, _)| pattern.members.contains(op)) {
+            return Err(format!("{name}: read-back cannot reproduce a posted pattern"));
+        }
+    }
     let numbers = tool_numbers::numbers(world)?;
     let mut ops = Vec::new();
     let mut ctx = Vec::new();
-    for (name, e) in setup::operation_order(world) {
+    for (name, e) in active {
         let op = model::operation_of(world, &e).ok_or_else(|| format!("{name}: no operation"))?;
         let tp = model::toolpath_of(world, &e).ok_or_else(|| format!("{name}: no toolpath"))?;
         let tool = numbers
@@ -154,15 +197,21 @@ fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
             .find(|(n, _)| *n == op.tool)
             .map(|(_, t)| *t)
             .ok_or_else(|| format!("{name}: tool {} has no number", op.tool))?;
-        let (wcs, origin) = crate::posting::wcs_context(world, op.setup.as_deref());
-        let offset = u8::try_from(wcs).ok().filter(|w| (1..=6).contains(w));
+        let setup = op.setup.as_deref();
+        let (wcs, origin) = posting::wcs_context(world, setup);
+        let offset = u8::try_from(wcs).ok().filter(|w| (1..=6).contains(w))
+            .ok_or_else(|| format!("{name}: read-back cannot compare work offset {wcs}"))?;
+        let heights = operation::resolve_params(world, setup, Some(&op.src), &op.params)
+            .map_err(|why| format!("{name}: cannot resolve posted heights: {why}"))?;
         let frame = PlanFrame { origin, sign: [1.0; 3] };
-        let probe = OpFacts { name: &name, tool_number: tool, clearance_z: 1e6, retract_z: 1e6, work_offset: offset };
-        let p0 = plan_op(&tp.path, &probe, &frame).map_err(|e| format!("{name}: plan: {e:?}"))?;
-        let top = p0.moves.iter().filter(|m| m.kind == PlanKind::Rapid).map(|m| m.to[2]).fold(p0.start[2], f64::max);
-        let z = top + origin[2];
-        let facts = OpFacts { name: &name, tool_number: tool, clearance_z: z, retract_z: z, work_offset: offset };
-        ops.push(plan_op(&tp.path, &facts, &frame).map_err(|e| format!("{name}: plan: {e:?}"))?);
+        let facts = OpFacts {
+            name: &name,
+            tool_number: tool,
+            clearance_z: heights.clearance,
+            retract_z: heights.retract.unwrap_or(heights.clearance),
+            work_offset: Some(offset),
+        };
+        ops.push(plan_op(&tp.path, &facts, &frame).map_err(|e| e.to_string())?);
         ctx.push(OpContext { stock: None, tool_radius: 0.0, length_offset: Some(tool) });
     }
     Ok((ExpectedPlan { ops }, ctx))
@@ -171,9 +220,8 @@ fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
 /// Read the program that `post` wrote for the world back and hold it to the plan of the world's
 /// operations. A post that read-back does not read, or a plan that cannot be built, is "not checked".
 #[must_use]
-pub fn readback_of(world: &World, post: &PostRef, program: &str) -> ReadbackView {
-    if !matches!(post, PostRef::Named(n) if n == KLARTEXT) {
-        let why = format!("read-back reads the {KLARTEXT} post only; this program was posted by {}", crate::posting::post_ref_label(post));
+fn readback_of(world: &World, posted: &Posted) -> ReadbackView {
+    if let Err(why) = &posted.readback_source {
         return ReadbackView::not_checked(why);
     }
     let (plan, ops) = match plan_of(world) {
@@ -182,7 +230,7 @@ pub fn readback_of(world: &World, post: &PostRef, program: &str) -> ReadbackView
     };
     let klartext = KlartextOptions::default();
     let input = CheckInput {
-        text: program,
+        text: &posted.program,
         options: &ParseOptions::default(),
         klartext: Some(&klartext),
         unit: Unit::Millimeters,
@@ -204,26 +252,22 @@ pub fn readback_of(world: &World, post: &PostRef, program: &str) -> ReadbackView
 /// # Errors
 /// The refusal of the post, by name: a program that does not post has nothing to read back.
 pub fn readback_document(world: &World) -> Result<ReadbackView, String> {
-    let posted = crate::posting::post_setup_unwritten(world)?;
-    // The post refused a program over several mounts, so the program has one mount.
-    let post = crate::setup_mount::program_mounts(world, true)
-        .into_iter()
-        .next()
-        .map(|m| m.post)
-        .ok_or_else(|| "the program has no mount to read back".to_owned())?;
-    Ok(readback_of(world, &post, &posted.program))
+    let posted = posting::post_setup_unwritten(world)?;
+    Ok(readback_of(world, &posted))
 }
 
 /// The read-back that a `post` answer carries: one file is read back; a native bundle, several
 /// files and one file per operation are "not checked" by name.
 #[must_use]
-pub fn readback_of_files(world: &World, files: &[crate::posting::PostedMount]) -> ReadbackView {
+pub fn readback_of_files(world: &World, files: &[posting::PostedMount]) -> ReadbackView {
     match files {
-        [one] if one.posted.bundle_files.is_empty() => readback_of(world, &one.mount.post, &one.posted.program),
-        [_] => ReadbackView::not_checked("a native multi-file post has no program text to read back"),
+        [one] => readback_of(world, &one.posted),
         many => ReadbackView::not_checked(format!("the program is written as {} files; read-back reads one file", many.len())),
     }
 }
+
+#[cfg(test)]
+mod regression;
 
 #[cfg(test)]
 mod tests {

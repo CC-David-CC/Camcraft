@@ -5,37 +5,65 @@
   verdict, `blocks_post`, rows and `more`. A row has a rule id, a severity, a 1-based line or
   `None`, and a message. A finding is an `error` row with its line. A rule that did not judge is a
   `not-checked` row with its reason in the message. Clients read these fields. They do not read
-  displayed text. Pinned by the unit tests in that file.
+  displayed text. `a_finding_is_a_row_with_its_rule_and_line_and_fails_the_read_back` checks the
+  row fields and the program line.
 - **Why:** the issue asks that clients identify findings without parsing text. A message that
   holds a semicolon stays one row (test `a_finding_is_a_row_with_its_rule_and_line_and_fails_the_read_back`).
 - **Dropped:** a second report type in `camcraft-gcode` (the `Report` already has the data); JSON
   built by each client.
 - **Cost to change:** one file. Add a field to `ReadbackRow` and set it in `from_report`.
 
-### The verdict has four words, and only `passed` means every rule passed
-- **Decided:** `failed` when a rule has a finding. `not-checked` when no rule judged the program
-  (`Report::unjudged`). `partial` when no rule failed and at least one did not judge. `passed` only
-  when every rule passed. Tests: `a_report_where_nothing_was_judged_is_not_checked_never_passed`,
+### A passed verdict requires judged checks
+- **Decided:** `failed` when a check fails or the report has findings. With no passing or failing
+  checks and no findings, the verdict is `not-checked`. This includes an empty report and a report
+  whose checks give different reasons. `partial` requires a passing check and an unjudged check.
+  `passed` requires at least one check and all checks to pass. The tests include
+  `empty_report_is_not_checked`, `different_reasons_still_mean_nothing_was_checked`,
+  `a_report_where_nothing_was_judged_is_not_checked_never_passed`,
   `one_rule_not_checked_makes_the_read_back_partial_and_names_the_reason`,
-  `only_a_report_where_every_rule_passed_is_passed`.
-- **Why:** `Report::passed` is true for a report where nothing was judged. A client that reads it
-  as "ok" would call an unread program safe.
+  and `only_a_report_where_every_rule_passed_is_passed`.
+- **Why:** `Report::passed` checks for failures. Its result alone does not establish that a rule
+  judged the program.
 - **Dropped:** two words (`passed`, `failed`); a "passed" with a note.
 - **Cost to change:** the `verdict` branch in `from_report`.
 
-### Only the Klartext post is read back; each other post is "not checked"
-- **Decided:** `readback_of` runs the check for the built-in post `Heidenhain Klartext`. A program
-  of any other post, a native bundle, several files and one file for each operation give one
-  `not-checked` row with rule `read-back` and a reason. MCP test:
-  `a_program_that_read_back_does_not_read_is_not_checked_never_passed`.
-- **Why:** #2227 qualified the Klartext reader against the catalog. The RS-274 reader has no
-  post-by-post qualification, so a verdict for it would be a guess.
-- **Dropped:** running the RS-274 reader on each post (false findings that a user cannot act on).
-- **Cost to change:** the first lines of `readback_of`.
+### The writer identifies the program source
+- **Decided:** `qualify_source` checks the post reference, script, machine and records used by the
+  writer. A single program from the built-in `Heidenhain Klartext` post can be read back. Other
+  posts, native bundles, multiple program files and per-operation output give a `not-checked` row
+  with rule `read-back` and a reason. The output tests include
+  `explicit_post_overrides_select_the_reader_in_both_directions`,
+  `a_program_that_read_back_does_not_read_is_not_checked_never_passed`,
+  `script_post_reports_the_required_control_review_and_zero_working_steps`,
+  `the_mcp_post_tool_takes_the_choice_through_the_undoable_command`, and
+  `leftover_files_lists_earlier_matching_nc_files_without_removing_them`.
+- **Why:** An explicit override can change the dialect. #2227 qualified the Klartext reader against
+  the catalog. Each further dialect needs its own qualification.
+- **Dropped:** Choosing the reader from the mount's stored post or using the RS-274 reader for
+  every program.
+- **Cost to change:** Qualify the additional source and provide its reader in `readback_of`.
+
+### The expected plan follows the writer's operation list and resolved heights
+- **Decided:** `plan_of` uses `posting::program_ops` and resolves the operation's clearance and
+  retract heights separately. It applies the work offset origin. The writer records a named
+  refusal for frames that read-back cannot reproduce. The tests are
+  `suppressed_operations_with_and_without_cache_do_not_enter_the_readback_plan`,
+  `clearance_and_retract_use_distinct_resolved_floors`, and
+  `transformed_writer_frames_are_not_checked_by_name`. The plan also refuses active pattern
+  copies. Pattern output was not exercised.
+- **Why:** Suppressed operations are outside the writer's program. An off-plan traverse must use
+  the floor for its location in the program. A frame or pattern that changes the posted points
+  needs an equivalent plan before the comparison can judge them.
+- **Dropped:** Using all document operations, inferring both heights from the highest rapid, and
+  assuming untransformed coordinates for every setup.
+- **Cost to change:** Extend plan construction to use the writer's transforms or copy expansion.
+  Add comparison tests for each frame or pattern that becomes supported.
 
 ### The findings are advice; the export gate is #5764
-- **Decided:** `blocks_post` is carried. Nothing in this change refuses a post. A failed read-back
-  does not stop the file from being written.
+- **Decided:** The response carries the report's `blocks_post` value. The export path builds this
+  response after the writer succeeds. The test
+  `a_finding_is_a_row_with_its_rule_and_line_and_fails_the_read_back` covers the failed verdict.
+  File retention after a failed read-back was not exercised.
 - **Why:** the issue says not to add the gate. #5764 owns it.
 - **Cost to change:** none here.
 

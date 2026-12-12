@@ -47,7 +47,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_readback",
-        description: "Post the document's program in memory (nothing is written) and read it back: returns verdict (passed, partial, not-checked or failed), blocks_post, findings and more. Each finding has rule, severity (error, or not-checked with its reason in message), line (1-based program line, or null for the whole program) and message. Read-back reads the Heidenhain Klartext post; a program of any other post is not-checked, never passed. The post answer carries the same readback for the file it wrote. Advisory: the export gate is a separate issue. A program that does not post is refused with its reasons.",
+        description: "Post the document's program with its mounted post in memory and read it back. Returns verdict (passed, partial, not-checked or failed), blocks_post, findings and more. Each finding has rule, severity (error or not-checked), line (1-based program line, or null for the whole program) and message. Read-back can judge a single built-in Heidenhain Klartext program in a supported frame. The post answer checks the writer's actual output, including an explicit post override. The report is advisory. If the program does not post, this tool returns the refusal.",
         schema: s_empty,
         run: get_readback,
     },
