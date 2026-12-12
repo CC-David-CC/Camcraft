@@ -94,6 +94,7 @@ pub(crate) fn finish_tol_of(params: &OpParams) -> Option<f64> {
         // The flow band reads it the same way (#2826):
         // the scallop budget, and the envelope's.
         | OpParams::RotaryFlow { tolerance, .. }
+        | OpParams::RotaryGuided { tolerance, .. }
         // Facing reads it the same way - its ONLY
         // reading: the stations come from the
         // profile, the budget judges them (M5.2 A).

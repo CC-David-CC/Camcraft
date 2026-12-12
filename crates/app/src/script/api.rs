@@ -473,7 +473,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         if let Some(w) = &warning {
             env.logs.push(w.clone());
         }
-        let mut out = super::report::posted_per_op_view(env, files, with_program);
+        let mut out = super::report::posted_per_op_view(env, dir, program, files, with_program);
         if let Some(w) = warning {
             out["warning"] = json!(w);
         }

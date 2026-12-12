@@ -87,6 +87,8 @@ pub mod post_preview;
 pub mod post_store;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;
+// #6126: a long warning list of a blocked post, grouped.
+pub mod post_refusal_groups;
 // #2950: the browser's own .mch and .cps files, kept for the session.
 pub use camcraft_post::session_files;
 // #530: the op-family door at post; #5489: `misfit` flags one op.
@@ -165,6 +167,8 @@ pub mod setup_offsets;
 pub mod setup_align;
 // #343: each setup's own machine and post, and the one-mount law.
 pub mod setup_mount;
+// #6542: where a setup's post came from (machine, user or default).
+pub mod post_source;
 // #2410: the router options that a machine kind offers (UI and MCP).
 pub mod router_offer;
 // #870: the WCS origin said in words ("top of stock, front-left corner").
@@ -180,6 +184,7 @@ pub mod setup_post_options;
 pub mod setup_workholding;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
 pub mod sheet_job;
+pub mod sheet_report;
 // #3406: part-in-spindle mode on a mill - lathe tools on the table.
 pub mod part_in_spindle;
 pub mod setup_sheet;
@@ -257,7 +262,7 @@ pub use camcraft_tools::{component, component_geometry, connection_code};
 // tool library window (the UI reaches the tools crate through app only);
 // `milling_cutter` for a row's #3646 cutter facts, `lathe_assembly` for its
 // #4278 lathe body.
-pub use camcraft_tools::{component_fit, frame, insert_iso1832, insert_seat, lathe_assembly, milling_cutter};
+pub use camcraft_tools::{component_fit, frame, indexable_catalog, insert_iso1832, insert_seat, lathe_assembly, milling_cutter};
 // #371: the editor's placement preview and picks, the sim's posed body.
 pub mod tool_body_view;
 // #369: lathe-held tool bodies (the turning tool frame).

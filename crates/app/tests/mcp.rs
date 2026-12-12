@@ -16,6 +16,7 @@
 //! app::mcp::tool_catalog_tools (#3543).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
+//! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -39,6 +40,9 @@ mod drill_deep;
 // #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
 #[path = "mcp/drill_r_plane.rs"]
 mod drill_r_plane;
+// #5802: add_program_entry, edit_program_entry, and `after` on operations.
+#[path = "mcp/program_entry.rs"]
+mod program_entry;
 #[path = "mcp/finish3d_direction.rs"]
 mod mcp_finish3d_direction;
 #[path = "mcp/finish3d_pass_start.rs"]
@@ -63,6 +67,9 @@ mod op_type_fields;
 // #4081: the Laser Profile over MCP.
 #[path = "mcp/laser_profile.rs"]
 mod laser_profile;
+// #6462: Rotary Guided over MCP.
+#[path = "mcp/rotary_guided.rs"]
+mod rotary_guided;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
@@ -115,6 +122,8 @@ mod part_in_spindle;
 // #4608: the New setup guide's Finish as one undo step.
 #[path = "mcp/setup_guide.rs"]
 mod setup_guide;
+#[path = "mcp/sheet_report.rs"]
+mod sheet_report;
 // #4303: the 2D Contour finish sequence and finish feed.
 #[path = "mcp/contour_finish.rs"]
 mod contour_finish;
@@ -124,6 +133,9 @@ mod multiaxis_deburr_rotary;
 // #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
 #[path = "mcp/multiaxis_deburr_range.rs"]
 mod multiaxis_deburr_range;
+// #4855: the swarf tolerance range listed.
+#[path = "mcp/swarf_tolerance_range.rs"]
+mod swarf_tolerance_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;

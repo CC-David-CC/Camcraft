@@ -37,6 +37,8 @@ pub mod model_link_watch;
 mod model_link_tests;
 #[cfg(test)]
 mod launch_file_tests;
+#[cfg(test)]
+mod law_floor_stock_tests;
 
 pub mod actions;
 pub mod play_precalc;
@@ -79,6 +81,8 @@ pub mod headless_gpu;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless_open;
 pub mod interact;
+mod interact_heights;
+mod state_history;
 pub(crate) mod sketch_overlay;
 mod height_display;
 mod height_memo;
@@ -125,6 +129,8 @@ pub mod points_pick;
 pub mod start_exit_pick;
 // #6098: the Geometry tab's hole pick (one hole in or out of the list).
 pub mod hole_pick;
+// #6099: modifier-click toggle and Select-all for geometry picks.
+pub mod geo_pick_toggle;
 pub mod wire_sync_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;

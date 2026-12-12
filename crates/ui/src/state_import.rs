@@ -21,9 +21,11 @@ impl State {
 
     fn finish_import_inner(&mut self, result: Result<ImportModel, CommandError>) {
         // #662: the file a landed import came from joins the recent models.
-        let file = self.import_file.take();
+        let file = self.import.file.take();
+        // #6721: the link check's own import, and the ops Stale before it.
+        let link = self.link_import_landing(file.as_deref());
         let secs = self
-            .import_started
+            .import.started
             .take()
             .map_or(0.0, |time| time.elapsed().as_secs_f64());
         match result {
@@ -69,7 +71,12 @@ impl State {
                 }
                 if let Some(path) = file.as_deref() {
                     match self.finish_linked_import(&command, path, secs, &changed) {
-                        Ok(true) => return,
+                        Ok(true) => {
+                            if let Some(link) = link {
+                                self.link_update_landed(link);
+                            }
+                            return;
+                        }
                         Ok(false) => {}
                         Err(error) => {
                             self.import_failed(Some(path), error.to_string());
@@ -117,13 +124,14 @@ impl State {
     /// lands in the document and no history entry is written. Until the
     /// worker has stopped, a new import waits (one worker at most).
     pub(crate) fn cancel_import(&mut self) {
-        let running = self.import_rx.take().is_some();
-        let queued = self.import_queue.len();
-        self.import_queue.clear();
+        let running = self.import.rx.take().is_some();
+        let queued = self.import.queue.len();
+        self.import.queue.clear();
         self.stop_import_worker();
-        let file = self.import_file.take();
-        self.import_started = None;
+        let file = self.import.file.take();
+        self.import.started = None;
         self.import_as_fixture = None;
+        self.forget_link_import();
         // A unit chosen for a dropped file is not kept for a later import.
         self.step_units_next = None;
         if !running && queued == 0 {
@@ -138,26 +146,26 @@ impl State {
 
     /// #5955: tell the running worker to stop; it drains until it ends.
     pub(super) fn stop_import_worker(&mut self) {
-        if let Some(worker) = self.import_stop.take() {
+        if let Some(worker) = self.import.stop.take() {
             worker.stop.store(true, Ordering::Release);
-            self.import_draining = Some(worker.ended);
+            self.import.draining = Some(worker.ended);
         }
     }
 
     /// #5955: a cancelled worker has not stopped yet.
     pub(super) fn import_draining(&self) -> bool {
-        self.import_draining.as_ref().is_some_and(|ended| !ended.load(Ordering::Acquire))
+        self.import.draining.as_ref().is_some_and(|ended| !ended.load(Ordering::Acquire))
     }
 
     /// The import row of the progress card: the running import, or the
     /// next queued one while a cancelled worker stops. `None` otherwise.
     pub(crate) fn import_progress(&self) -> Option<ImportRow> {
-        if self.import_rx.is_some() {
-            let file = self.import_file.as_deref().map_or_else(|| "model".to_owned(), Self::file_name);
-            let secs = self.import_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
+        if self.import.rx.is_some() {
+            let file = self.import.file.as_deref().map_or_else(|| "model".to_owned(), Self::file_name);
+            let secs = self.import.started.map_or(0.0, |t| t.elapsed().as_secs_f64());
             return Some(ImportRow { file, secs, waiting: false });
         }
-        let next = self.import_queue.front().filter(|_| self.import_draining())?;
+        let next = self.import.queue.front().filter(|_| self.import_draining())?;
         Some(ImportRow { file: Self::file_name(next), secs: 0.0, waiting: true })
     }
 
@@ -170,12 +178,12 @@ impl State {
         path: std::path::PathBuf,
         rx: std::sync::mpsc::Receiver<Result<ImportModel, CommandError>>,
     ) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
-        self.import_file = Some(path);
-        self.import_started = Some(std::time::Instant::now());
-        self.import_rx = Some(rx);
+        self.import.file = Some(path);
+        self.import.started = Some(std::time::Instant::now());
+        self.import.rx = Some(rx);
         let worker = ImportWorker::new();
         let flags = (worker.stop.clone(), worker.ended.clone());
-        self.import_stop = Some(worker);
+        self.import.stop = Some(worker);
         flags
     }
 

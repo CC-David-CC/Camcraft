@@ -332,6 +332,10 @@ pub struct Tool {
     /// #3369: a form mill's outline and pilot ([`crate::form_mill`]);
     /// `None` on every other kind.
     pub form: Option<FormSpec>,
+    /// #6120: indexable milling cutter facts (nominal vs max diameter,
+    /// lead angle, APMX, max ramp angle, insert grade, body material,
+    /// seat count and engaged edges). `None` on solid tools.
+    pub indexable: Option<crate::milling_cutter::IndexableFacts>,
 }
 
 impl Tool {

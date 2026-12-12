@@ -21,6 +21,17 @@ pub fn holes_of(
     Ok(crate::drilling::recognize(&m.facets))
 }
 
+/// The counterbore rings of one source, read from the same facets as
+/// [`holes_of`] (#6535): the wide wall that recognition folds away.
+pub fn counterbores_of(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+) -> Result<Vec<crate::drilling::Counterbore>, GenError> {
+    let m = material_of(world, setup, src)?;
+    Ok(crate::drilling::recognize_counterbores(&m.facets))
+}
+
 /// The boss list of one source (#985): the same world-transformed
 /// facets, read for upright convex cylinders - what an external Thread
 /// operation mills its thread on.
@@ -69,7 +80,7 @@ pub fn detect_holes(
             return Err(format!("no upright round bosses found in {place} - an external thread is milled on one{hint}"));
         }
         *holes = found;
-        return Ok(DetectedHoles { params, skipped: Vec::new(), undersize: Vec::new() });
+        return Ok(DetectedHoles { params, skipped: Vec::new(), undersize: Vec::new(), counterbores: Vec::new() });
     }
     let is_drill = matches!(params, OpParams::Drill { .. });
     let holes: &mut Vec<_> = match &mut params {
@@ -96,14 +107,28 @@ pub fn detect_holes(
         });
     }
     *holes = axial;
+    // #6535: a Bore op bores the counterbore ring that opens at the
+    // mouth; a ring it cannot reach is named, never stored.
+    let mut ring_notes = Vec::new();
+    let mut skipped_rings = Vec::new();
+    if matches!(params, OpParams::Bore { .. }) {
+        let rings = counterbores_of(world, setup, src).map_err(|e| e.to_string())?;
+        if let OpParams::Bore { holes, .. } = &mut params {
+            (ring_notes, skipped_rings) = super::bore_rings::take_rings(holes, &rings);
+            if holes.is_empty() {
+                return Err(format!("no hole this Bore op can make: {}", skipped_rings.join("; ")));
+            }
+        }
+    }
     // #1556: a Bore op's ride is one ring; a hole wider than that ring
     // clears would leave a core - left out here, named, never stored.
     let mut skipped = super::bore_reach::skip_unborable(world, name, &mut params)?;
+    skipped.extend(skipped_rings);
     skipped.extend(side);
     if let OpParams::Drill { cross, .. } = &mut params {
         *cross = radial;
     }
     // #2496: a hole wider than the drill stays (a pilot), named by size.
     let undersize = super::drill_size::detect_notes(world, name, &params);
-    Ok(DetectedHoles { params, skipped, undersize })
+    Ok(DetectedHoles { params, skipped, undersize, counterbores: ring_notes })
 }

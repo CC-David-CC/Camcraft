@@ -249,6 +249,7 @@ fn tool(kind: ToolKind, center_cutting: bool) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 

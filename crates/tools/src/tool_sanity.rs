@@ -105,6 +105,11 @@ impl Tool {
         if let Some(why) = crate::cutting_rows::refusal_for_kind(&self.cutting, self.kind) {
             return Some(why);
         }
+        if let Some(idx) = &self.indexable
+            && let Some(why) = idx.why_not_sane()
+        {
+            return Some(why);
+        }
         // #891: stated turning data is sane, and the constant rpm the
         // tool states never runs over its own max-rpm clamp.
         if let Some(t) = &self.turning {

@@ -172,8 +172,21 @@ pub fn raised_edge_gap(record: &solidcore_record::brep::Brep) -> f64 {
 /// such edge is wider (#6304). The gap of each such edge is the kernel's
 /// proved bound on how far its trims stand from its curve, over its whole
 /// interval (`solidcore_ops::Body::edge_trim_gap_bound`). That bound is an
-/// upper bound and a tight one. Where it is not proved, the edge counts at
-/// its tolerance over [`READER_EDGE_MARGIN`], as in [`raised_edge_gap`].
+/// upper bound. On the fixtures of `tests/step_edge_gap.rs` it is the gap
+/// itself where the kernel makes the trims (0.018 mm on
+/// `edge_gap_018_stated_010.step`), and over the gap on a file's own
+/// pcurves (0.026 mm on the 0.009 mm rim of `rim_0p009_inside_wall.step`).
+/// Where it is not proved, the edge counts at its tolerance over
+/// [`READER_EDGE_MARGIN`], as in [`raised_edge_gap`]. The kernel gives 0
+/// for an edge none of whose uses has a trim. Such a bare use does not
+/// hide its gap: the trims pass (`solidcore_trims::cover_gaps`) measures
+/// the edge of each bare use against the face's surface, refuses it over
+/// the cap, and its gap is in `floor`. The reading only decides if a model
+/// that the fine pass refuses gets one try at the
+/// looser chord ([`EdgeGap::loose_chord_mm`]), and the mesher measures that
+/// mesh again: a reading under the gap keeps the fine pass's refusal, and a
+/// reading over it allows the looser try. `tests/step_edge_gap.rs` pins
+/// that the reading is never under the gap.
 /// The edges are taken widest tolerance first. The walk ends where no edge
 /// left can pass the widest gap found, or when `stop` is set: each edge not
 /// measured then counts at its estimate.

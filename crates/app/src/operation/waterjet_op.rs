@@ -15,7 +15,7 @@ use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
-use crate::waterjet::{waterjet_profile, LeadShape, OpenSide, WaterjetParams};
+use crate::waterjet::{waterjet_profile_on_plate, LeadShape, OpenSide, WaterjetParams};
 
 use super::kinds::Carried;
 use super::material::FOOTPRINT_SAMPLES;
@@ -42,9 +42,11 @@ pub(super) fn seed_waterjet_profile(c: &Carried) -> OpParams {
         feed: 100.0,
         pierce_time: 1.0,
         abrasive_delay: 0.0,
+        use_recipe: false,
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
         finish: crate::sheet::ContourFinish::default(),
+        leads: Default::default(),
     })
 }
 
@@ -95,6 +97,7 @@ pub fn waterjet_params(op: &WaterjetOp, tool: &Tool, hs: &ResolvedHeights, model
         model_excess,
         voice: camcraft_motion::sheet::Voice::WATERJET,
         finish: op.finish,
+        leads: op.leads.clone(),
     })
 }
 
@@ -102,6 +105,8 @@ pub fn waterjet_params(op: &WaterjetOp, tool: &Tool, hs: &ResolvedHeights, model
 /// when the source is a selection; otherwise `base` - the model's
 /// through-silhouette - is cut whole. The kerf may never reach
 /// `facets`' silhouette, judged with that model's excess given back.
+/// `plate` reads the outline of the setup's stock; it is called only for
+/// an edge start (#5107).
 pub(super) fn generate_waterjet(
     op: &WaterjetOp,
     tool: &Tool,
@@ -109,6 +114,7 @@ pub(super) fn generate_waterjet(
     picks: Option<(Vec<Loop>, Vec<Vec<Point2>>)>,
     base: impl FnOnce() -> Result<Region, GenError>,
     (facets, model_excess): (&[Triangle], f64),
+    plate: impl FnOnce() -> Option<Region>,
 ) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let p = waterjet_params(op, tool, hs, model_excess)?;
     let part = if facets.is_empty() {
@@ -121,6 +127,33 @@ pub(super) fn generate_waterjet(
         Some(geom) => geom,
         None => (base()?.loops().to_vec(), Vec::new()),
     };
-    let path = waterjet_profile(&loops, &chains, &part, &p)?;
+    // #5107: an edge start leads in from off the sheet (the stock outline).
+    let plate = if op.leads.edge_start { plate() } else { None };
+    let path = waterjet_profile_on_plate(&loops, &chains, &part, &p, plate.as_ref())?;
     Ok((path, Vec::new()))
+}
+
+/// The lead door of a waterjet or laser profile with its mounted tool
+/// (#5107, as `plasma_op::torch_gate` for the torch): a profile whose
+/// kerf is the tool's own is judged against that tool's diameter when it
+/// is made, edited or re-tooled. `None` for every other kind and for a
+/// sane plan.
+#[must_use]
+pub fn sheet_leads_refusal(params: &OpParams, tool: Option<&Tool>) -> Option<String> {
+    let dia = |kind: ToolKind| tool.filter(|t| t.kind == kind).map(|t| t.diameter);
+    match params {
+        OpParams::WaterjetProfile(op) => op.leads_refusal_with(dia(ToolKind::Waterjet)),
+        OpParams::LaserProfile(op) => op.leads_refusal_with(dia(ToolKind::Laser)),
+        _ => None,
+    }
+}
+
+/// [`sheet_leads_refusal`] with the op's tool read from the world by
+/// name: the command door of every make, edit and re-tool.
+pub fn sheet_leads_gate(world: &flecs_ecs::prelude::World, params: &OpParams, tool: &str) -> Result<(), String> {
+    if !matches!(params, OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)) {
+        return Ok(());
+    }
+    let def = crate::model::find_by_name(world, tool).and_then(|e| crate::model::tool_of(world, &e));
+    sheet_leads_refusal(params, def.as_ref()).map_or(Ok(()), Err)
 }

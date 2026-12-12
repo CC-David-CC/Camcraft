@@ -48,6 +48,8 @@ pub(super) struct PocketWalks<'a> {
     pub(super) air: Option<super::air_entry::AirRoom>,
     /// #3325: the 2D Offset's picks; empty for every other pocket.
     pub(super) seam: LevelSeam,
+    /// #6482: known stock footprint in XY (`None`: all XY is solid).
+    pub(super) stock_footprint: Option<Region>,
 }
 
 /// Fit, optionally fillet, descend, link, and post `walks` across all Z levels.
@@ -71,6 +73,7 @@ pub(super) fn emit_pocket_passes(
         ring_links,
         air,
         seam,
+        stock_footprint,
     } = walks;
     // The horizontal arc entry (M11.3) lands on the first pass: a closed
     // first ring starts mid its longest edge, where an arc has room.
@@ -116,7 +119,8 @@ pub(super) fn emit_pocket_passes(
         .with_solid_restart()
         .with_cleared_links(cleared_links)
         .with_ring_links(ring_links)
-        .with_air(air);
+        .with_air(air)
+        .with_stock_footprint(stock_footprint);
     // #2032: the cleared approach stays a line, so the ring's arc fit cannot bow across the ring.
     let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| passes.iter().map(|pass| {
         if entry_area.is_some() && pass.len() > 2 {
@@ -316,6 +320,7 @@ mod tests {
                 ring_links: None,
                 air: None,
                 seam: LevelSeam::default(),
+                stock_footprint: None,
             },
         )
         .expect("emit disconnected pocket passes");
@@ -398,6 +403,7 @@ mod tests {
                 ring_links: None,
                 air: None,
                 seam: LevelSeam::default(),
+                stock_footprint: None,
             },
         ) else {
             panic!("emit_pocket_passes")

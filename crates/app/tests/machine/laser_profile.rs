@@ -75,6 +75,7 @@ pub(super) fn laser_op() -> LaserOp {
         linearize: None,
         picks: Default::default(),
         finish: Default::default(),
+        leads: Default::default(),
     }
 }
 

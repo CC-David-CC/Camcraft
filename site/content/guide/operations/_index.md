@@ -17,7 +17,7 @@ milling. A mill-turn (a lathe with live tooling) shows both.
 | Milling 2D | Face, Contour, Pocket, Slot, Trochoidal slot, Slot Undercut, Trace, Adaptive, Offset, Engrave, V-Carve, Chamfer, Circular, Thread |
 | Milling 3D | 3D Pocket, 3D Finish, Deburr |
 | Drilling | Drill, Bore, Probe |
-| Multi-axis | 5-Axis Contour, 5-Axis Parallel, Swarf, Adv. Swarf, Rotary Contour, Rotary Parallel, Rotary Offset, Rotary Flow, Multi-Axis Rough, 5-Axis Flow, Multi-Axis Contour, Multi-Axis Deburr |
+| Multi-axis | 5-Axis Contour, 5-Axis Parallel, Swarf, Adv. Swarf, Rotary Contour, Rotary Parallel, Rotary Offset, Rotary Flow, Rotary Guided, Multi-Axis Rough, 5-Axis Flow, Multi-Axis Contour, Multi-Axis Deburr |
 | Turning | Facing, Profile Rough, Profile Finish, Groove Rough, Groove Finish, Part, Threading, Chamfer, Taper, Multi-Pass, Form, Bore |
 | Plasma | Plasma Profile, Center Punch |
 | Wire EDM | Wire Contour |
@@ -52,7 +52,7 @@ The tabs are:
   boundaries where the kind has an area.
   With **Source** set to Selection, the **Align WCS (3-2-1)** button shows
   only for kinds that take datum picks (a flat face, a straight edge chain
-  and a vertex or bore). Rotary Flow, Multi-Axis Contour, Wire Contour,
+  and a vertex or bore). Rotary Flow, Rotary Guided, Multi-Axis Contour, Wire Contour,
   Sinker Burn and Sinker Side Burn take no such picks, so they show no
   button.
 - {{ <icon name="sec-heights" /> }} **Heights:** clearance, retract, top and bottom heights, and where each
