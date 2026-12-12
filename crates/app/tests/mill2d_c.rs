@@ -184,7 +184,7 @@ fn registry_rows_seat_the_pair_in_their_runs() {
     assert_eq!(KindInfo::ALL[drilling[0]].ty, OpType::Drill);
     // #6648 moved the probe (#108) to its own section: the boring
     // ride closes the run again.
-    assert_eq!(drilling.iter().map(|i| KindInfo::ALL[*i].ty).last(), Some(OpType::Bore));
+    assert_eq!(drilling.iter().map(|i| KindInfo::ALL[*i].ty).next_back(), Some(OpType::Bore));
 }
 
 #[test]
