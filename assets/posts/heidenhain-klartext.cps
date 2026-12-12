@@ -268,7 +268,12 @@ var toolDefinitions = Object.create(null);
 function checkToolDefinition() {
   var kind = typeof section.ToolKind === "string" ? section.ToolKind.toLowerCase() : "";
   // #4227: a drill or a tap cuts only in a drilling cycle (axialOnly).
-  if (["flat end mill", "ball-nose", "bull-nose", "chamfer mill", "drill", "tap"].indexOf(kind) === -1) {
+  // #6567: a thread mill cuts by its helical moves, which this post writes as CP arcs.
+  // A touch probe has no Klartext probing cycle here, so it stays refused by name.
+  if (kind === "touch probe") {
+    refuse("unsupported tool kind touch probe: this post writes no TCH PROBE cycles (probing is not supported)");
+  }
+  if (["flat end mill", "ball-nose", "bull-nose", "chamfer mill", "thread mill", "drill", "tap"].indexOf(kind) === -1) {
     refuse("unsupported tool kind " + (kind || "(unstated)"));
   }
   var diameter = required(section.ToolDiameter, "ToolDiameter");
