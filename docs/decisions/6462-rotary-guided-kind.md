@@ -96,19 +96,28 @@
 
 **Found and not fixed here**
 
-- **The C unwind and the kernel's feed-out exit.** The kernel's last
-  move feeds out to the clearance cylinder (#6323's law). The unwind
-  law on this stack reads that feed's end as cut reach, so on a
-  mill-turn with a stated C travel no radial link counts as clear and
-  every Rotary Guided program is refused by name (safe, never posted).
-  The plan was that PR #6356 would make each pass unwind at its links.
-  #6356 has merged (and closed #6323), but it gives Rotary Flow's
-  kernel the exit the law knows (a radial feed to clearance minus the
-  ball radius); the guided kernel still feeds out to clearance, so the
-  control pin `a_720_degree_c_unwinds_each_guided_pass_at_its_links`
-  stays red after the refresh onto main. Its known-fail marker now
-  names #6703 (the guided kernel takes #6356's exit), which removes the
-  marker when it lands.
+- **The C unwind and a limited C travel (#6703, corrected).** The
+  guided links already count as clear: the kernel's last move feeds
+  out to the clearance cylinder, and #6356's rule reads that last feed
+  as at rest (measured on the standing screw bar: cut reach 6.010,
+  rapid cylinder 22.0, a clear link start before every pass). A rewind
+  shifts C by whole turns only, so a pass of C span S fits at any start
+  angle only on a travel of at least S + 360. The screw bar's passes
+  span 440.03 degrees: a 720-degree travel (-360..360) holds only the
+  passes whose start lands in a 280-degree window, and refuses the
+  first that does not by name (the pass from move 1386, -741.5..-301.5,
+  needs k >= 2 turns to clear -360 and k <= 1 to stay under 360). The
+  control pin `an_840_degree_c_unwinds_each_guided_pass_at_its_links`
+  states -420..420 (800.03 rounded up) and passes with no kernel change;
+  `a_720_degree_c_refuses_the_guided_pass_its_window_cannot_hold` pins
+  the refusal, and the unwind law's own unit pin
+  `a_pass_fits_every_start_angle_only_on_a_travel_of_its_span_plus_a_turn`
+  states the rule. The earlier reading here (the exit feed counted as
+  cut reach until the kernel took #6356's exit) was wrong. Dropped from
+  #6703, possible follow-ups: splitting a pass with an extra Lift link
+  so a travel under S + 360 can hold it (new motion behaviour), and
+  taking Rotary Flow's stock-aware exit (feed to stock + 2r, then
+  rapid) for the guided exit, which does not change the unwind.
 - **A retract radius below clearance on a C machine.** The unwind law
   takes only the path's largest radius as clear, so Lift links on a
   retract cylinder under the clearance are not rewind points (Rotary
