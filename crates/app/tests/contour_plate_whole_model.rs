@@ -31,6 +31,7 @@ fn plate_outside_contour_whole_model_generates() {
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let p = OpParams::Contour {
         stock_to_leave: 0.0,
+        floor_stock: 0.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 20.5),
         retract_z: Height::of(HeightReference::TopOfStock, 13.5),
         top_z: Height::of(HeightReference::TopOfModel, 0.0),
