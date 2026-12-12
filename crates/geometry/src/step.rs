@@ -14,6 +14,10 @@
 use crate::geometry::Mesh;
 
 #[cfg(not(target_arch = "wasm32"))]
+mod faces;
+#[cfg(not(target_arch = "wasm32"))]
+mod locate;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod refusal;
 
 /// Why a STEP file gave no mesh.
@@ -69,6 +73,10 @@ pub struct StepMesh {
     /// The caller's millimetres per unit, when the file states no unit and
     /// the model was read in it (#1874). `None`: the file states its unit.
     pub assumed_mm: Option<f64>,
+    /// The B-rep faces and edges behind the mesh, one entry per facet in the
+    /// facets' own order (#6594). `None` when the table could not be built
+    /// (its reason is the last of `notes`) and in the browser build.
+    pub faces: Option<crate::brep_faces::BrepFaces>,
 }
 
 /// How many times a model over the facet budget is meshed again, coarser,
@@ -128,7 +136,7 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     let _watch = crate::kernel_import::Watchdog::start(stop.clone(), "STEP import");
     let t_import = std::time::Instant::now();
     let import = import_step_model_assuming(&mut SolidcoreKernel::default(), data, &stop, assume_mm)
-        .map_err(|e| StepError::Refused(locate(data, e.to_string())))?;
+        .map_err(|e| StepError::Refused(locate::locate(data, e.to_string())))?;
     tracing::debug!(ms = t_import.elapsed().as_millis() as u64, "kernel read done: solids={} sheets={}", import.solids.len(), import.sheets.len());
     // #1874: a file that states no length unit is never read in a guessed
     // one; the caller states the unit, or the file is refused.
@@ -257,6 +265,15 @@ fn finish(
             inward.len()
         ));
     }
+    // #6594: built from the final meshes, before the facets are moved. A
+    // table that does not fit drops with a note; the import never refuses.
+    let table = match faces::build(import, meshes, facets.len(), chord) {
+        Ok(table) => Some(table),
+        Err(reason) => {
+            notes.push(format!("STEP: the B-rep face table was dropped ({reason})"));
+            None
+        }
+    };
     let mesh = if import.sheets.is_empty() && holes.is_empty() {
         Mesh::from_solids(facets, ranges).map_err(|e| StepError::Refused(e.to_string()))?
     } else {
@@ -274,6 +291,7 @@ fn finish(
         file_tolerance,
         length_units_mm: import.length_units_mm.clone(),
         assumed_mm: import.assumed_mm,
+        faces: table,
     })
 }
 
@@ -305,88 +323,6 @@ pub fn parse_open(data: &[u8], budget: usize, chord_cap: f64) -> Result<StepMesh
 #[cfg(target_arch = "wasm32")]
 pub fn parse_open_assuming(data: &[u8], budget: usize, chord_cap: f64, _assume_mm: Option<f64>) -> Result<StepMesh, StepError> {
     parse(data, budget, chord_cap)
-}
-
-/// A syntax refusal ("... at line 9: ...") with the entity that holds the
-/// line named after it, and the string or comment that never closes (#912:
-/// the user finds the bad record by its id and its first line). Any other
-/// refusal (a solid the kernel could not read) ends with [`ADVICE`].
-#[cfg(not(target_arch = "wasm32"))]
-fn locate(data: &[u8], reason: String) -> String {
-    let Some(line) = reason
-        .split_once("syntax error at line ")
-        .and_then(|(_, rest)| rest.split(|c: char| !c.is_ascii_digit()).next())
-        .and_then(|n| n.parse::<usize>().ok())
-    else {
-        return format!("{reason} - {ADVICE}");
-    };
-    let Ok(text) = std::str::from_utf8(data) else {
-        return reason;
-    };
-    let at = scan(text, line);
-    let mut out = reason;
-    if let Some((id, first)) = at.entity {
-        out.push_str(&format!(" (in entity #{id}, which starts at line {first})"));
-    }
-    if let Some((what, first)) = at.open {
-        out.push_str(&format!("; the {what} opened at line {first} never closes"));
-    }
-    out
-}
-
-/// Where a line of a STEP file stands: the last entity begun on or before
-/// it, and a string or comment still open at its end.
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Default)]
-struct Spot {
-    entity: Option<(u64, usize)>,
-    open: Option<(&'static str, usize)>,
-}
-
-/// [`Spot`] at the end of `line` (counted from 1): a scan that skips
-/// strings (`'...'`, `''` inside) and comments (`/* ... */`).
-#[cfg(not(target_arch = "wasm32"))]
-fn scan(text: &str, line: usize) -> Spot {
-    let mut spot = Spot::default();
-    let (mut at, mut fresh) = (1usize, true);
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match spot.open {
-            Some(("string", _)) => {
-                if c == '\'' && chars.next_if_eq(&'\'').is_none() {
-                    spot.open = None;
-                }
-            }
-            Some(_) => {
-                if c == '*' && chars.next_if_eq(&'/').is_some() {
-                    spot.open = None;
-                }
-            }
-            None if c == '\'' => spot.open = Some(("string", at)),
-            None if c == '/' && chars.next_if_eq(&'*').is_some() => spot.open = Some(("comment", at)),
-            None if c == '#' && fresh => {
-                let mut id = String::new();
-                while let Some(d) = chars.next_if(char::is_ascii_digit) {
-                    id.push(d);
-                }
-                while chars.next_if(|w| *w == ' ' || *w == '\t').is_some() {}
-                if let (Some('='), Ok(id)) = (chars.peek(), id.parse()) {
-                    spot.entity = Some((id, at));
-                }
-            }
-            None => {}
-        }
-        if c == '\n' {
-            if at >= line {
-                break;
-            }
-            at += 1;
-            fresh = true;
-        } else if !c.is_whitespace() {
-            fresh = false;
-        }
-    }
-    spot
 }
 
 /// `solid #12 'bracket'`, or `solid #12` for a solid without a name.

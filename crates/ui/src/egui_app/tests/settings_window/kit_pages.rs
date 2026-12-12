@@ -1,7 +1,8 @@
 //! #5957 part 2, slice A: the Updates, AI, Tools and import and Graphics
 //! device pages draw on the kit's settings block, check box and value row.
 //! Each moved check changes its setting at once, Cancel puts it back, and
-//! every page fits the 1280 x 720 shell.
+//! every page fits the 1280 x 720 shell. #6721 adds the Tools and import
+//! page's "Regenerate toolpaths when a linked model changes".
 //! Provenance: our own tests over our own window; no vendor material.
 
 use super::*;
@@ -56,4 +57,32 @@ fn the_four_pages_fit_the_shell() {
             assert!(screen.contains_rect(r), "{button} stays reachable on {:?}: {r:?}", section.label());
         }
     }
+}
+
+/// #6721: "Regenerate toolpaths when a linked model changes" is off at
+/// first, flips, Cancel puts it back, OK keeps it in `prefs.json`, and
+/// Restore page defaults turns it off again.
+#[test]
+fn the_regenerate_linked_check_flips_and_cancel_restores_it() {
+    flips_and_cancel_restores(Section::Tools, moved::REGENERATE_LINKED, |h| h.state().state.regenerate_linked);
+}
+
+#[test]
+fn the_regenerate_linked_check_is_kept_on_ok_and_reset_turns_it_off() {
+    let dir = temp_dir("kit-pages-regen-linked");
+    let mut h = open_on(&dir, Section::Tools);
+    let file = dir.join(prefs::FILE_NAME);
+    assert_eq!(super::row_check(&h, moved::REGENERATE_LINKED).accesskit_node().toggled(), Some(Toggled::False));
+    super::row_check(&h, moved::REGENERATE_LINKED).click_accesskit();
+    h.run_steps(3);
+    assert!(h.state().state.regenerate_linked);
+    assert!(!prefs::load(&file).0.regenerate_linked, "held until OK");
+    super::press(&mut h, settings::OK);
+    assert!(prefs::load(&file).0.regenerate_linked, "OK keeps it");
+    let mut h = open_on(&dir, Section::Tools);
+    assert!(h.state().state.regenerate_linked, "read back at the next start");
+    super::press(&mut h, settings::RESET);
+    assert!(!h.state().state.regenerate_linked, "the page default is off");
+    super::press(&mut h, settings::OK);
+    assert!(!prefs::load(&file).0.regenerate_linked);
 }

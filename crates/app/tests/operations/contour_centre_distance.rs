@@ -50,6 +50,7 @@ fn world_with(mesh: Mesh, stock_xy: f64, dz: f64, pos: Point3) -> (World, Histor
 
 fn contour_params(top: f64, bottom: f64, side: Side) -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(top + 10.0),

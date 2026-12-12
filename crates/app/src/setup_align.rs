@@ -450,6 +450,7 @@ fn verified_multiaxis(params: &crate::operation::OpParams) -> bool {
             // The flow band verifies under the same radial law
             // (#2826).
             | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. }
     )
 }
 

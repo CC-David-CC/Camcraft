@@ -1,6 +1,8 @@
-//! The user posts folder of the MCP post tools (#2074): where the
-//! user's own `.cps` files live, what each one declares, and the plain
-//! file name save that can only land inside that folder.
+//! The user post store (#2070, first in the MCP post tools of #2074):
+//! where the user's own `.cps` files live, what each one declares, the
+//! folder scan, and the plain file name save that can only land inside
+//! that folder. Public, so that every app caller (MCP, the post editor
+//! of #2071) shares one store.
 //!
 //! Provenance: our own resolver, the same order as the user machines
 //! folder (`machine::store`, the #287 decision): `CAMCRAFT_POSTS`, else
@@ -17,13 +19,13 @@ use crate::machine::store::{write_atomic, write_atomic_new};
 use crate::post::{dialect, engine, js::Script, options};
 
 /// The override: an absolute folder of user `.cps` files.
-pub(crate) const ENV_VAR: &str = "CAMCRAFT_POSTS";
+pub const ENV_VAR: &str = "CAMCRAFT_POSTS";
 
 /// The user posts folder from an environment lookup, for the named
 /// platform. Pure, so the order is testable without the process
 /// environment. `None` = no home to put one in.
 #[must_use]
-pub(crate) fn user_dir_for(os: &str, get: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+pub fn user_dir_for(os: &str, get: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let abs = |k: &str| get(k).map(PathBuf::from).filter(|p| p.is_absolute());
     if let Some(dir) = abs(ENV_VAR) {
         return Some(dir);
@@ -38,7 +40,7 @@ pub(crate) fn user_dir_for(os: &str, get: impl Fn(&str) -> Option<OsString>) -> 
 
 /// The user posts folder for this process.
 #[must_use]
-pub(crate) fn user_dir() -> Option<PathBuf> {
+pub fn user_dir() -> Option<PathBuf> {
     user_dir_for(std::env::consts::OS, |k| std::env::var_os(k))
 }
 
@@ -51,7 +53,7 @@ const KINDS: [crate::machine::Kind; 8] = {
 /// What a script's manifest declares: description, program units,
 /// file extension and the declared options. A script that does not
 /// load gives `problem` and nothing else, never a guess.
-pub(crate) fn manifest(cps: &str) -> Value {
+pub fn manifest(cps: &str) -> Value {
     let read = || -> Result<Value, String> {
         let mut s = Script::load(cps).map_err(|e| e.to_string())?;
         let mut text = |k: &str| s.string_global(k).map_err(|e| e.to_string());
@@ -71,7 +73,7 @@ pub(crate) fn manifest(cps: &str) -> Value {
 
 /// One shipped post: its registry name, what it declares, and the
 /// machine kinds the registry lets it serve.
-pub(crate) fn builtin_row(name: &str) -> Value {
+pub fn builtin_row(name: &str) -> Value {
     let mut row = match crate::posting::builtin_post_text(name) {
         Ok(cps) => manifest(cps),
         Err(why) => json!({ "problem": why }),
@@ -87,7 +89,7 @@ pub(crate) fn builtin_row(name: &str) -> Value {
 /// One user script: its file, its path (what `select_post` takes), what
 /// it declares, and the kinds its manifest states (`null` = none stated:
 /// posting then judges it by its dialect).
-pub(crate) fn user_row(path: &Path) -> Value {
+pub fn user_row(path: &Path) -> Value {
     let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
     let mut row = match std::fs::read_to_string(path) {
         Ok(cps) => {
@@ -113,7 +115,7 @@ pub(crate) fn user_row(path: &Path) -> Value {
 
 /// The `.cps` files of `dir`, by file name. A folder that does not
 /// exist yet holds no file (the first save makes it).
-pub(crate) fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -132,7 +134,7 @@ pub(crate) fn user_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
 /// is empty, names a folder (`/`, `\`, `:`), starts with a dot (hidden
 /// files, `..`), names a Windows device, or has a control character - so a
 /// save lands only in the user posts folder.
-pub(crate) fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
+pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let n = name.trim();
     if n.is_empty() {
         return Err("\"file\" is empty - give a plain file name such as my-post.cps".into());
@@ -162,7 +164,7 @@ pub(crate) fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
 /// empty stream first (`SelectPost`'s front door), an existing file is
 /// replaced only with `overwrite`, and the write is atomic. Returns the
 /// path and whether a file was replaced.
-pub(crate) fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(PathBuf, bool), String> {
+pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(PathBuf, bool), String> {
     let path = file_in(dir, file)?;
     engine::run(source, &Value::Null, "").map_err(|e| format!("post script does not run, not saved: {e}"))?;
     if overwrite {
