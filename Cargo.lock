@@ -1009,6 +1009,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "camcraft-i18n"
+version = "0.29.0"
+
+[[package]]
 name = "camcraft-kernel"
 version = "0.31.0"
 dependencies = [
