@@ -140,6 +140,7 @@ mod tool_catalog_tools;
 mod sheet_report_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
+mod setup_sheet_pdf_tools;
 // #5772: pick a setup's stock source (own vs from_previous).
 mod setup_stock_tools;
 // #3406: part-in-spindle mode and table tool stations.
