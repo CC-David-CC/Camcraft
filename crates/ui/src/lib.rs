@@ -151,6 +151,8 @@ mod file_pick_tests;
 #[cfg(test)]
 mod step_units_tests;
 #[cfg(test)]
+mod import_frame_tests;
+#[cfg(test)]
 mod law_tests;
 #[cfg(test)]
 mod ortho_pick_tests;
