@@ -2,15 +2,21 @@
 
 **Decided.** The vertex gap limit of an imported STEP solid (#5119,
 `VertexGapLimit`) now starts from the distance uncertainty that the solid's
-own representation context states: the context of the first representation
-that lists the item, the same context in which the reader reads its length
-unit (`LengthUnits::context`, `crates/kernel/src/step_length_units.rs`). When
-that context states no uncertainty, or no representation gives the item a
-context, the limit starts from the least uncertainty that any context of the
-file states, as before. The bounds do not change: never under 0.001 mm
-(`HEAL_GAP_LIMIT`), never over 0.01 mm (`VERTEX_GAP_CAP_MM`). The rule is
-`VertexGapLimit::for_item` in `crates/kernel/src/step_vertex_gap.rs`; the
-read loop of `crates/kernel/src/solidcore_step.rs` calls it for each solid.
+own representation contexts state: the contexts of every representation
+that lists the item, and the least of them when there is more than one
+(`LengthUnits::contexts`, `crates/kernel/src/step_length_units.rs`). A
+solid that is also listed in a looser context keeps the finer limit. When
+none of its contexts states an uncertainty, or no representation gives the
+item a context, the limit starts from the least uncertainty that any
+context of the file states, as before. The bounds do not change: never
+under 0.001 mm (`HEAL_GAP_LIMIT`), never over 0.01 mm
+(`VERTEX_GAP_CAP_MM`). The rule is `VertexGapLimit::for_item` in
+`crates/kernel/src/step_vertex_gap.rs`; the read loop of
+`crates/kernel/src/solidcore_step.rs` calls it for each solid.
+
+The length unit keeps its own rule and map (`context_of`, the first
+representation by entity id). The limit reads a separate map of every
+context (`contexts_of`), so the unit behaviour does not change.
 
 **Why.** The reporter's file could not be attached, so the cause is read
 from the refusal and from the public SolidCraft STEP writer. SolidCraft
@@ -28,6 +34,15 @@ for it. The least was chosen for the edge gap cap because "a face's own
 context is not known where the cap is used"; at the vertex check the item
 is known.
 
+Scope of the evidence. SolidCraft writes contexts for each body from
+commit 3126b7a132 (#18354, 2026-11-18). Before that commit it wrote one
+context that stated the loosest accuracy, and that file would not be refused
+this way. The issue's message (1e-5 mm stated, 5 of 17 solids refused) fits
+this explanation only for a SolidCraft build from 2026-11-18 or later. It
+also assumes that SolidCraft's vertex and edge tolerances cover the real
+vertex-to-edge distance (at least 0.0022 mm). That is likely, but the file
+has not shown it. If they do not, the body is still refused by name.
+
 What it does not loosen. No bound moves, so no solid can keep a gap over
 0.01 mm, and no file that states 0.001 mm or less for a solid's context can
 give it more than 0.001 mm. A fine body beside a loose one keeps its own
@@ -37,7 +52,7 @@ imported before is refused now.
 
 **Reproduction.** No attachment; the fixture is our own two-body form of
 `testdata/models/box.step` (`two_body_box` in
-`crates/kernel/tests/step_short_edge.rs`): the box in the file's context and
+`crates/kernel/tests/step_short_edge/two_contexts.rs`): the box in the file's context and
 a copy 2 mm off in a second context that states 1e-5 mm, as SolidCraft
 writes them. With a 0.0022 mm gap in the loose body and 0.003 mm stated for
 it, main refuses it with the issue's message ("1 of 2 solid item(s)
@@ -46,6 +61,12 @@ refused; first #16 at check: a vertex sits 2.200e-3 mm off its edges (limit
 0.001 mm)").
 
 **Dropped.**
+- The context of the first representation that lists the item (the
+  length unit's rule), or of the last one. Either could take a looser
+  context that lists a fine body too (for example a `SHAPE_REPRESENTATION`
+  in the file's context). The least over all of them is never looser than
+  any context the item is stated in. Both mutations turn
+  `a_body_listed_twice_keeps_the_finer_of_its_contexts` red.
 - Heal by moving the vertex onto its edge ends. The vertex is not the
   defect here: the writer states the accuracy that covers it, and moving a
   vertex 2 µm needs a new rule with its own bound. Not needed for this file.
@@ -64,7 +85,7 @@ refused; first #16 at check: a vertex sits 2.200e-3 mm off its edges (limit
   states a tolerance of X mm" stays true and keeps the strings that other
   tests and readers match.
 
-**Cost to change.** One function (`VertexGapLimit::for_item`) and its call
-in `solidcore_step.rs`. The pins are the `two_body_box` tests in
-`crates/kernel/tests/step_short_edge.rs` and the unit test
+**Cost to change.** One function (`VertexGapLimit::for_item`), the map
+`contexts_of` and the call in `solidcore_step.rs`. The pins are the tests
+in `crates/kernel/tests/step_short_edge/two_contexts.rs` and the unit test
 `an_item_takes_its_own_contexts_tolerance_before_the_files_least`.

@@ -343,10 +343,16 @@ fn read_guarded(
         }
         // #5119: a vertex may sit off its edge ends by the tolerance the
         // file states, inside the bounds of VertexGapLimit. #6655: the
-        // tolerance of the item's own context, the one it is read in; a
-        // writer that states one context for each accuracy (SolidCraft)
-        // holds no body to a finer body's tolerance.
-        let own = units.context(item).and_then(|c| solidcore_step::units::context(&ex, c).uncertainty);
+        // tolerance of the item's own contexts, the least when more than
+        // one representation lists it; a writer that states one context
+        // for each accuracy (SolidCraft) holds no body to a finer body's
+        // tolerance, and no context lends a body a looser one.
+        let own = units
+            .contexts(item)
+            .iter()
+            .filter_map(|&c| solidcore_step::units::context(&ex, c).uncertainty)
+            .filter(|u| u.is_finite() && *u > 0.0)
+            .reduce(f64::min);
         let vertex_limit = VertexGapLimit::for_item(own, cap.stated_mm);
         match build_record(k, RecordSource::Step(item), s.name, s.brep, s.notes, vertex_limit) {
             Ok(solid) => {

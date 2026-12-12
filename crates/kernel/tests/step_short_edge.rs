@@ -5,7 +5,7 @@
 //! The #3252 pins state a tolerance of 0.001 mm, so the vertex gap limit is
 //! the default 0.001 mm. The #5119 pins state other tolerances and units.
 //! The #6655 pins hold two bodies, each in a context that states its own
-//! tolerance (`two_body_box`).
+//! tolerance (module `two_contexts`).
 //! Gate map (M4.4): covers camcraft_kernel::solidcore_step (import_step,
 //! build_record), camcraft_kernel::step_vertex_gap (VertexGapLimit) and
 //! camcraft_kernel::solidcore_import (vertex_gaps).
@@ -17,6 +17,9 @@ use solidcore::kernel::CancelToken;
 
 const SPLIT_X: f64 = 0.0007;
 const BOX: &str = include_str!("../../../testdata/models/box.step");
+
+#[path = "step_short_edge/two_contexts.rs"]
+mod two_contexts;
 
 /// Offset the two topological vertices normal to the split edge. Keep the
 /// adjoining curves closed at their geometric endpoints. Use a bounded
@@ -238,191 +241,4 @@ fn a_loose_stated_tolerance_cannot_raise_the_limit_over_its_cap() {
     assert!((gap - 0.008).abs() < 1e-9, "{gap}");
     let reason = import_inch(0.015, Some(&stated)).expect_err("a gap over the cap is refused");
     names_limit(&reason, "0.01", "the file states a tolerance of 0.05 mm, over the cap of 0.01 mm");
-}
-
-/// Which of the two bodies of [`two_body_box`] has the moved vertex.
-#[derive(Clone, Copy)]
-enum Moved {
-    /// The body of the file's first context (`#10`, items `#16`...).
-    Loose,
-    /// The body of its own, second context (`#1010`, items `#1016`...).
-    Fine,
-}
-
-/// Each entity reference `#n` of `line` as `#(n + by)`.
-fn shift_ids(line: &str, by: u64) -> String {
-    let mut out = String::with_capacity(line.len() + 16);
-    let mut rest = line;
-    while let Some(at) = rest.find('#') {
-        out.push_str(&rest[..=at]);
-        rest = &rest[at + 1..];
-        let digits = rest.chars().take_while(char::is_ascii_digit).count();
-        let n: u64 = rest[..digits].parse().expect("an entity id after #");
-        out.push_str(&(n + by).to_string());
-        rest = &rest[digits..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// The unit box twice in one mm file, as SolidCraft writes bodies of
-/// unequal accuracy (#6655): the first body sits in the file's context,
-/// which states `loose` mm (no uncertainty when `None`), and a copy moved
-/// 2 mm in +X sits in a second context of its own, which states `fine` mm.
-/// One corner vertex of the `moved` body sits `gap_mm` off its edge ends
-/// (in -Y). Our own modification of box.step (ISO 10303-21, -42, -43).
-fn two_body_box(gap_mm: f64, loose: Option<f64>, fine: f64, moved: Moved) -> String {
-    let y = -gap_mm;
-    let data: Vec<&str> = BOX.lines().collect();
-    let start = data
-        .iter()
-        .position(|l| l.starts_with("#16 ="))
-        .expect("the solid's first entity");
-    let end = data
-        .iter()
-        .position(|l| l.starts_with("#165 ="))
-        .expect("the last entity")
-        + 1;
-    let mut copy = Vec::new();
-    for line in &data[start..end] {
-        let line = shift_ids(line, 1000);
-        // Move the copy 2 mm in +X: every point; directions stay.
-        let line = match line.split_once("CARTESIAN_POINT('', (") {
-            Some((head, tail)) => {
-                let (x, rest) = tail.split_once(',').expect("a point's x");
-                let x: f64 = x.trim().parse().expect("a real x");
-                format!("{head}CARTESIAN_POINT('', ({:?},{rest}", x + 2.0)
-            }
-            None => line,
-        };
-        copy.push(line);
-    }
-    let mut copy = copy.join("\n");
-    let corner = "#1158 = CARTESIAN_POINT('', (2.0, 0.0, 0.0));";
-    assert!(copy.contains(corner), "the copy's corner");
-    let mut t = BOX.to_string();
-    match moved {
-        Moved::Loose => {
-            let from = "#158 = CARTESIAN_POINT('', (0.0, 0.0, 0.0));";
-            assert!(t.contains(from), "the corner edit applies");
-            t = t.replace(
-                from,
-                &format!("#158 = CARTESIAN_POINT('', (0.0, {y:?}, 0.0));"),
-            );
-        }
-        Moved::Fine => {
-            copy = copy.replace(
-                corner,
-                &format!("#1158 = CARTESIAN_POINT('', (2.0, {y:?}, 0.0));"),
-            );
-        }
-    }
-    let t = match loose {
-        Some(l) => t.replace("1.0E-6, #12", &format!("{l:?}, #12")),
-        None => {
-            let u = t.replace("    GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#15))\n", "");
-            assert_ne!(u, t, "the uncertainty edit applies");
-            u
-        }
-    };
-    let second = format!(
-        "#1010 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#1016), #1011);\n\
-         #1011 = (\n    GEOMETRIC_REPRESENTATION_CONTEXT(3)\n    GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#1015))\n    \
-         GLOBAL_UNIT_ASSIGNED_CONTEXT((#12, #13, #14))\n    REPRESENTATION_CONTEXT('Context #2', '3D Context with UNIT and UNCERTAINTY')\n);\n\
-         #1015 = UNCERTAINTY_MEASURE_WITH_UNIT({fine:?}, #12, 'distance_accuracy_value','confusion accuracy');\n\
-         #1003 = SHAPE_REPRESENTATION_RELATIONSHIP('', '', #10, #1010);\n{copy}\nENDSEC;"
-    );
-    let (head, tail) = t.rsplit_once("ENDSEC;").expect("the data section ends");
-    format!("{head}{second}{tail}")
-}
-
-/// [`two_body_box`] imported: the vertex gap of each body, in item order,
-/// or the refusal.
-fn import_two(
-    gap_mm: f64,
-    loose: Option<f64>,
-    fine: f64,
-    moved: Moved,
-) -> Result<Vec<f64>, String> {
-    let bytes = two_body_box(gap_mm, loose, fine, moved);
-    let imported = import_step(
-        &mut SolidcoreKernel::default(),
-        bytes.as_bytes(),
-        &CancelToken::new(),
-    )
-    .map_err(|e| e.to_string())?;
-    assert_eq!(imported.solids.len(), 2, "both bodies");
-    Ok(imported.solids.iter().map(|s| s.vertex_gap).collect())
-}
-
-/// The fine body's own tolerance, as SolidCraft states it (#6655).
-const FINE: f64 = 1e-5;
-
-#[test]
-fn a_body_keeps_the_limit_that_its_own_context_states() {
-    // #6655: a loose body (its context states 0.003 mm) with a gap of
-    // 0.0022 mm beside a fine one (1e-5 mm) was held to the fine one's
-    // limit (0.001 mm), the least of the file.
-    let gaps = import_two(0.0022, Some(0.003), FINE, Moved::Loose)
-        .expect("the gap is inside its own context's tolerance");
-    assert!((gaps[0] - 0.0022).abs() < 1e-9, "{gaps:?}");
-    assert!(gaps[1] < 1e-9, "{gaps:?}");
-}
-
-#[test]
-fn a_gap_over_the_bodys_own_stated_tolerance_is_refused_by_name() {
-    // The loose context states 0.002 mm: both sides of that limit.
-    let gaps = import_two(0.0019, Some(0.002), FINE, Moved::Loose).expect("under its own limit");
-    assert!((gaps[0] - 0.0019).abs() < 1e-9, "{gaps:?}");
-    let reason =
-        import_two(0.0021, Some(0.002), FINE, Moved::Loose).expect_err("over its own limit");
-    assert!(
-        reason.contains("1 of 2 solid item(s) refused; first #16 at check"),
-        "{reason}"
-    );
-    names_limit(&reason, "0.002", "the file states a tolerance of 0.002 mm");
-}
-
-#[test]
-fn a_fine_body_keeps_its_own_limit_beside_a_loose_one() {
-    // The loose context does not lend its tolerance to the fine body.
-    let reason =
-        import_two(0.0022, Some(0.003), FINE, Moved::Fine).expect_err("over the fine body's limit");
-    assert!(
-        reason.contains("1 of 2 solid item(s) refused; first #1016 at check"),
-        "{reason}"
-    );
-    names_limit(
-        &reason,
-        "0.001",
-        "the file states a tolerance of 1e-5 mm, under the least limit of 0.001 mm",
-    );
-}
-
-#[test]
-fn a_bodys_own_loose_context_cannot_raise_the_limit_over_its_cap() {
-    let gaps =
-        import_two(0.008, Some(0.05), FINE, Moved::Loose).expect("a gap under the cap imports");
-    assert!((gaps[0] - 0.008).abs() < 1e-9, "{gaps:?}");
-    let reason = import_two(0.015, Some(0.05), FINE, Moved::Loose)
-        .expect_err("a gap over the cap is refused");
-    names_limit(
-        &reason,
-        "0.01",
-        "the file states a tolerance of 0.05 mm, over the cap of 0.01 mm",
-    );
-}
-
-#[test]
-fn a_body_whose_context_states_no_tolerance_takes_the_files_least() {
-    // As before #6655: the least tolerance that any context states.
-    let reason = import_two(0.0022, None, FINE, Moved::Loose)
-        .expect_err("the least is 1e-5 mm, the limit 0.001 mm");
-    names_limit(
-        &reason,
-        "0.001",
-        "the file states a tolerance of 1e-5 mm, under the least limit of 0.001 mm",
-    );
-    let gaps = import_two(0.0022, None, 0.003, Moved::Loose).expect("the least is 0.003 mm");
-    assert!((gaps[0] - 0.0022).abs() < 1e-9, "{gaps:?}");
 }
