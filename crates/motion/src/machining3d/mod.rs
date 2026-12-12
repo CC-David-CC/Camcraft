@@ -102,6 +102,7 @@
 
 mod descent;
 mod descent_place;
+mod descent_retry;
 mod empty_reason;
 mod entry;
 mod feed;

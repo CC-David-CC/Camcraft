@@ -35,6 +35,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // The envelope's unjudged hidden half (M13.1) reads apart from
             // its measured numbers: "not judged" is not a deviation.
             Warning::RestUnjudged { .. } => (210, false),
+            // #1531: rest a flat or bull-nose cannot form, its own line.
+            Warning::RestUnformed { .. } => (234, false),
             // The scallop reading (M13.9): a quality note, its own line.
             Warning::Scallop { .. } => (211, false),
             // A probe's deep search limit (#570): advisory, its own line.
@@ -74,6 +76,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::RapidNotJudged { .. } => (233, false),
             // #3696: rest material held back where no pass holds the load.
             Warning::RestMaterialLeft { .. } => (234, false),
+            // #5645: the column reading, when the axis is no direction.
+            // Its own line: the words differ from a cylinder collision.
+            Warning::ShankEnclosure { part, .. } => (235, *part),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -85,6 +90,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StockChamferGouge { at }
             | Warning::StockDeburrGouge { at }
             | Warning::ShankHit { at, .. }
+            | Warning::ShankEnclosure { at, .. }
             | Warning::HolderHit { at, .. }
             | Warning::SweepHit { at, .. }
             | Warning::RapidInStock { at }
@@ -99,6 +105,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::NonFinite { at }
             | Warning::Envelope { at, .. }
             | Warning::RestUnjudged { at, .. }
+            | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
             | Warning::ProbeSearch { at, .. }
             | Warning::SinkerFinishOrder { at, .. }

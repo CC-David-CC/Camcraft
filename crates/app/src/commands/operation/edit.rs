@@ -162,6 +162,14 @@ impl EditOperationParams {
         {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         }
+        // #1531: a pattern edit meets the 3D Finish pattern law for the
+        // mounted tool.
+        if let (OpParams::Finish3D { pattern, .. }, OpParams::Finish3D { pattern: p0, .. }) = (&params, &prev.params)
+            && pattern != p0
+            && let Some(msg) = crate::operation::finish3d_tool::door(world, &params, &prev.tool)
+        {
+            return Err(CommandError::Invalid(msg));
+        }
         if let Some(msg) = crate::operation::side_edit_sane(world, &params, &prev.params, &prev.src) {
             return Err(CommandError::Invalid(msg));
         }

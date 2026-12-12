@@ -79,6 +79,12 @@ pub fn fitting_tools(world: &World, info: &KindInfo) -> Vec<String> {
     if info.ty == super::OpType::Slot {
         fit.sort_by_key(|(_, k)| *k != ToolKind::BallNose);
     }
+    // #1531: a new 3D Finish seeds the Parallel pattern, which cuts with a
+    // ball, so a ball is listed last and the quick-add mounts one when the
+    // library has one.
+    if info.ty == super::OpType::Finish3D {
+        fit.sort_by_key(|(_, k)| *k == ToolKind::BallNose);
+    }
     fit.into_iter().map(|(n, _)| n).collect()
 }
 
@@ -396,6 +402,11 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     }
     if info.accepts(def.kind) {
         return unread_tip_refusal(&def, tool, info)
+            .or_else(|| match &op.params {
+                // #1531: the pattern the tool cuts.
+                OpParams::Finish3D { pattern, .. } => super::finish3d_tool::refusal(tool, &def, *pattern),
+                _ => None,
+            })
             .map(|why| format!("{op_name}'s tool {why}"))
             .or_else(|| {
                 left_cutter_refusal(

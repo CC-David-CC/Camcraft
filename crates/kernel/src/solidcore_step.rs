@@ -304,8 +304,13 @@ fn read_guarded(
     };
     // An item with no unit context reads its angles in radians (#3079).
     let unlisted = crate::step_units_guard::UnlistedAngles::new(&ex);
+    // #6707: a body that the file's assembly moves or places more than once.
+    let placements = crate::step_placement::Placements::read(&ex);
+    if stop.is_cancelled() {
+        return Err(timed_out("reading the assembly structure"));
+    }
     let mut read = read;
-    read.solids.retain(|s| match unlisted.refusal(s.item) {
+    read.solids.retain(|s| match unlisted.refusal(s.item).or_else(|| placements.refusal(s.item, &s.name)) {
         Some(reason) => {
             out.refused.push(StepRefusal { item: s.item, stage: "read", reason });
             false
