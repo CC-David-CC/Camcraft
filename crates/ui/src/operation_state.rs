@@ -24,6 +24,9 @@ pub enum Word {
     Failed,
     /// Current, and a warning that stops the post (`Warning::blocks_post`).
     PostRefused,
+    /// Current, but the generator skipped edge stretches out of reach
+    /// (#5942; count in `skipped`). The cut is correct, not complete.
+    Incomplete,
     /// Current, with advisory warnings only.
     Review,
     /// Current, no warnings.
@@ -50,21 +53,25 @@ pub struct OperationState {
     pub refusing: usize,
     /// Entry notes of the path (not warnings; they make the word "Review").
     pub notes: usize,
+    /// Edge stretches the path skipped as out of reach (#5942).
+    pub skipped: u32,
 }
 
 impl OperationState {
     /// Read the operation `e` of `w`.
     #[must_use]
     pub fn of(w: &World, e: &Entity) -> Self {
-        let (moves, warnings, refusing, notes) = model::with_toolpath(w, e, |tp| {
+        let (moves, notes, skipped) = model::with_toolpath(w, e, |tp| {
             (
                 tp.path.len(),
-                tp.warnings.len(),
-                tp.warnings.iter().filter(|x| x.blocks_post()).count(),
                 crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
+                tp.path.skipped,
             )
         })
-        .unwrap_or((0, 0, 0, 0));
+        .unwrap_or((0, 0, 0));
+        let live_warnings = operation::first_traverse_entity_warnings_cached(w, e);
+        let warnings = live_warnings.len();
+        let refusing = live_warnings.iter().filter(|x| x.blocks_post()).count();
         let misfit_why = posting_family::misfit(w, e);
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
@@ -80,11 +87,12 @@ impl OperationState {
                     Word::Failed
                 }
                 OpStatus::Ok if refusing > 0 => Word::PostRefused,
+                OpStatus::Ok if skipped > 0 => Word::Incomplete,
                 OpStatus::Ok if warnings > 0 || notes > 0 => Word::Review,
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, misfit, failure, moves, warnings, refusing, notes }
+        Self { word, blocked, misfit, failure, moves, warnings, refusing, notes, skipped }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -107,7 +115,7 @@ impl OperationState {
 
     /// The one state word of the operation page's status band (#5502):
     /// "Never generated", "Up to date", "Needs regenerate", "Review", "Post
-    /// refused", "Failed" or "Blocked".
+    /// refused", "Incomplete", "Failed" or "Blocked".
     #[must_use]
     pub fn headline(&self) -> &'static str {
         match self.word {
@@ -116,6 +124,7 @@ impl OperationState {
             Word::Stale => "Needs regenerate",
             Word::Review => "Review",
             Word::PostRefused => "Post refused",
+            Word::Incomplete => "Incomplete",
             Word::Failed => "Failed",
             Word::Blocked => "Blocked",
         }
@@ -126,6 +135,16 @@ impl OperationState {
     pub fn refusal_line(&self) -> Option<String> {
         (self.word == Word::PostRefused)
             .then(|| format!("{} of {} warnings stop the post", self.refusing, self.warnings))
+    }
+
+    /// The explanation of an incomplete path (#5942): how many edge
+    /// stretches the generator skipped.
+    #[must_use]
+    pub fn incomplete_line(&self) -> Option<String> {
+        (self.word == Word::Incomplete).then(|| match self.skipped {
+            1 => "Incomplete: 1 edge stretch skipped".to_owned(),
+            n => format!("Incomplete: {n} edge stretches skipped"),
+        })
     }
 }
 

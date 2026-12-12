@@ -46,6 +46,14 @@ pub mod orientation;
 pub mod thread_form;
 pub mod thread_mill;
 pub mod thread_hand;
+// #6374 S1: the metric and inch thread tables, the minor band, the one tap-drill rule and the standard-name match.
+pub mod thread_table;
+pub mod thread_table_fit;
+#[cfg(test)]
+mod thread_table_fit_tests;
+pub mod thread_table_un;
+#[cfg(test)]
+mod thread_table_tests;
 // #4031: a rotating cutter's hand (right M3, left M4), separate from the tap's thread hand.
 pub mod cutter_hand;
 // #1444: the undercut cutters - T-slot, keyseat, dovetail, lollipop.
@@ -66,6 +74,8 @@ mod noncutting;
 pub mod taper;
 // #3369: a form mill's outline, pilot bearing and router bit presets.
 pub mod form_mill;
+// #3372: the post's control compensation refusal and tip comment for them.
+pub mod tip_post;
 // #3573: the reamer and counterbore kinds.
 pub mod hole_kinds;
 // #1186: the tool sanity law, said by name.
@@ -130,6 +140,10 @@ pub mod mesh_file;
 // #3646: multi-seat indexable face mills and end mills resolved to the
 // milling tool record, never smaller than the real cutter.
 pub mod milling_cutter;
+// #6120: built-in starter indexable milling cutter bodies and ISO inserts.
+pub mod indexable_catalog;
+#[cfg(test)]
+mod indexable_catalog_tests;
 #[cfg(test)]
 mod milling_cutter_tests;
 

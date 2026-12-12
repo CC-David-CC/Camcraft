@@ -99,6 +99,8 @@ interface PostResult {
   mounts?: PostedMountInfo[];
   /** One file per operation (`per_op` enabled): per-operation summaries when multiple files are written. */
   operations?: PostedOpInfo[];
+  /** One file per operation (`per_op` enabled): existing matching NC files in the folder not written by this post. */
+  leftover_files?: string[];
 }
 
 interface PostedMountInfo {

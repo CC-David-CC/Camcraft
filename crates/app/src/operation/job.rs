@@ -214,11 +214,11 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
 pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
-    // Raw operations can reach generation without the Create/Edit doors.
-    // Refuse picked Chamfer combinations before a machining frame is built.
-    if matches!(op.params, OpParams::Chamfer2D { .. })
-        && let Some(why) = op.params.pick_refusal()
-    {
+    // Raw operations can reach generation without the Create/Edit doors:
+    // refuse picked Chamfer combinations before a machining frame is built,
+    // and (#4855) a loaded swarf tolerance past its bound, by name.
+    let chamfer = matches!(op.params, OpParams::Chamfer2D { .. }).then(|| op.params.pick_refusal()).flatten();
+    if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
@@ -282,6 +282,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
+    // #6120: indexable mill safety guards (lead angle, APMX, plunge, ramp angle).
+    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?;
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
     let radial = super::radial_heights::resolve_radial(world, setup, Some(&op.src), &op.params)
@@ -470,7 +472,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             if frame.is_some() {
                 return Err(GenError::Invalid(format!("{op_name}: {}", super::rest_op::tilted_refusal(p))));
             }
-            if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup) {
+            if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup, p) {
                 return Err(GenError::Invalid(format!("{op_name}: {why}")));
             }
             Some(crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5).map(|p| if carried.distrust_prior { p.without_grid() } else { p }))
@@ -586,12 +588,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     Ok(GenJob {
         op_name: op_name.to_owned(),
+        params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
         tool,
         body,
         neck,
         lathe_body,
         tool_name: op.tool.clone(),
-        params: op.params.clone(),
         src: op.src.clone(),
         material,
         frame,

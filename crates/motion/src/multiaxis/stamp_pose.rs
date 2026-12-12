@@ -69,6 +69,10 @@ impl<'a> Mesh<'a> {
         let mut bounds = [f64::INFINITY; 6];
         bounds[3..].fill(f64::NEG_INFINITY);
         for b in boxes {
+            if !b.iter().all(|v| v.is_finite()) {
+                bounds = [f64::NAN; 6];
+                break;
+            }
             for i in 0..3 {
                 bounds[i] = bounds[i].min(b[i]);
                 bounds[i + 3] = bounds[i + 3].max(b[i + 3]);

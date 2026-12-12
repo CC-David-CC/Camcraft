@@ -501,6 +501,7 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 

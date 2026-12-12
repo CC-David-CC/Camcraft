@@ -414,7 +414,7 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry }
+    super::floor_stock_version::newest_above(geometry)
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -496,6 +496,11 @@ pub struct ProjectFile {
     /// falling back (`script_source`'s law).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<PostDto>,
+    /// #6542: who chose the document's post (`machine`, `user` or `default`). Written only
+    /// when it differs from what a file without the key reads as, so an older file saves
+    /// as it was; an older reader ignores the key and keeps the post.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_source: Option<String>,
     /// The post options (issue #34): absent is every default - what
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -588,17 +593,6 @@ pub struct PostOptionsDto {
         String,
         std::collections::BTreeMap<String, crate::post::options::OptionValue>,
     >,
-}
-
-/// The file mirror of the `PostRef` singleton (M3.3): exactly the two
-/// choices a document can carry beyond the default, each spelled for
-/// what it is - a registry name or a path, never one string standing
-/// ambiguously for both.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum PostDto {
-    Named(String),
-    File(String),
 }
 
 /// The file mirror of the `MachineDef` singleton: the parsed machine
@@ -825,6 +819,9 @@ pub struct ToolDto {
     /// so no version step is needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<camcraft_tools::form_mill::FormSpec>,
+    /// #6120: indexable milling cutter facts (additive; absent on solid tools).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indexable: Option<camcraft_tools::milling_cutter::IndexableFacts>,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -998,6 +995,7 @@ impl ToolDto {
             tip_form: t.tip_form,
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
+            indexable: t.indexable.clone(),
             assembly: None,
         }
     }
@@ -1089,6 +1087,7 @@ impl ToolDto {
             tip_form: self.tip_form,
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
+            indexable: self.indexable.clone(),
         }
     }
 }

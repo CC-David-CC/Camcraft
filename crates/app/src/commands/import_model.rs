@@ -40,6 +40,9 @@ pub struct ImportModel {
     /// SolidCraft's face names over the facets of a `.sc` design (#3915,
     /// `import::Graded::source_faces`). `None` otherwise.
     pub source_faces: Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>>,
+    /// The B-rep faces and edges behind a STEP model's facets (#6594,
+    /// `import::Graded::brep_faces`). `None` otherwise.
+    pub brep_faces: Option<std::sync::Arc<crate::geometry::brep_faces::BrepFaces>>,
 }
 
 impl ImportModel {
@@ -163,6 +166,7 @@ impl ImportModel {
         cmd.hole = graded.open;
         cmd.step_source = graded.step_source;
         cmd.source_faces = graded.source_faces;
+        cmd.brep_faces = graded.brep_faces;
         cmd
     }
 
@@ -179,6 +183,7 @@ impl ImportModel {
             step_source: None,
             source: None,
             source_faces: None,
+            brep_faces: None,
         }
     }
 
@@ -310,6 +315,7 @@ impl Command for ImportModel {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
+        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
     }
 
     fn invert(&self, world: &World) {

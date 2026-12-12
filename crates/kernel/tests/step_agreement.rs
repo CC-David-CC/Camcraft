@@ -14,6 +14,10 @@
 
 #[path = "step_agreement/rows.rs"]
 mod rows;
+#[path = "step_agreement/step_boundary_sheet.rs"]
+mod step_boundary_sheet;
+#[path = "step_agreement/step_face_order.rs"]
+mod step_face_order;
 mod step_util;
 #[path = "step_agreement/verdict.rs"]
 mod verdict;

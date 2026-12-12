@@ -28,6 +28,7 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{ruling, swarf5d, AxisControl};
 
+use super::ruling::STACK;
 use super::swarf_twisted_sweep::{sweep, sweep_between};
 
 pub(super) const R: f64 = 3.0;
@@ -185,7 +186,7 @@ fn a_twisted_blade_is_swarfed_with_every_flank_in_air() {
     let (facets, exact) = blade(15.0, 3.0, 20.0, 30.0, 1.5);
     let p = finish(Z0 + 20.0, Z0);
     let c = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
-    let got = match swarf5d(&facets, &p, &c) {
+    let got = match swarf5d(&facets, &p, &c, &STACK) {
         Ok(t) => t,
         Err(e) => panic!("the twisted blade was refused: {}", err_text(e)),
     };
@@ -228,7 +229,7 @@ fn a_twist_too_fast_for_the_flank_refuses_by_name() {
     assert!(f.twist.iter().flatten().count() * 10 > facets.len() * 8, "the field read no twisted ruling");
     assert!(f.flank_error(R, 20.0) > 10.0 * TOL, "flank error {}", f.flank_error(R, 20.0));
     let p = finish(Z0 + 20.0, Z0);
-    match swarf5d(&facets, &p, &AxisControl::default()) {
+    match swarf5d(&facets, &p, &AxisControl::default(), &STACK) {
         Ok(t) => panic!("a flank that cannot lie on this blade was posed ({} moves)", t.moves.len()),
         Err(e) => {
             let s = err_text(e);

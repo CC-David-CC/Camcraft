@@ -125,6 +125,14 @@ pub struct PathDto {
     /// additive law - absent is none, every path but a plasma cut's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plasma: Option<super::plasma_dto::PlasmaCutDto>,
+    /// The edge stretches the generator skipped (#5942,
+    /// `crate::cl::Toolpath::skipped`): the same additive law - absent is 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// One cached control-compensated span: the engage / cancel move
@@ -296,6 +304,9 @@ pub struct SetupDto {
     /// v55 (#343): the setup's own post. Absent follows the document's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<SetupPostDto>,
+    /// #6542: who chose the setup's own post; see `post_source_dto`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_source: Option<String>,
     /// v56 (#316): the setup this one is placed relative to. Absent -
     /// every older file - links nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -581,6 +592,7 @@ impl PathDto {
             probes: t.path.probes.iter().map(super::touch_dto::ProbeTouchDto::from_touch).collect(),
             breaks: t.path.breaks.iter().map(super::break_dto::EdgeBreakDto::from_break).collect(),
             plasma: t.path.plasma.as_ref().map(super::plasma_dto::PlasmaCutDto::from_cut),
+            skipped: t.path.skipped,
         }
     }
 
@@ -606,21 +618,9 @@ impl PathDto {
         path.threads = self.threads.iter().filter_map(|t| t.to_cycle(&path.moves)).collect();
         path.breaks = super::break_dto::load(&self.breaks);
         path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
+        path.skipped = self.skipped;
         ToolpathCache::new(path, self.warnings.clone())
     }
-}
-
-/// #1720 (v67): the reversed axes of a WCS row. Only a set axis writes
-/// its key; an unknown key is a corrupt file.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct WcsFlipDto {
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub x: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub y: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub z: bool,
 }
 
 #[derive(Serialize, Deserialize)]
