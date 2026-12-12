@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    ActivateSetup, SetSetupRelative, SetSetupStockSource, SetSetupWorkOffset, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
@@ -65,6 +65,8 @@ mod stock_pose;
 pub use stock_pose::SIM_NOTE_TILTED;
 #[path = "state_browser.rs"]
 mod browser;
+#[path = "state_setup_offset.rs"]
+mod setup_offset;
 #[path = "state_exports.rs"]
 mod exports;
 #[path = "state_picked.rs"]
@@ -674,6 +676,11 @@ pub enum CommandKind {
     /// Undoable (`SetSetupWorkOffset`).
     SetSetupWorkOffset {
         setup: String,
+        slot: Option<usize>,
+    },
+    /// Pick the document's work offset when no setup is declared (#6132).
+    /// Undoable (`SetSetupWorkOffset::for_context(world, None, slot)`).
+    SetDocumentWorkOffset {
         slot: Option<usize>,
     },
     /// Turn the part in a setup (#326): about X, then Y, then Z, degrees,
@@ -3717,6 +3724,8 @@ impl State {
                 // blank holds no row of the last document (open clears it
                 // the same way).
                 camcraft_app::tool_assembly::table_set(&self.world, Vec::new());
+                // #6132: clear the document-level work offset on a fresh blank.
+                camcraft_app::setup::set_document_work_offset(&self.world, None);
                 self.history.clear();
                 // Frozen evidence of the old document retires with it.
                 self.post_view = None;
@@ -4281,19 +4290,8 @@ impl State {
                     }
                 }
             }
-            CommandKind::SetSetupWorkOffset { setup, slot } => {
-                match SetSetupWorkOffset::new(&self.world, &setup, slot) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        let word = camcraft_app::setup::wcs_name(&self.world, Some(&setup));
-                        *self.status = format!("{setup} WCS posts as {word}");
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("work offset not changed: {err}"));
-                    }
-                }
-            }
+            CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
+            CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
             k @ (CommandKind::AlignPart { .. }
             | CommandKind::TurnPart { .. }
             | CommandKind::LayPartOnPlane { .. }
@@ -4910,6 +4908,7 @@ impl State {
                 if let Some(line) = &posted.not_judged {
                     *self.status = format!("{} - WARNING: {line}", self.status);
                 }
+                self.append_post_warnings(posted.warnings.iter().map(String::as_str));
                 // The viewer shows what the gate just wrote - text and
                 // positions from the same engine run, so highlighting a
                 // line highlights the move that line posts.
