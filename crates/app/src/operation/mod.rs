@@ -203,7 +203,7 @@ pub(crate) use probe::*;
 mod selection;
 mod deburr_picks;
 mod side_chains;
-pub use side_chains::{rotary_flow_sides, side_label};
+pub use side_chains::{rotary_flow_sides, rotary_guided_guides, side_label};
 mod contour_auto_pick;
 pub use selection::*;
 mod picks;
@@ -329,6 +329,8 @@ mod rotary_window;
 pub(crate) mod spindle_law;
 pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
 mod rotary_gate;
+// #6462: the Rotary Guided generate arm.
+mod rotary_guided_arm;
 mod rotary_traverse;
 mod rotary_picks;
 mod air_law;

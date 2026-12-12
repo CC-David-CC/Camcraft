@@ -54,14 +54,18 @@ fn circle(a: Point3, b: Point3, c: Point3) -> f64 {
 }
 
 /// The note naming the fold the family cannot finish, if any. `step`
-/// is the stepover, `tol` the tolerance.
-pub(super) fn fold_note(f: &Field<'_>, fam: &Family, step: f64, tol: f64) -> Option<String> {
+/// is the stepover, `tol` the tolerance. `closed`: the family closes
+/// round the turn, so the last pass neighbours the first; an angular
+/// band's (#6466) last and first passes stand across the uncut sector
+/// and are not read as a pair.
+pub(super) fn fold_note(f: &Field<'_>, fam: &Family, step: f64, tol: f64, closed: bool) -> Option<String> {
     let level = f.r + f.margin;
     // What the stepover leaves on flat ground, past the ball.
     let promise = (level * level + 0.25 * step * step).sqrt() - f.r + tol;
     let n = fam.rows.len();
+    let pairs = if closed { n } else { n.saturating_sub(1) };
     let mut out: Option<Fold> = None;
-    for k in 0..n {
+    for k in 0..pairs {
         let (a, b) = (&fam.rows[k], &fam.rows[(k + 1) % n]);
         for (j, c) in a.iter().enumerate() {
             let Some(c) = *c else { continue };

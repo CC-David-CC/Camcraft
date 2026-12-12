@@ -17,16 +17,16 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use super::parts::*;
 
 /// The twist rate, rad/mm: the #6462 suite's screw.
-const K: f64 = 0.24;
+pub(super) const K: f64 = 0.24;
 /// The hexagon's corner radius.
-const CORNER: f64 = 6.0;
+pub(super) const CORNER: f64 = 6.0;
 /// Half the bar's length.
-const HALF: f64 = 6.0;
+pub(super) const HALF: f64 = 6.0;
 
 /// The twisted hexagonal bar about world Z: rows every 0.25 mm, each
 /// flat cut into 8 strips (a coarser mesh folds each warped quad
 /// along its diagonal, a crease no ball spacing can follow).
-fn twisted_hex() -> Vec<Triangle> {
+pub(super) fn twisted_hex() -> Vec<Triangle> {
     let (n, w) = (48usize, 8usize);
     let s_of = |i: usize| -HALF + 2.0 * HALF * i as f64 / n as f64;
     let p = |i: usize, j: usize| {
@@ -53,7 +53,7 @@ fn twisted_hex() -> Vec<Triangle> {
 
 /// Points of the side faces wholly within stations `lo..hi`: a
 /// barycentric lattice of each facet, so every point is on the model.
-fn skin(facets: &[Triangle], lo: f64, hi: f64) -> Vec<Point3> {
+pub(super) fn skin(facets: &[Triangle], lo: f64, hi: f64) -> Vec<Point3> {
     let m = 4;
     let mut out = Vec::new();
     let side = |t: &&Triangle| [t.a, t.b, t.c].iter().all(|q| q.z >= lo && q.z <= hi && q.x.hypot(q.y) > 1.0);

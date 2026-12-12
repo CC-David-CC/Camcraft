@@ -137,6 +137,8 @@ mod structural;
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #6463: the Rotary Guided page - rows, window, two guides, generate.
+mod rotary_guided_page;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.

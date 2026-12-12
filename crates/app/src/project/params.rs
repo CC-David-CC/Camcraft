@@ -1554,6 +1554,9 @@ pub enum ParamsDto {
     LaserProfile(LaserDto),
     /// The center punch (#4587): additive - no older file names it.
     CenterPunch(CenterPunchDto),
+    /// Rotary Guided (#6462): additive - no older file names it, and
+    /// an older reader refuses the unknown arm by name.
+    RotaryGuided(RotaryGuidedDto),
 }
 
 /// The angle an absent `ramp_angle` means: 45°, the ground the

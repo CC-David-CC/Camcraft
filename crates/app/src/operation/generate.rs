@@ -3058,6 +3058,29 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             (region, path)
         }
+        // #6462: the guided passes (`rotary_guided_arm`), gated as the
+        // flow band is.
+        OpParams::RotaryGuided { .. } => {
+            let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
+            let chains = drive_chains.take().ok_or_else(|| unreached("drive chains"))??;
+            let work = super::rotary_traverse::Work { part: &material.facets, part_solid, kept: &keep_parts, neighbours: &neighbour_parts, stock: stock_facets.as_deref(), stock_aabb, turning: &workholding.0, fixed: &workholding.1, excess: material.excess };
+            let cx = super::rotary_guided_arm::Ctx {
+                tool: &tool,
+                tool_name: &tool_name,
+                facets: &material.facets,
+                stock: stock_facets.as_deref(),
+                material: m_gen,
+                frame: frame.as_ref(),
+                machine: machine_rotaries.as_ref(),
+                machine_kind,
+                lathe_tool,
+                wcs_origin,
+                clearance: hl.clearance,
+                retract: hl.retract,
+                work: &work,
+            };
+            (region, super::rotary_guided_arm::generate(&params, chains, &cx)?)
+        }
         OpParams::Slot {
             a,
             b,
@@ -4662,6 +4685,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         // the move's own axis (`scan::center_segments_tagged`),
                         // so it measures the band the radial guard proved.
                         | OpParams::RotaryFlow { .. }
+                        // #6462: the guided passes ride the same
+                        // posed facets, the same radial law.
+                        | OpParams::RotaryGuided { .. }
                         | OpParams::MultiAxisRough { .. }
                         | OpParams::Flow5D { .. }
                         // The chain rides the model: the scan
@@ -5476,6 +5502,8 @@ pub(crate) fn stock_to_leave_of(params: &OpParams) -> f64 {
         // own skin (#2826): a leave number could only move the rest
         // verdict.
         | OpParams::RotaryFlow { .. }
+        // The guided passes are the same answer (#6462).
+        | OpParams::RotaryGuided { .. }
         // Facing leaves no shelf: the ladder steps to the facing
         // plane and stops - the tolerance measures the finish, a
         // stock-to-leave number would only move the verdict (M5.2 A).

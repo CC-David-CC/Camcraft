@@ -280,6 +280,8 @@ mod op_page;
 pub(crate) mod os_quit;
 mod params_page;
 mod rotary_page;
+// #6463: Rotary Guided's fields (multiaxis_page.rs is at the line law).
+mod rotary_guided_page;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;

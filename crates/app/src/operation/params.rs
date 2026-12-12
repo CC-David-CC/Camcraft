@@ -334,7 +334,8 @@ impl OpParams {
             | OpParams::RotaryOffset { .. }
             | OpParams::MultiAxisRough { .. }
             | OpParams::AdvancedSwarf { .. }
-            | OpParams::RotaryFlow { .. } => self.stamp_multiaxis(world, setup, src, h),
+            | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. } => self.stamp_multiaxis(world, setup, src, h),
             OpParams::Facing { .. }
             | OpParams::ProfileRough { .. }
             | OpParams::ProfileFinish { .. }

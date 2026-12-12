@@ -92,6 +92,8 @@ pub fn params(tool: &Tool, stepover: Option<f64>) -> RotaryGuidedParams<'_> {
         min_lead: None,
         agree_deg: None,
         max_passes: None,
+        angular_band: None,
+        radial_band: None,
         links: RotaryGuidedLinks::OneWay,
     }
 }

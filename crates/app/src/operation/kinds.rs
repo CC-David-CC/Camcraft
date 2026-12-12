@@ -141,7 +141,8 @@ fn feed_of(p: &OpParams) -> f64 {
         | OpParams::FormTurning { feed, .. }
         // The flow passes feed along their lines like every ride
         // (#2826).
-        | OpParams::RotaryFlow { feed, .. } => *feed,
+        | OpParams::RotaryFlow { feed, .. }
+        | OpParams::RotaryGuided { feed, .. } => *feed,
         // The seek feed is the probe's travel pace (#108).
         OpParams::Probe { fast_feed, .. } => *fast_feed,
         // A blank plasma feed is the controller's (#670): no number.
@@ -224,7 +225,8 @@ fn plunge_of(p: &OpParams) -> f64 {
         | OpParams::Thread { plunge_feed, .. }
         | OpParams::FormTurning { plunge_feed, .. }
         // The flow line's entry off the clearance cylinder (#2826).
-        | OpParams::RotaryFlow { plunge_feed, .. } => *plunge_feed,
+        | OpParams::RotaryFlow { plunge_feed, .. }
+        | OpParams::RotaryGuided { plunge_feed, .. } => *plunge_feed,
         // The measuring re-probe is the slow number (#108).
         OpParams::Probe { slow_feed, .. } => *slow_feed,
         // The torch never plunges into solid: it pierces at the
@@ -318,7 +320,7 @@ fn climb_of(p: &OpParams) -> bool {
         OpParams::VCarve { .. } => true,
         // The flow band walks as picked or reversed (#2826) - the
         // drive-curve walk's own climb law.
-        OpParams::RotaryFlow { climb, .. } => *climb,
+        OpParams::RotaryFlow { climb, .. } | OpParams::RotaryGuided { climb, .. } => *climb,
     }
 }
 
@@ -369,6 +371,7 @@ fn stepover_of(p: &OpParams) -> Option<f64> {
         // The flow band's spacing is derived the same way (#2826):
         // the scallop law authors it until a number is typed.
         | OpParams::RotaryFlow { .. }
+        | OpParams::RotaryGuided { .. }
         // The drive-curve contour has NO spacing at all, and facing
         // none either: one radial pass per station runs the profile's
         // whole width - the stepdown IS the spacing (M5.2 A). The
@@ -476,6 +479,8 @@ fn stepdown_of(p: &OpParams) -> Option<f64> {
         // One ride per flow line is the whole band (#2826): the
         // picks author the depth's extent, no infeed ladder exists.
         | OpParams::RotaryFlow { .. }
+        // One ride per guided pass, end to end (#6462).
+        | OpParams::RotaryGuided { .. }
         // The 2-D chamfer is one ride: between the shoulder and the
         // derived depth there is no infeed to step (M2.4 B). The
         // thread's descent is its PITCH - infeed is its own field,
@@ -557,7 +562,8 @@ pub fn top_of(p: &OpParams) -> Option<Height> {
         OpParams::Face { .. } => None,
         OpParams::Probe { .. } => None,
         // The picks bound the flow band (#2826): no top plane exists.
-        OpParams::RotaryFlow { .. } => None,
+        // The guided passes run the model's axial extent (#6462).
+        OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
         // The plasma cut rides the plate's top (#670).
         OpParams::PlasmaProfile(p) => Some(p.top_z),
         OpParams::WaterjetProfile(p) => Some(p.top_z),
@@ -645,7 +651,7 @@ pub fn bottom_of(p: &OpParams) -> Option<Height> {
         OpParams::Probe { .. } => None,
         // The picks bound the flow band (#2826): no bottom plane
         // exists either.
-        OpParams::RotaryFlow { .. } => None,
+        OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
         // The plate's bottom: the thickness the small-hole rule reads.
         OpParams::PlasmaProfile(p) => Some(p.bottom_z),
         OpParams::WaterjetProfile(p) => Some(p.bottom_z),
@@ -698,7 +704,8 @@ fn retract_of(p: &OpParams) -> Option<Height> {
         | OpParams::MultiAxisContour { retract_z, .. }
         // The flow lines hop between passes on the retract cylinder,
         // the radial reading's own hop (#2826).
-        | OpParams::RotaryFlow { retract_z, .. } => *retract_z,
+        | OpParams::RotaryFlow { retract_z, .. }
+        | OpParams::RotaryGuided { retract_z, .. } => *retract_z,
         // No hop plane to carry: the kernel names its own rapids
         // plane (one infeed and a tool radius off the skin - the
         // facing ladder states it one infeed clear of the profile,
@@ -2755,6 +2762,19 @@ impl KindInfo {
             seed: super::punch_op::seed_center_punch,
             tool_kinds: tk::TORCH,
         },
+        KindInfo {
+            ty: OpType::RotaryGuided,
+            label: "Rotary Guided",
+            caption: "Rotary Guided",
+            tag: 51,
+            // #6462: Rotary Flow's reading - a ball about the stated
+            // axis on radial poses, the passes on the retract
+            // cylinders - so the radial field judges it the same way.
+            mode: Mode::Rotary,
+            section: Section::MultiAxis,
+            seed: super::rotary_guided_arm::seed_rotary_guided,
+            tool_kinds: tk::BALL,
+        },
     ];
 
     /// Whose machine this kind drives - read off the row's section
@@ -2795,6 +2815,7 @@ impl KindInfo {
         !matches!(
             self.ty,
             OpType::RotaryFlow
+                | OpType::RotaryGuided
                 | OpType::MultiAxisContour
                 | OpType::WireContour
                 | OpType::SinkerBurn
@@ -2860,6 +2881,7 @@ pub const ALL_LABELS: [&str; KIND_COUNT] = [
     KindInfo::ALL[48].label,
     KindInfo::ALL[49].label,
     KindInfo::ALL[50].label,
+    KindInfo::ALL[51].label,
 ];
 
 impl OpType {
@@ -2947,6 +2969,9 @@ impl OpType {
             OpType::LaserProfile => 49,
             // #4587: the center punch appends (stored ids never move).
             OpType::CenterPunch => 50,
+            // #6462: the Rotary Guided appends (stored ids never move);
+            // the menu lists it in the Multi-axis section by its row.
+            OpType::RotaryGuided => 51,
         }
     }
 

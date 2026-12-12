@@ -954,6 +954,8 @@ impl OpParams {
                     // work is the kernel's own refusal, by name.
                     && lateral_shift.is_finite()
             }
+            // The guided passes' door (#6462): `sane_rotary_guided`.
+            OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),
             // The wrap ladder's door (M5.1 stage E2): the Pocket3D
             // door's numbers - plain stepover, radial stepdown, the
             // helix and engagement read by the entry law - crossed

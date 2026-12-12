@@ -17,6 +17,7 @@ pub mod g76;
 pub mod legacy_program;
 pub mod rotary_bar;
 pub mod solid_part;
+pub mod twisted_bar;
 
 use std::path::PathBuf;
 

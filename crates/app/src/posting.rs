@@ -1650,6 +1650,12 @@ impl HeightRefs for OpParams {
                 clearance_z,
                 retract_z,
                 ..
+            }
+            // #6462: the guided passes' same two radii.
+            | OpParams::RotaryGuided {
+                clearance_z,
+                retract_z,
+                ..
             } => {
                 let mut v = vec![clearance_z];
                 v.extend(retract_z.iter());

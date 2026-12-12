@@ -179,6 +179,9 @@ fn source_region(
         // The flow band's guide chains ride the same way (#2826):
         // the model's own skin between them is the ground.
         | OpParams::RotaryFlow { .. }
+        // The guided passes ride it too (#6462): the guides steer
+        // only, the model's skin is the ground.
+        | OpParams::RotaryGuided { .. }
         // Facing rides the same shadow for the panels: the station
         // limits are the meridian profile's own, computed in the
         // axis frame by the kernel (M5.2 A) - and so are the

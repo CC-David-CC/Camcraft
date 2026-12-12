@@ -173,16 +173,29 @@ pub(super) fn side_chains(
 /// name cannot disagree with the sides the program cuts.
 #[must_use]
 pub fn rotary_flow_sides(world: &World, items: &[GeoSel]) -> Vec<Option<String>> {
+    group_names(world, items, "Rotary Flow", side_label)
+}
+
+/// Which guide each Rotary Guided pick joins (#6463), by the same walk
+/// the generate arm groups its guides through: "Guide 1", "Guide 2",
+/// ... in the grouping order (the kernel's own guide numbers).
+#[must_use]
+pub fn rotary_guided_guides(world: &World, items: &[GeoSel]) -> Vec<Option<String>> {
+    group_names(world, items, "Rotary Guided", |i| format!("Guide {}", i + 1))
+}
+
+/// One name per pick for the group the grouping walk put it in.
+fn group_names(world: &World, items: &[GeoSel], kind: &str, name: fn(usize) -> String) -> Vec<Option<String>> {
     let setup = crate::setup::active(world);
     let mut out: Vec<Option<String>> = vec![None; items.len()];
-    let pts = match super::selection::drive_chains(world, setup.as_deref(), items, "Rotary Flow") {
+    let pts = match super::selection::drive_chains(world, setup.as_deref(), items, kind) {
         Ok(pts) => pts,
         Err(_) => return out,
     };
     let labels: Vec<String> = items.iter().map(|g| crate::pick::geo_label(world, g)).collect();
     if let Ok((_, groups)) = join_sides(&pts, &labels) {
         for (si, g) in groups.iter().enumerate() {
-            let label = side_label(si);
+            let label = name(si);
             for &i in g {
                 if let Some(slot) = out.get_mut(i) {
                     *slot = Some(label.clone());

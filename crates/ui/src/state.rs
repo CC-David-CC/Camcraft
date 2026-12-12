@@ -3135,8 +3135,12 @@ impl State {
         // #6076: the Rotary Flow's guides read as the grouped sides -
         // the same walk generation joins the picks through, so a
         // chip's side name is the side the program cuts with.
-        let sides = matches!(self.op_ui.params, OpParams::RotaryFlow { .. })
-            .then(|| operation::rotary_flow_sides(&self.world, &self.op_ui.geo));
+        // #6463: the Rotary Guided's picks read as the guides they join.
+        let sides = match self.op_ui.params {
+            OpParams::RotaryFlow { .. } => Some(operation::rotary_flow_sides(&self.world, &self.op_ui.geo)),
+            OpParams::RotaryGuided { .. } => Some(operation::rotary_guided_guides(&self.world, &self.op_ui.geo)),
+            _ => None,
+        };
         // One lens for the whole row set: chip numbers follow the
         // document's unit (M1.1); the mm law underneath is untouched.
         let unit = units::of(&self.world);

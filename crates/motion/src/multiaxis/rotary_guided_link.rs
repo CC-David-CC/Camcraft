@@ -24,6 +24,11 @@
 //!
 //! Air splits inside a pass keep their Lift links in every option.
 //!
+//! Under a radial band (#6466) each walked pass is clipped to the band
+//! before it is linked, and an end link that leaves the band anywhere
+//! along its chords takes the Lift hop: a link may not cut what the
+//! band leaves uncut.
+//!
 //! Provenance: zigzag (both-ways) rastering with end links, and
 //! staying in the cut over a short ramp, from general machining
 //! practice; the push-out, the chord walk and the swept-ball law are
@@ -41,6 +46,7 @@ use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_pass::{PassOut, TOUCH, Walk};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_unwrap::Basis;
+use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Family, Field};
 use super::rotary_guided_pass::{contact, orient, walk_pass};
 use super::rotary_guided_twist::KIND;
@@ -93,6 +99,9 @@ pub(super) struct Loop<'a> {
     /// Ball-centre radius of the pass-link cylinder.
     pub hop: f64,
     pub tol: f64,
+    /// The containment (#6466): each walked pass is clipped to its
+    /// radial band before it is linked.
+    pub band: &'a Band,
 }
 
 /// What the loop emitted: the last centre, and the counts the notes
@@ -106,9 +115,14 @@ pub(super) struct Linked {
     pub notes: Vec<String>,
 }
 
-/// Walks, orients and emits every pass of `fam`, linked as `lp.links`
-/// says.
-pub(super) fn link_passes(lp: &Loop<'_>, fam: &Family, emit: &mut Emitter<'_>) -> Result<Linked, GenError> {
+/// Walks, orients, clips to the radial band and emits every pass of
+/// `fam`, linked as `lp.links` says; `tally` reads what the band met.
+pub(super) fn link_passes(
+    lp: &Loop<'_>,
+    fam: &Family,
+    emit: &mut Emitter<'_>,
+    tally: &mut Tally,
+) -> Result<Linked, GenError> {
     let f = lp.field;
     let mut out = Linked { last: None, capped: false, lone: 0, splits: 0, top: 0.0, notes: Vec::new() };
     // The pass and offset the last emitted centre belongs to.
@@ -119,8 +133,10 @@ pub(super) fn link_passes(lp: &Loop<'_>, fam: &Family, emit: &mut Emitter<'_>) -
         let mut walked = walk_pass(f, *off, row, k, lp.tol, lp.model)?;
         orient(lp.sense, &mut walked.runs, lp.links.climb_of(lp.climb, k), k)?;
         (out.capped, out.lone) = (out.capped || walked.capped, out.lone + walked.lone);
+        // Air splits are counted before the clip; `j == 0` below is the
+        // first KEPT stretch of the pass.
         out.splits += walked.runs.len().saturating_sub(1);
-        for (j, run) in walked.runs.iter().enumerate() {
+        for (j, run) in lp.band.clip(f, walked.runs, lp.tol, tally).iter().enumerate() {
             let Some(&first) = run.first() else { continue };
             out.top = run.iter().map(|&q| f.rho(q)).fold(out.top, f64::max);
             match out.last {
@@ -192,8 +208,9 @@ fn words(e: GenError) -> String {
 /// The in-cut link from the end `a` of one pass (its centre and
 /// offset) to the start `b` of the next: the straight blend in
 /// `(station, offset)`, every station pushed out and guarded, chorded
-/// by the walk, read by the jump law along its travel, and every chord
-/// proved by the swept-ball law. `Err` holds the reason for the hop.
+/// by the walk, read by the jump law along its travel, held to the
+/// radial band (#6466), and every chord proved by the swept-ball law.
+/// `Err` holds the reason for the hop.
 fn end_ramp(lp: &Loop<'_>, a: (Point3, f64), b: (Point3, f64), k: usize) -> Result<PassOut, String> {
     let f = lp.field;
     let (va, vb) = (along(f.ax, a.0), along(f.ax, b.0));
@@ -226,6 +243,7 @@ fn end_ramp(lp: &Loop<'_>, a: (Point3, f64), b: (Point3, f64), k: usize) -> Resu
         last = pb;
     }
     refuse_wall(f.ax, f.basis, f.r, &out.centers)?;
+    lp.band.holds(f, &out.centers)?;
     prove_link(f.ax, f.basis, lp.model, f.r, &out.centers)?;
     Ok(out)
 }

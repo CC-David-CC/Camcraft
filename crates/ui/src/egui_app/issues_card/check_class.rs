@@ -154,7 +154,7 @@ mod tests {
             Warning::StandInDive { .. } => 29,
             Warning::RapidNotJudged { .. } => 30,
             Warning::RestUnformed { .. } => 31,
-            Warning::RestMaterialLeft { .. } => 32,
+            Warning::RestMaterialLeft { .. } => 33,
         }
     }
 
