@@ -53,8 +53,11 @@ pub(super) fn check_wire_ops(world: &World, machine: &Machine, ops: &[(String, E
         }
         let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
         let (_, origin) = crate::posting::wcs_context(world, op.setup.as_deref());
-        let at = spans.iter().position(|(setup, _)| *setup == op.setup).unwrap_or_else(|| {
-            spans.push((op.setup.clone(), camcraft_post::machine::Extent::new()));
+        // Keyed by the effective setup: an op with no setup and an op of
+        // the materialized first setup share one clamping and post together.
+        let setup = crate::setup::effective(world, op.setup.as_deref());
+        let at = spans.iter().position(|(s, _)| *s == setup).unwrap_or_else(|| {
+            spans.push((setup.clone(), camcraft_post::machine::Extent::new()));
             spans.len() - 1
         });
         for (i, mv) in cache.path.moves.iter().enumerate() {

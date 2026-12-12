@@ -128,7 +128,7 @@ fn the_sourced_machine_files_state_a_stroke_on_each_linear_axis() {
         STATED.iter().copied().chain(STROKE_ONLY.iter().map(|(n, _)| *n)).map(str::to_owned).collect();
     assert_eq!(
         stating, expected,
-        "the files that state a stroke differ from STATED; update the list and \
+        "the files that state a stroke differ from STATED / STROKE_ONLY; update the list and \
          docs/decisions/5817-machine-strokes.md"
     );
 }

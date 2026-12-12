@@ -48,7 +48,8 @@ from memory.
   `tormach-xstech-pro.mch`, `tormach-xstech.mch` (their
   `tooling.mount_source` names the page of the spindle mount, not of the
   travel).
-- `tormach-770mx-microarc4.mch`: its sources are for the A axis only.
+- `tormach-770mx-microarc4.mch` and `tormach-770mx-microarc4-right.mch`:
+  their sources are for the A axis only.
 - `haas-vf2-hrt210.mch`: its X, Y and Z are "the Haas VF-2 file's", which
   names no source; the layout drawing it cites is for the nose height.
 - Invented or typical values, not a maker's sheet: `ac-trunnion-mach4.mch`

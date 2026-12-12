@@ -288,36 +288,6 @@ fn a_die_and_a_punch_on_one_profile_stand_apart_by_exactly_the_kerf() {
     assert!(streams.iter().any(|(n, rs)| n == "Die1" && rs.iter().any(cond)), "{streams:?}");
 }
 
-/// #5817: a stated X/Y `stroke` judges the span of the lower guide over
-/// one set-up on a wire EDM too. The die and the punch each fit; together
-/// they reach about 50 mm in X, past a 45 mm slide. Y fits its slide and
-/// names the preset check that remains.
-#[test]
-fn the_wire_check_judges_the_span_of_a_set_up_against_the_stated_stroke() {
-    let (world, mut h) = wire_doc();
-    let mut v: serde_json::Value = serde_json::from_str(&machine_text(TABLE)).expect("json");
-    v["kinematics"]["default"]["parts"][0]["parts"][0]["stroke"] = serde_json::json!(45.0);
-    v["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["stroke"] = serde_json::json!(100.0);
-    mount(&world, &mut h, &v.to_string());
-    h.execute(&world, create(&world, "Die1", "slug", wire_op(WireSide::Die, Some([0.0, 0.0]))).expect("die"));
-    h.execute(&world, create(&world, "Punch1", "slug", wire_op(WireSide::Punch, Some([-30.0, 0.0]))).expect("punch"));
-    for name in ["Die1", "Punch1"] {
-        h.execute(&world, GenerateOperation::new(&world, name).expect("generates"));
-    }
-    let (_, m) = machine::of_setup(&world, None);
-    let m = m.expect("the wire EDM");
-    assert_eq!(m.axis(0).and_then(|a| a.stroke), Some(45.0), "the X stroke is read");
-    let c = check_document(&world, &m).expect("checks");
-    assert!(c.problems.iter().any(|p| p.contains("mm in X") && p.contains("the slide is 45.000 mm long")), "{:?}", c.problems);
-    assert!(!c.problems.iter().any(|p| p.contains("in Y")), "{:?}", c.problems);
-    assert!(c.notes.iter().any(|n| n.contains("Y spans") && n.contains("of the 100.000 mm slide")), "{:?}", c.notes);
-    // The same program on the template, which states no stroke: no span is judged.
-    mount(&world, &mut h, &machine_text(TABLE));
-    let (_, m) = machine::of_setup(&world, None);
-    let c = check_document(&world, &m.expect("the wire EDM")).expect("checks");
-    assert!(c.problems.is_empty() && !c.notes.iter().any(|n| n.contains(" spans ")), "{:?} {:?}", c.problems, c.notes);
-}
-
 /// Done means: the too-tight corner and the missing start hole are
 /// refused by name.
 #[test]

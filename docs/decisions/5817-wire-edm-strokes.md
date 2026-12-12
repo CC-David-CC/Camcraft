@@ -43,6 +43,18 @@ stroke then judges nothing on the machines that state it. (c) Leave the
 three files without a stroke: the sources give the lengths, and the Agie X/Y
 reach stays unjudged in the machine check.
 
+**Rework after review (span key).** The span of each set-up is keyed by
+the effective setup (`setup::effective`), not by the raw `op.setup`: an
+op with no setup and an op of the materialized `Setup1` are one clamping
+and post together, so their span is one. The same key now holds in the
+three span callers: the wire check, the mill check (`machine::check_ops`)
+and the pattern-copy span (`posting_pattern`). Dropped: fix the wire
+check only and file the two other callers as a follow-up; the same gap
+would then stay open on the mill and the pattern copies. The pinning tests
+moved to `crates/app/tests/machine/wire_edm_span.rs` (the directory suite;
+`wire_contour.rs` is past 400 lines), with two dies that each fit the
+slide and together do not.
+
 **Cost to change later.** One key per axis in three files, one `CENTRED`
 and one `STROKE_ONLY` line in the pinning test; the wire check's span is
 one loop at the end of `check_wire_ops`.
