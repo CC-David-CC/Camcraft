@@ -39,6 +39,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::ShowRefusal
         | Fix::ShowFixture(_)
         | Fix::ShowImportFailure
+        | Fix::ShowChecks
         | Fix::ToolLibrary(_) => None,
     }
 }

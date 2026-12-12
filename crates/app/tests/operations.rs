@@ -14,6 +14,8 @@
 //! -- --ignored`).
 
 mod common;
+#[path = "operations/regenerate_sparing.rs"]
+mod regenerate_sparing;
 #[path = "operations/finish_entry_refusal.rs"]
 mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.
@@ -33,6 +35,9 @@ mod flecs_module;
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
 mod rotary_flow_spiral;
+// #6462: Rotary Guided, the kind end to end.
+#[path = "operations/rotary_guided.rs"]
+mod rotary_guided;
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
 // #4303: the 2D Contour finish sequence.
@@ -46,6 +51,9 @@ mod contour_tab_depth;
 mod contour_whole_real_tip;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
+// #1531: 3D Finish Waterline with a flat end mill or bull-nose.
+#[path = "operations/shaped_waterline.rs"]
+mod shaped_waterline;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
@@ -77,6 +85,11 @@ mod contour5d_window;
 // #5890: a plain click picks one face (the flat top beside fillets), a double-click the tangent faces.
 #[path = "operations/fillet_top_face.rs"]
 mod fillet_top_face;
+// #6582: a tangent edge between two source faces of an import is a pickable feature edge.
+#[path = "operations/source_face_edges.rs"]
+mod source_face_edges;
+#[path = "operations/source_face_picks.rs"]
+mod source_face_picks;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
@@ -4244,6 +4257,7 @@ fn finish_params(top_z: f64, bottom_z: f64, tolerance: f64) -> OpParams {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        stepdown: None,
         picks: Default::default(),
     }
 }
@@ -4710,28 +4724,28 @@ fn the_flow_pattern_generates_through_the_operation_layer() {
 }
 
 #[test]
-fn finish3d_refuses_a_flat_bottomed_tool() {
-    // The forbidden-center scan is ball geometry; an end mill here must
-    // refuse by name, never generate a ball path dressed as an end mill.
+fn finish3d_refuses_a_flat_bottomed_tool_without_a_stepdown() {
+    // The ball rings' forbidden-center scan is ball geometry; an end mill
+    // never rides it. #1531: the Waterline pattern takes a flat end mill
+    // with its own planner, at a stated stepdown - without one it refuses
+    // by name, and never falls back to a ball path dressed as an end mill.
     let world = new_world();
     let mut history = History::default();
     box_stock(&world, &mut history, 60.0, 60.0, 25.0);
     add_tool(&world, &mut history, "EM-0600-4FL");
     history.execute(&world, ImportModel::from_mesh("dome", dome_mesh()));
-    common::create_past_the_tool_law(
+    let made = CreateOperation::new(
         &world,
-        &mut history,
         "FinishE",
         "EM-0600-4FL",
         SrcRef::Entity("dome".into()),
         finish_params(18.0, DOME_RIM_Z, 0.1),
     );
-    let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, "FinishE")
-        .expect_err("the waterline must refuse a flat tool")
-    else {
-        panic!("expected a machining refusal");
+    history.execute(&world, made.expect("Waterline takes a flat end mill"));
+    let Err(err) = GenerateOperation::new(&world, "FinishE") else {
+        panic!("the waterline must refuse a flat tool with no stepdown");
     };
-    assert!(msg.contains("ball-nose"), "{msg}");
+    assert!(err.to_string().contains("set the stepdown"), "{err}");
     assert_eq!(
         status(&world, "FinishE"),
         OpStatus::Never,

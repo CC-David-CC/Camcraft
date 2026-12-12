@@ -374,6 +374,7 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         r: 3.0,
         tol: 0.01,
         what: "the cap pin's walk",
+        kind: "Rotary Flow",
     };
     let mut out = PassOut {
         centers: Vec::new(),
@@ -401,6 +402,7 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         r: 3.0,
         tol: 0.01,
         what: "the cap pin's walk",
+        kind: "Rotary Guided",
     };
     let mut out = PassOut {
         centers: Vec::new(),
@@ -411,7 +413,7 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         .expect_err("a chord the cap cannot clear is refused");
     let msg = format!("{e}");
     assert!(
-        msg.contains("chord depth cap"),
-        "the refusal names the depth cap: {msg}"
+        msg.contains("Rotary Guided: a flow chord sweeps") && msg.contains("chord depth cap"),
+        "the refusal names its kind and the depth cap: {msg}"
     );
 }

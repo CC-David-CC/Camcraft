@@ -70,8 +70,11 @@ Chamfer, Trace, Engrave, Slot, Trochoidal slot, 2D Pocket, 2D Adaptive
 and 2D Offset generate from picked chains or layers.** Other 2D kinds,
 including Face, refuse by name and leave no toolpath.
 2D Contour, 2D Chamfer, Trace and Engrave also generate from a whole
-profile. Chamfer requires closed chains; Contour, Trace and Engrave also
-support open chains with their own restrictions.
+profile. Chamfer requires closed drawn chains: an open drawing gives no
+material side. To chamfer an open edge of the part, pick that edge on the
+model instead; an open model edge takes its side from the wall under it.
+Contour, Trace and Engrave also support open chains with their own
+restrictions.
 A whole profile is refused as the source of 2D Pocket, Adaptive and
 Offset. Pick the intended closed chains or a layer instead.
 Slot and Trochoidal slot require one picked slot outline or centerline,

@@ -115,7 +115,7 @@ fn tormach_measure_only_reports_before_its_stop() {
              (MSG, PROBE Z OUT OF TOLERANCE - CHECK DEBUG)\n\
              M2\n\
              o902 endif\n\
-             (MSG, CHECK PROBE RESULT #190..)\n\
+             (MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\n\
              M0\n"
         ),
         "{prog}"
@@ -130,7 +130,7 @@ fn tormach_measure_only_multi_axis_reports_each_axis_before_its_m2() {
         let msg_x = line_of(&prog, "(MSG, PROBE X OUT OF TOLERANCE - CHECK DEBUG)");
         let dbg_y = line_of(&prog, &format!("(DEBUG, PROBE Y ERROR #191 {unit})"));
         let msg_y = line_of(&prog, "(MSG, PROBE Y OUT OF TOLERANCE - CHECK DEBUG)");
-        let check = line_of(&prog, "(MSG, CHECK PROBE RESULT #190..)");
+        let check = line_of(&prog, "(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)");
         assert!(dbg_x < msg_x, "X DEBUG must precede X out-of-tolerance M2:\n{prog}");
         assert!(dbg_y < msg_y, "Y DEBUG must precede Y out-of-tolerance M2:\n{prog}");
         assert!(msg_y < check, "tolerance checks precede final M0 check:\n{prog}");
@@ -176,6 +176,25 @@ fn tormach_measure_only_debug_lines_are_inside_the_task_test() {
     assert!(!cfg.task, "the default is the preview");
     let preview = linuxcnc_probe::run(&tormach(FACE, None), cfg, &|p| p[2] <= 21.0).expect("eval preview");
     assert!(preview.debug_lines.is_empty(), "a preview prints no value: {:?}", preview.debug_lines);
+}
+
+/// #6141: PathPilot puts a parameter value into a `DEBUG` comment only. A
+/// `MSG` comment shows its text as written, so a `#` in it reads as a value
+/// that is not one. No `MSG` line of a measure-only program names a
+/// parameter; the value stays on the `DEBUG` lines, and the closing stop
+/// names them.
+#[test]
+fn tormach_measure_only_msg_lines_name_no_parameter() {
+    for (prog, axes) in [(tormach(FACE, None), 1), (tormach(BORE, None), 2), (tormach_mm(BORE, None), 2)] {
+        let msg: Vec<&str> = prog.lines().filter(|l| l.starts_with("(MSG,")).collect();
+        let tol = msg.iter().filter(|l| l.contains("OUT OF TOLERANCE")).count();
+        assert_eq!(tol, axes, "one MSG for each tolerance test:\n{prog}");
+        for line in &msg {
+            assert!(!line.contains('#'), "a MSG puts in no parameter value: {line}\n{prog}");
+        }
+        assert!(prog.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{prog}");
+        assert_eq!(prog.matches("(DEBUG, PROBE ").count(), axes, "the value stays on the DEBUG lines:\n{prog}");
+    }
 }
 
 #[test]

@@ -1,16 +1,37 @@
 //! The mesh probes of the Rotary Flow push-out (#2824; split out of
-//! the pass module for #6600): the reach screen of a station's radial
-//! corridor and the unsigned distance from a ball centre to the mesh
+//! the pass module for #6600 and #6461): each facet's axis-aligned box,
+//! the reach screen of a station's radial corridor and the unsigned
+//! distance from a ball centre to the mesh
 //! (the clearance oracle). The distance is UNSIGNED: it cannot tell a
 //! centre in the air from one buried deeper than a ball radius inside
 //! the solid, so the push-out also floors each station at the radial
 //! drop's own touch (`ball_center`).
 //!
-//! Provenance: the closest-point oracle is the codebase's own
+//! Provenance: axis-aligned box screening is textbook broad-phase
+//! collision culling; the closest-point oracle is the codebase's own
 //! finishing law. No vendor material consulted.
 
 use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{Point3, Triangle};
+
+/// Each facet's axis-aligned box: the cheap reach screen of the
+/// drive-curve walk (curve.rs's own law), spelled for the push-out's
+/// swept corridor.
+pub(super) fn boxes_of(facets: &[Triangle]) -> Vec<[f64; 6]> {
+    facets
+        .iter()
+        .map(|f| {
+            [
+                f.a.x.min(f.b.x.min(f.c.x)),
+                f.a.y.min(f.b.y.min(f.c.y)),
+                f.a.z.min(f.b.z.min(f.c.z)),
+                f.a.x.max(f.b.x.max(f.c.x)),
+                f.a.y.max(f.b.y.max(f.c.y)),
+                f.a.z.max(f.b.z.max(f.c.z)),
+            ]
+        })
+        .collect()
+}
 
 /// The facet indices whose boxes come within `reach` of the corridor
 /// between world points `lo` and `hi` (the ball's whole push range).

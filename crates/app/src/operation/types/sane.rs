@@ -144,16 +144,19 @@ impl OpParams {
                     let control = p.comp == super::PlasmaComp::Control;
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
+            // #5107: then the lead plan's numbers, in the generator's words.
             OpParams::WaterjetProfile(p) => p
                 .tabs
                 .as_ref()
                 .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}"))),
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}")))
+                .or_else(|| p.leads_refusal_with(None)),
             OpParams::LaserProfile(p) => p
                 .tabs
                 .as_ref()
                 .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}"))),
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}")))
+                .or_else(|| p.leads_refusal_with(None)),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }
@@ -599,10 +602,11 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
+                stepdown,
                 ..
             } => {
-                // No stepdown to check: the scallop law derives it from
-                // tolerance and the tool radius, and the generator's
+                // A ball's stepdown is not stated: the scallop law derives
+                // it from tolerance and the tool radius, and the generator's
                 // level cap refuses a tolerance that would need more
                 // rings than the machine of record may hold.
                 pos(*tolerance)
@@ -623,6 +627,8 @@ impl OpParams {
                     // #1196: the land width is a diameter - finite
                     // and positive, or absent (no land model).
                     && fill_openings.is_none_or(pos)
+                    // #1531: a stated stepdown is a spacing too.
+                    && stepdown.is_none_or(pos)
                     && clearance_z.is_sane()
                     && retract_z.is_none_or(|r| r.is_sane())
                     && top_z.is_sane()
@@ -951,6 +957,8 @@ impl OpParams {
                     // work is the kernel's own refusal, by name.
                     && lateral_shift.is_finite()
             }
+            // The guided passes' door (#6462): `sane_rotary_guided`.
+            OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),
             // The wrap ladder's door (M5.1 stage E2): the Pocket3D
             // door's numbers - plain stepover, radial stepdown, the
             // helix and engagement read by the entry law - crossed

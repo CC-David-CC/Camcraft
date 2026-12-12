@@ -33,6 +33,7 @@ mod axial;
 // #985: the bosses an external thread is milled on.
 mod boss;
 mod cylinder;
+mod counterbore;
 mod cross;
 // #4798: the radial traverse law, split from `cross.rs`.
 mod cross_travel;
@@ -72,6 +73,7 @@ mod tests_bore_door;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;
+pub use counterbore::{recognize_counterbores, Counterbore};
 pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
 pub use cycle::drill;
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
@@ -85,6 +87,8 @@ pub use recognize::{recognize, recognize_cross};
 
 #[cfg(test)]
 mod tests_cavity;
+#[cfg(test)]
+mod tests_counterbore;
 #[cfg(test)]
 mod tests_opposite;
 #[cfg(test)]

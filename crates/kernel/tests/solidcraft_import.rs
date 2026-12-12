@@ -24,6 +24,9 @@ mod release_fixture;
 // #6304: the body record version 5 of Solidcraft 0.53 and later.
 #[path = "solidcraft_import/record_v5.rs"]
 mod record_v5;
+// #6707: a body in a component is refused by name.
+#[path = "solidcraft_import/components.rs"]
+mod components;
 mod sc_util;
 mod step_util;
 

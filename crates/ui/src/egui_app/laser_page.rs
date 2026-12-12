@@ -39,6 +39,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         pierce_time,
         linearize, picks: _,
         finish,
+        // #5107: the lead plan's rows come with the plasma page's (#6713).
+        leads: _,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Laser head", kerf, "the laser head's diameter", 0.2, |ui, v| num(ui, u, v));

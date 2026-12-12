@@ -231,6 +231,79 @@ fn auto_on_a_boss_and_on_an_outer_wall_cuts_outside() {
     assert!(lo.abs() < EPS, "the block is cut to its bottom ({lo})");
 }
 
+/// A 80 x 60 x [0, 10] block with a 10 x 10 island (boss) at [-30..-20, -5..5]
+/// and a larger 28 x 28 bore at [2..30, -14..14], both sharing the floor at Z 5.
+fn island_and_larger_bore() -> Vec<Triangle> {
+    let outer = rect(-40.0, -30.0, 40.0, 30.0);
+    let island = rect(-30.0, -5.0, -20.0, 5.0);
+    let bore = circle((16.0, 0.0), 14.0, 32);
+    let pad = rect(-5.0, -20.0, 35.0, 20.0);
+    let mut f = Vec::new();
+    walls(&outer, 0.0, 5.0, true, &mut f);
+    cap(&outer, None, 0.0, false, &mut f);
+    cap(&outer, None, 5.0, true, &mut f);
+    walls(&island, 5.0, 10.0, true, &mut f);
+    cap(&island, None, 10.0, true, &mut f);
+    walls(&pad, 5.0, 10.0, true, &mut f);
+    cap(&pad, Some(&bore), 10.0, true, &mut f);
+    walls(&bore, 5.0, 10.0, false, &mut f);
+    f
+}
+
+fn face_at_x(world: &World, z: f64, x_lo: f64, x_hi: f64) -> GeoSel {
+    let e = model::find_by_name(world, "part").expect("part");
+    let f = model::features_of(world, &e).expect("features");
+    let id = f
+        .faces
+        .iter()
+        .find(|face| {
+            face.normal[2] > 0.99
+                && !face.loops.is_empty()
+                && face.loops.iter().flat_map(|l| &l.verts).all(|&vi| {
+                    let p = f.verts[vi as usize];
+                    (p[2] - z).abs() < 1e-9 && p[0] >= x_lo - 1e-6 && p[0] <= x_hi + 1e-6
+                })
+        })
+        .map(|face| face.id)
+        .expect("planar face in X/Z range");
+    GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }
+}
+
+fn closed_chain_at_x(world: &World, z: f64, x_lo: f64, x_hi: f64) -> GeoSel {
+    let e = model::find_by_name(world, "part").expect("part");
+    let f = model::features_of(world, &e).expect("features");
+    let id = feature::chains(&f)
+        .into_iter()
+        .find(|c| {
+            let pts = feature::chain_points(&f, c);
+            c.closed
+                && !pts.is_empty()
+                && pts.iter().all(|p| (p[2] - z).abs() < 1e-9 && p[0] >= x_lo - 1e-6 && p[0] <= x_hi + 1e-6)
+        })
+        .map(|c| c.id)
+        .expect("closed chain in X/Z range");
+    GeoSel { entity: "part".into(), feature: FeatureSel::Chain(id) }
+}
+
+#[test]
+fn auto_refuses_mixed_island_and_larger_bore_rims_at_same_z() {
+    let (world, mut h) = world_with(island_and_larger_bore());
+    let island_rim = face_at_x(&world, 10.0, -30.0, -20.0);
+    let bore_rim = closed_chain_at_x(&world, 10.0, 2.0, 30.0);
+    let items = vec![island_rim, bore_rim];
+    let params = auto();
+    assert_eq!(
+        camcraft_app::operation::contour_auto_side(&world, None, &SrcRef::Selection(items.clone()), &params),
+        None,
+        "mixed island + larger bore must not resolve to Inside before Generate"
+    );
+    let err = generate(&world, &mut h, items).expect_err("mixed sides must be refused");
+    assert!(
+        err.contains("different sides"),
+        "expected named refusal for mixed sides, got: {err}"
+    );
+}
+
 #[test]
 fn legacy_zero_floor_path_and_stamp() {
     let (world, mut history) = world_with(block());

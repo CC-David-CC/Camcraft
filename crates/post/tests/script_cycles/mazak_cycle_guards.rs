@@ -98,6 +98,27 @@ CYCLE DRILL X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 0 P 0 F 60000 AT 4
     );
 }
 
+/// #4531: the same after an arc. The last move is a G03 that ends on the
+/// hole at its R plane, so no seat move comes between.
+#[test]
+fn mazak_cycle_after_an_arc_states_g00() {
+    let out = post(
+        "Feed X 0 Y 10000 Z 1000 F 60000
+Arc CCW X 10000 Y 10000 Z 1000 F 60000 I 5000 J 10000
+CYCLE DRILL X 10000 Y 10000 Z -12000 R 1000 ENTRY 0 Q 0 P 0 F 60000 AT 4
+",
+    );
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let lines: Vec<&str> = out.program.lines().collect();
+    let cycle = lines.iter().position(|l| words(l).contains(&"G81")).expect("the cycle is written");
+    let arc = lines[..cycle].iter().rposition(|l| words(l).contains(&"G03")).expect("the arc is written");
+    assert!(
+        lines[arc + 1..=cycle].iter().any(|l| words(l).contains(&"G00")),
+        "G00 is stated between the G03 and the cycle, so the cycle positions at rapid:\n{}",
+        out.program
+    );
+}
+
 #[test]
 fn mazak_peck_cycle_without_q_is_refused() {
     for (kind, g) in [("PECK", "G73"), ("DEEP", "G83")] {
