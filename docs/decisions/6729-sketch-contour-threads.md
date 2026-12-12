@@ -11,7 +11,7 @@ A 2D Contour on picked sketch chains with an explicit side (`can_group_natural` 
 1. The per-chain branch of `generate_plan` runs in two phases.
    - Phase 1: `contour_sketch/parts.rs` `first_passes` runs each chain's region build, area controls and first contour pass as one part of `camcraft_motion::parallel::map_parts` (#4444 part 2).
    - Phase 2: one serial fold in chain order runs the code that was in the loop before, unchanged: the carried top and its re-run, `check_closed_path`, the stitch, the notes, the Do-not-touch skips and the refusal.
-2. A part always returns `Ok`. The chain's outcome, a refusal included, is a value in its slot, so `map_parts` never skips a later part. Only a panic in a part gives `Err` (`PART_PANICKED`).
+2. A part always returns `Ok`. The chain's outcome is a value in its slot, so `map_parts` never skips a later part. A refusal is such a value. A panic is caught in the part and is also a value: the refusal `PART_PANICKED`.
 3. The grouped branch, the open-chain loop and the chain order (the stable sort that puts holes first) do not change.
 4. The new code is in a child module of `contour_sketch.rs`, so `operation/mod.rs` does not change.
 
@@ -20,6 +20,7 @@ A 2D Contour on picked sketch chains with an explicit side (`can_group_natural` 
 - The first pass of a chain reads only that chain, the area context, the operation's parameters and the Do-not-touch spec. It does not read the other chains or the path built so far.
 - Each step that carries state stays in the serial fold, in the old order. So the path, its notes and the refusal are the same for any thread count. The 1-thread against N-thread tests pin this, and an order test pins the chain order.
 - A refusal as a value keeps the serial rule "the first chain that fails in the fold decides". Without it, a first-pass refusal of a later chain could win over a fold refusal of an earlier chain (for example from `check_closed_path`).
+- A panic as a value keeps the same rule. One change is intended: before, a panic in a chain with no earlier refusal left `generate_plan` as a panic. Now it is the clean refusal `PART_PANICKED`, the law of `map_parts` (#4444 part 2).
 
 ### Dropped
 

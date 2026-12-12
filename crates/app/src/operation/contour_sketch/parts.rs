@@ -1,7 +1,9 @@
 //! #6729: the first pass of each closed sketch chain, run on the part threads.
 //! Each chain's region build, area controls and first contour read only that
-//! chain's inputs, so the passes run together. The carried top, the stitch and
-//! the refusals stay serial in `generate_plan`, in the same chain order.
+//! chain's inputs, so the passes run together. A refusal or a panic of one
+//! chain is a value in its slot (a panic reads as `PART_PANICKED`). The carried
+//! top, the stitch and the refusals stay serial in `generate_plan`, in the same
+//! chain order, so an earlier chain's refusal wins over a later chain's panic.
 //!
 //! Provenance: our own design (docs/decisions/6729-sketch-contour-threads.md). No vendor material consulted.
 
@@ -32,8 +34,10 @@ pub(super) struct FirstPass {
     pub(super) first: Result<Toolpath, GenError>,
 }
 
-/// The first pass of every closed chain, in input order. A refusal of one
-/// chain is a value in its slot. Only a panic in a part gives `Err`.
+/// The first pass of every closed chain, in input order. A refusal or a
+/// panic of one chain is a value in its slot: a panic reads as
+/// `PART_PANICKED`. So the fold returns an earlier chain's refusal first.
+/// The `Err` return is kept for the part runner's own failures.
 pub(super) fn first_passes(
     ordered: &[&ResolvedSketchChain],
     cp: &ContourParams,
@@ -42,7 +46,10 @@ pub(super) fn first_passes(
     spec_opt: Option<&crate::verify::AvoidSpec>,
 ) -> Result<Vec<Result<FirstPass, GenError>>, GenError> {
     camcraft_motion::parallel::map_parts(ordered, |item| {
-        Ok(one_pass(item, cp, op_side, area_ctx, spec_opt))
+        Ok(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            one_pass(item, cp, op_side, area_ctx, spec_opt)
+        }))
+        .unwrap_or_else(|_| Err(GenError::Invalid(camcraft_motion::parallel::PART_PANICKED.to_owned()))))
     })
 }
 
