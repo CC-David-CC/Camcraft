@@ -57,10 +57,7 @@ use crate::geometry::feature::{self, LoopKind};
 use crate::geometry::revision;
 use crate::geometry::slice::{self, SliceError};
 use crate::geometry::{Point3, transform_point};
-use crate::machining2d::{
-    self, ChamferParams, CircularParams, ContourParams, FaceParams, GenError, Lead, PocketParams,
-    PocketStrategy, Side, SlotParams, TraceParams,
-};
+use crate::machining2d::{self, ChamferParams, CircularParams, ContourParams, FaceParams, GenError, Lead, PocketParams, PocketStrategy, Side, SlotParams, TraceParams};
 use crate::machining3d::{self, Entry3D, Pocket3DParams};
 use crate::model;
 use crate::schema::Operation;
@@ -115,6 +112,9 @@ mod drill_size;
 mod hole_pick;
 mod hole_pick_order;
 pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
+// #6131: group detected holes by diameter and type; plan one op per group.
+mod hole_groups;
+pub use hole_groups::*;
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;
 // #3448: a mill names the radial holes it cannot reach.
@@ -251,9 +251,7 @@ mod contour_sketch_pick;
 mod sketch_mark;
 mod sketch_memo;
 pub use contour_sketch_pick::{SketchChainInfo, sketch_chain_infos_fresh, sketch_z_range_fresh};
-pub use sketch_memo::{
-    display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads,
-};
+pub use sketch_memo::{display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads};
 mod contour_sketch;
 mod contour_sketch_open;
 mod contour_chain_rows;
@@ -269,10 +267,7 @@ mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
 pub(crate) mod boundary_sketch;
-pub use boundary_picks::{
-    PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop,
-    extend_to_loop_in, run_pick, toggle_run,
-};
+pub use boundary_picks::{PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop, extend_to_loop_in, run_pick, toggle_run};
 pub use boundary_ctx::op_stamp;
 use boundary_ctx::*;
 // #763: the one machining-frame seam — the composed door for an
@@ -353,12 +348,7 @@ mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
 mod first_traverse_live;
-pub use first_traverse_live::{
-    effective_warnings as first_traverse_effective_warnings,
-    entity_warnings as first_traverse_entity_warnings,
-    entity_warnings_cached as first_traverse_entity_warnings_cached,
-    post_warnings as first_traverse_post_warnings,
-};
+pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
 mod first_traverse_posed;
 mod first_traverse_table;
 mod top_stock;

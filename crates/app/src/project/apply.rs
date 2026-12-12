@@ -7,6 +7,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
+    // #6132: normalize conditional v99 document work-offset step natively.
+    super::wcs_pick::normalize_conditional_versions(&mut file.version);
     super::floor_stock_version::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
@@ -740,6 +742,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             corrupt(format!("unknown workpiece material {w:?}"))
         })?),
     };
+    let doc_work_offset = super::wcs_pick::parse_doc_work_offset(file.work_offset.as_deref()).map_err(corrupt)?;
     if file.active_setup.as_deref().is_some_and(str::is_empty) {
         return Err(corrupt(
             "the active setup names nothing - an empty setup name",
@@ -759,6 +762,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // legal: `setup::active`'s existence fallback is the same law the
     // live world uses mid-history, so the file reads as it was saved.
     crate::setup::set_active(world, file.active_setup);
+    crate::setup::set_document_work_offset(world, doc_work_offset);
     // Opening lands the post choice too - including the default, so a
     // stale singleton from the previous document can never leak in (the
     // units law again). Paths and registry names are landed as written,

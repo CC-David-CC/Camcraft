@@ -312,6 +312,7 @@ const _: () = assert!(
 /// v96 so that each reader of an earlier step, the shared-geometry reader
 /// included, refuses it. v95 is #4670's coarse-cause step and v96 is
 /// #5985's shared geometry step on main.
+pub use super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION;
 pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 97;
 const _: () = assert!(
     WCS_FROM_PIVOT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
@@ -414,7 +415,8 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::floor_stock_version::newest_above(geometry)
+    let floor = super::floor_stock_version::newest_above(geometry);
+    if DOC_WORK_OFFSET_PROJECT_VERSION > floor { DOC_WORK_OFFSET_PROJECT_VERSION } else { floor }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -552,48 +554,16 @@ pub struct ProjectFile {
     /// each id (`component_wire`). Absent is no table - every older file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<super::component_wire::ComponentDto>,
+    /// #6132 (v99): the document's work offset when no setup is declared.
+    /// Absent is offset 1 (every older file).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_offset: Option<String>,
     pub entities: Vec<EntityDto>,
 }
 
-/// The file mirror of the `ProgramInfo` singleton (#258): each value
-/// absent when not stated. A loaded value is checked by the same rules
-/// `SetProgramInfo` runs; one they refuse is a corrupt file.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct ProgramDto {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub comment: Option<String>,
-}
-
-/// The file mirror of the `PostOptions` singleton (issue #34): each
-/// choice spelled by its word, absent when it is the default.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct PostOptionsDto {
-    /// `"g76"` for the cycle; absent is the G32 passes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub threading: Option<String>,
-    /// `"inch"` / `"mm"`: the unit the program ends in (#596), additive
-    /// (no version step); absent leaves the program's unit modal.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_units: Option<String>,
-    /// What the post does between setups (#1532): `"optional-stop"`,
-    /// `"continue"` or `"file-per-setup"`; absent is the default pause
-    /// (M0), additive (no version step).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub between_setups: Option<String>,
-    /// How a Z-rotated work offset posts (#760): `"control"`; absent is
-    /// the default `"bake"` (additive, no version step).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wcs_rotation: Option<String>,
-    /// Per-post declared script option overrides keyed by `post_key` (#258),
-    /// additive (no version step); absent leaves all script defaults intact.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub script: std::collections::BTreeMap<
-        String,
-        std::collections::BTreeMap<String, crate::post::options::OptionValue>,
-    >,
-}
+#[path = "post_dto.rs"]
+mod post_dto;
+pub use post_dto::{PostOptionsDto, ProgramDto};
 
 /// The file mirror of the `MachineDef` singleton: the parsed machine
 /// and the `.mch` path it came from, kept for display so opening a

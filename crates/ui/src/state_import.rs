@@ -265,9 +265,17 @@ impl State {
             self.import_failed(file, format!("'{name}' is reserved by a model group"));
             return;
         } else {
+            // #6662: the first model of a project is framed, as an opened
+            // project is (#1997): the empty project's view shows the
+            // origin, and a part far from it drew nothing there. A later
+            // model leaves the camera where the user has it.
+            let first = model::model_entities(&self.world).is_empty();
             self.history.execute(&self.world, command);
             self.doc_version += 1;
             self.note_recent_model(file);
+            if first {
+                self.frame_all();
+            }
             *self.status = format!(
                 "{}{changed}",
                 timed_import_status(secs, &format!("imported {name}"), "")

@@ -470,14 +470,8 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
             }
             crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
         });
-        if let Some(w) = &warning {
-            env.logs.push(w.clone());
-        }
-        let mut out = super::report::posted_per_op_view(env, dir, program, files, with_program);
-        if let Some(w) = warning {
-            out["warning"] = json!(w);
-        }
-        return Ok(out);
+        super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
+        return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, warning.as_deref()));
     }
     let files = match &cps {
         None => posting::post_mounts_with_script_options(&env.world, &to, extra.as_ref()),
@@ -490,9 +484,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
     });
-    if let Some(w) = &warning {
-        env.logs.push(w.clone());
-    }
+    super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
     Ok(super::report::posted_view(env, files, with_program, warning.as_deref()))
 }
 
