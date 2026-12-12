@@ -57,6 +57,9 @@ mod laser_dxf;
 // #5107: the sheet lead plan on the Laser Profile.
 #[path = "machine/laser_lead_plan.rs"]
 mod laser_lead_plan;
+// #5858: the Laser Profile over a directly prepared profile.
+#[path = "machine/laser_prepared.rs"]
+mod laser_prepared;
 // #3406: part-in-spindle mode and table tool stations on a mill.
 #[path = "machine/part_in_spindle.rs"]
 mod part_in_spindle;

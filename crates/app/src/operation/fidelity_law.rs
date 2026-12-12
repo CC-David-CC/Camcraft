@@ -231,7 +231,8 @@ pub(crate) fn excess_aware(params: &OpParams) -> bool {
             matches!(info.mode, Mode::Area | Mode::Boundary)
                 || (info.mode == Mode::Envelope && info.section == Section::Mill3D)
         }
-        Section::Turning => true,
+        // #6648: the probe's section; the probe answered above already.
+        Section::Turning | Section::Probing => true,
         Section::MultiAxis => !matches!(params, OpParams::Swarf { .. } | OpParams::AdvancedSwarf { .. }),
         // #4081: the laser rides the waterjet's excess-aware laws.
         Section::Plasma | Section::Waterjet | Section::Laser => true,
