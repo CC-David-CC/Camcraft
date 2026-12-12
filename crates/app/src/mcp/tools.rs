@@ -52,7 +52,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "undo", description: "Undo the last document change.", schema: s_empty, run: edit::undo },
     Tool { name: "redo", description: "Redo the last undone change.", schema: s_empty, run: edit::redo },
     Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated.", schema: s_opt_name, run: generate },
-    Tool { name: "verify", description: "Verify the job without posting: per-operation status and findings (op, move index, kind, message, whether it blocks the post) plus the program-level post gate. \"ok\" is true only when the post would write: every operation fresh, the gate passed, and no operation's own warning blocking the post (those operations are listed under \"held_by\").", schema: s_opt_name, run: job::verify },
+    Tool { name: "verify", description: "Verify the job without posting: per-operation status and findings (op, move index, kind, message, whether it blocks the post) plus the program-level post gate. \"ok\" is true only when the post would write: every operation of the program fresh, the gate passed, and no operation's own warning blocking the post (those operations are listed under \"held_by\"). A suppressed operation is not in the program: its status and warnings hold nothing, its row says \"suppressed\": true and it is listed under \"not_in_program\"; verify of a suppressed operation by name answers \"ok\": false.", schema: s_opt_name, run: job::verify },
     Tool { name: "post", description: "Post the program to an NC file through a post processor (a built-in name or a .cps path; default the document's own). Returns the written files, or refuses with the reasons and one clause on the target: nothing was written, and a file already at the path is unchanged. between_setups chooses what the program does at a setup change (pause by default).", schema: s_post, run: super::post_tools::post },
     Tool { name: "render_stock", description: "Render the program's simulated stock as a PNG (an image content block), painted by deviation class (clean, rest, gouge, unjudged), optionally with the toolpath over it; plus rest and gouge volume and the bounds of the stock and the rest. Generate first.", schema: render::schema, run: render::render_stock },
 ];
@@ -91,10 +91,13 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
         .chain(super::thread_infeed_tools::TOOLS)
         .chain(super::workholding_tools::TOOLS)
         .chain(super::sheet_job_tools::TOOLS)
+        .chain(super::sheet_report_tools::TOOLS)
         .chain(super::setup_guide_tools::TOOLS)
+        .chain(super::setup_stock_tools::TOOLS)
         .chain(super::part_in_spindle_tools::TOOLS)
         .chain(super::face_to_size_tools::TOOLS)
         .chain(super::order_tools::TOOLS)
+        .chain(super::program_entry_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)
         .chain(super::hole_pattern_tools::TOOLS)
         .chain(super::hole_pick_tools::TOOLS)
@@ -359,7 +362,8 @@ fn s_add_op() -> Value {
             "tool": { "type": "string", "description": "A document tool name (add_tool first). Required, except for a kind that mounts no tool (list_operation_types says \"mounts_tool\": false): omit it there; naming one is refused." },
             "name": { "type": "string", "description": "Operation name; defaults to the kind's label plus a number." },
             "source": { "type": "string", "description": "\"stock\" (default), a model name, or a placed DXF profile's name." },
-            "params": { "type": "object", "description": "Fields to change from the kind's defaults. For Drill, top_z is the cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top." }
+            "params": { "type": "object", "description": "Fields to change from the kind's defaults. For Drill, top_z is the cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top." },
+            "after": { "type": "string", "enum": ["none", "optional-stop", "program-stop", "go-home"], "description": "Optional post-operation stop or home action." }
         }),
         &["kind"],
     )
@@ -393,9 +397,10 @@ fn s_edit_op() -> Value {
     obj(
         json!({
             "name": { "type": "string", "description": "Operation name (key or label)." },
-            "params": { "type": "object", "description": params }
+            "params": { "type": "object", "description": params },
+            "after": { "type": "string", "enum": ["none", "optional-stop", "program-stop", "go-home"], "description": "Optional post-operation stop or home action." }
         }),
-        &["name", "params"],
+        &["name"],
     )
 }
 

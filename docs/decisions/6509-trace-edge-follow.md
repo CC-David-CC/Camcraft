@@ -40,8 +40,8 @@ outline (#3370, #3371).
   start or exit pick, 'Do not touch' items, a vertical edge stretch, a side
   that does not fit the chain, an inside offset wider than the loop, a
   retract plane under the edge, and a kept run with more than one edge.
-- **File step v98.** A file whose Trace states the record writes v98, above
-  every other conditional step, so an older reader refuses it instead of
+- **File step v99.** A file whose Trace states the record writes v99, above
+  every other conditional step (v98 is #4718's floor stock step), so an older reader refuses it instead of
   posting a planar trace that the author did not see.
 - **Old planner only.** The record is planned by the old Trace planner.
   The path kernel's Trace recipe (#4891) does not plan it yet.

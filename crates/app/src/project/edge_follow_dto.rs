@@ -11,22 +11,24 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::operation::{EdgeFollow, EdgeFollowSide};
 
-/// v98 (#6509), conditional: an operation states a Trace edge-follow
-/// record (`edge`). A v98 file has the current PROJECT_VERSION shape plus
-/// the key, and may also hold the v89 to v97 records (`apply.rs`). The step
-/// stands above v97 so that each reader of an earlier step refuses it.
-pub const EDGE_FOLLOW_PROJECT_VERSION: u32 = 98;
+/// v99 (#6509), conditional: an operation states a Trace edge-follow
+/// record (`edge`). A v99 file has the current PROJECT_VERSION shape plus
+/// the key, and may also hold the records of the other conditional steps
+/// (`apply.rs`). The step stands above #4718's v98 so that each reader of
+/// an earlier step refuses it.
+pub const EDGE_FOLLOW_PROJECT_VERSION: u32 = 99;
 const _: () = assert!(
-    EDGE_FOLLOW_PROJECT_VERSION > super::file::WCS_FROM_PIVOT_PROJECT_VERSION
+    EDGE_FOLLOW_PROJECT_VERSION > super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION
+        && EDGE_FOLLOW_PROJECT_VERSION > super::file::WCS_FROM_PIVOT_PROJECT_VERSION
         && EDGE_FOLLOW_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION,
     "the edge-follow step of #6509 must stand above every other conditional step"
 );
-// v98 is not the next ladder number. If PROJECT_VERSION moves, a v98 file
+// v99 is not the next ladder number. If PROJECT_VERSION moves, a v99 file
 // (the v88 shape plus the key) would read as the new version and skip its
-// migrations. Stop the build so that a person maps v98 again.
+// migrations. Stop the build so that a person maps v99 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v98 (#6509) reads as the v88 shape: map the edge-follow step again when PROJECT_VERSION moves"
+    "v99 (#6509) reads as the v88 shape: map the edge-follow step again when PROJECT_VERSION moves"
 );
 
 /// The side word of the file and of MCP.

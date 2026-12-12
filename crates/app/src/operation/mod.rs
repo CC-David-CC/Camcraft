@@ -66,6 +66,8 @@ use crate::model;
 use crate::schema::Operation;
 use crate::verify::{self, VerifyContext, Warning};
 
+mod floor_stock;
+pub(crate) use floor_stock::floor_stock_depth_refusal;
 mod heights;
 pub use heights::*;
 mod radial_heights;
@@ -80,6 +82,7 @@ mod seed;
 pub use seed::seed_params;
 pub mod tool_law;
 pub mod tool_gate;
+mod indexable_gate;
 mod params;
 mod hole_digest;
 mod hole_openings;
@@ -88,10 +91,14 @@ pub mod slot_floor;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
-pub use failure::{GenFailure, failure_of};
+pub use failure::{GenFailure, failure_of, skipped_of};
 mod stamp;
 mod stamp_air_stock;
+mod finish_links;
+mod stamp_6124;
+mod stamp_deburr;
 mod stamp_tool;
+mod stamp_deburr_holder;
 pub use stamp::*;
 mod stamp_stock;
 pub use stamp_stock::reads_setup_stock;
@@ -136,6 +143,8 @@ pub mod probe_op;
 pub mod plasma_op;
 // #1883: the Waterjet Profile's seed and generation glue.
 pub mod waterjet_op;
+// #3047: the Waterjet Profile's cut data from the nozzle's recipe.
+mod waterjet_recipe;
 // #4081: the laser profile's seed and generation glue.
 pub mod laser_op;
 // #4081: the laser profile's contours from a whole placed DXF profile.
@@ -191,12 +200,16 @@ pub use probe_pick::{PROBE_AXIS_TOL_DEG, ProbeSeed, probe_account, probe_from_pi
 pub(crate) use probe::*;
 mod selection;
 mod deburr_picks;
+mod side_chains;
+pub use side_chains::{rotary_flow_sides, side_label};
 mod contour_auto_pick;
 pub use selection::*;
 mod picks;
 pub use picks::*;
 mod stitch;
 use stitch::*;
+mod patch_ring;
+use patch_ring::push_patch_ring;
 mod stitch_cross;
 use stitch_cross::*;
 mod open_band;
@@ -246,6 +259,7 @@ pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_p
 mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
+mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
 mod finish_picks;
@@ -337,6 +351,7 @@ mod first_traverse_live;
 pub use first_traverse_live::{
     effective_warnings as first_traverse_effective_warnings,
     entity_warnings as first_traverse_entity_warnings,
+    entity_warnings_cached as first_traverse_entity_warnings_cached,
     post_warnings as first_traverse_post_warnings,
 };
 mod first_traverse_posed;
@@ -347,10 +362,14 @@ mod tab_stock;
 mod stock_top_law;
 // #266: a tap judged at its thread's core.
 mod tap_core;
+pub mod tap_pair;
 pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_in_stock_advice};
 // #3631: a 2D Pocket's tool that no position in its region fits, said at edit time.
 mod pocket_fit;
 pub use pocket_fit::pocket_fit_advice;
+// #6383: a Threading insert as wide as the pitch, said at edit time.
+mod thread_fit;
+pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};
 pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING};
 mod turning_credit;
 mod g76_start;

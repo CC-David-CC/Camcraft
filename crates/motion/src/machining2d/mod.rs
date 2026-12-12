@@ -43,6 +43,7 @@ mod chamfer_side;
 mod chamfer_wall;
 mod circular;
 mod circular_helix;
+mod thread_lead_law;
 mod thread_mill;
 mod thread_passes;
 mod thread_ride;
@@ -75,10 +76,12 @@ mod contour_entry;
 mod contour_link;
 mod contour_params;
 mod contour_peck;
+mod contour_ring_link;
 mod contour_run_pick;
 mod contour_run_side;
 mod contour_run_stock;
 mod contour_start;
+mod contour_start_reach;
 mod contour_step;
 mod contour_wall_ramp;
 mod contour_whole;
@@ -86,6 +89,7 @@ mod contour_whole_fence;
 mod contour_whole_finish;
 mod contour_whole_gap;
 mod contour_whole_reach;
+mod contour_whole_say;
 mod contour_whole_slice;
 mod air_entry;
 mod descent;
@@ -147,6 +151,7 @@ mod rest2d;
 mod rest_prior;
 mod rest_prior_adaptive;
 mod rest_anchor;
+mod rest_entry;
 mod rest_rings;
 mod chord_clear;
 mod ring;
@@ -194,6 +199,8 @@ mod thread_tests;
 mod thread_pass_tests;
 #[cfg(test)]
 mod thread_starts_tests;
+#[cfg(test)]
+mod thread_lead_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub use blend::MIN_BLEND_RADIUS;
@@ -219,7 +226,7 @@ pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
 pub use contour_finish::{
-    BandKind, ContourFinish, MAX_CONTOUR_SPRING_PASSES, MAX_FINISH_PASSES, PickedPart, RadialBand, contour_finish_bands, contour_finish_each,
+    BandKind, ContourFinish, MAX_CONTOUR_SPRING_PASSES, MAX_FINISH_PASSES, PickedPart, RadialBand, contour_finish_bands, contour_finish_each, contour_finish_rings_runs,
     finish_feed_refusal, finish_schedule,
 };
 pub use contour_auto::{auto_side, AutoSide, AUTO_BAND, AUTO_PROBE_DZ};
@@ -245,7 +252,7 @@ pub use corner_relief::{
     InsideCorner, ResolvedRelief, TBoneDirection, capsule_region, inside_corners, plan_corner_reliefs,
 };
 pub use corner_relief_spur::pocket_relief_plan;
-pub use level_rings::level_ring_plan;
+pub use level_rings::{level_ring_plan, level_ring_plan_links};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,
@@ -263,8 +270,8 @@ pub use pocket::{
     pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, PocketParams, PocketStrategy,
 };
 pub use pocket_avoid::{
-    pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_with_relief, pocket_avoid_started,
-    pocket_avoid_started_on, pocket_avoid_with_relief,
+    pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_started_on, pocket_avoid_entered_with_relief,
+    pocket_avoid_started, pocket_avoid_started_on, pocket_avoid_with_relief,
 };
 pub use offset_picks::{OFFSET_PICK_Z_UNREAD, offset_picked_on};
 pub use predrilled::PreHole;
@@ -297,7 +304,7 @@ pub use tab_bridge::TABS_HELD_NOTE;
 pub use undercut::{undercut, undercut_band, undercut_station, undercut_with_entry_neck, UndercutParams, MAX_BULGE as UNDERCUT_MAX_BULGE};
 pub use vcarve::{v_carve, VCarveParams};
 pub use unreached::{unreached_corner_note, unreached_corners, unreached_note, unreached_pieces};
-pub use adaptive::{rest_adaptive, rest_levels, RestStock, StockFloor, REST_STOCK_FILM};
+pub use adaptive::{REST_HELD_BACK_NOTE_PREFIX, rest_adaptive, rest_held_back_move, rest_levels, RestStock, StockFloor, REST_STOCK_FILM};
 pub use adaptive_method::AdaptiveMethod;
 pub use pocket_hsm_start::trochoidal_pass_start_refusal;
 pub use adaptive_troch::{AdaptiveTrochParams, adaptive_trochoidal, adaptive_trochoidal_with};
@@ -310,8 +317,9 @@ pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,
     DEFAULT_MICROLIFT,
 };
+pub use thread_lead_law::boss_lead_refusal;
 pub use thread_step::resolve_thread_steps;
-pub use thread_mill::{thread_mill, PassSchedule, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
+pub use thread_mill::{thread_mill, PassSchedule, ThreadForm, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};
 pub use pocket_zigzag::boundary_rings_probe;

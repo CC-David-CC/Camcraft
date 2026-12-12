@@ -272,3 +272,33 @@ fn a_widget_added_above_keeps_the_rows_hint_and_height() {
     let d = h.get_by_role_and_label(Role::Label, "Notes").accesskit_node().description();
     assert_eq!(d.as_deref(), Some("The notes hint."), "the hint stays on the frame of the change");
 }
+
+#[derive(Default)]
+struct Ids {
+    tip: bool,
+    on: bool,
+    id: Option<egui::Id>,
+}
+
+/// #6443: a control in a kit row keeps its id in a frame where the row
+/// hands the kit a hover text and in one where it does not, so a control
+/// that has the focus keeps it when the pointer comes onto its row.
+#[test]
+fn a_row_control_keeps_its_id_with_and_without_a_hover_text() {
+    let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 80.0)).build_ui_state(
+        |ui, s: &mut Ids| {
+            let tip = s.tip.then_some("Help for the row");
+            let (r, _) = super::row(ui, "Flood coolant", 200.0, tip, |ui| ui.checkbox(&mut s.on, "On"));
+            s.id = Some(r.id);
+        },
+        Ids::default(),
+    );
+    h.run();
+    let bare = h.state().id;
+    let handed = super::TIPS_HANDED.with(std::cell::Cell::get);
+    h.state_mut().tip = true;
+    h.run();
+    assert!(super::TIPS_HANDED.with(std::cell::Cell::get) > handed, "the row handed the kit its hover text");
+    assert!(bare.is_some());
+    assert_eq!(h.state().id, bare, "the check box keeps its id");
+}

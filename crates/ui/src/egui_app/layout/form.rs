@@ -30,7 +30,7 @@
 //! property grid is the generic pattern of desktop property inspectors.
 //! No vendor material, strings or layouts copied.
 
-use egui::{Label, Response, RichText, TextEdit, Ui, Vec2};
+use egui::{Label, Response, RichText, Ui, Vec2};
 
 use super::kit_row::{self, label_floor, label_gap, label_width};
 use super::row_name::name_by_row;
@@ -50,8 +50,7 @@ fn column(ui: &Ui, ctrl_w: f32) -> f32 {
 /// truncated label never hides its name). The seam's controls drawn by
 /// `add` take the label as their accessible name ([`name_by_row`]).
 pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let w = column(ui, CTRL_W);
-    kit_row::row(ui, label, w, None, add).0
+    searched_row(ui, label, None, add)
 }
 
 /// [`prop_row`] for a row of several controls `ctrl_w` wide in all (#5502:
@@ -75,16 +74,32 @@ pub fn row_result(ui: &mut Ui, text: &str, ink: egui::Color32, ctrl_w: f32) {
 
 /// [`prop_row`] with its help as the label's hover tooltip.
 pub fn prop_row_hint<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let w = column(ui, CTRL_W);
-    kit_row::row(ui, label, w, Some(help), add).0
+    searched_row(ui, label, Some(help), add)
 }
 
-/// A property row whose control is a single-line text field, named by the
-/// row's label (#1119). `width` sizes the field; the label keeps its cell.
+/// One seam row on the kit row, with the command search's hooks (#6443):
+/// a row that the search asked for scrolls into view, and its first
+/// control takes the focus.
+fn searched_row<R>(ui: &mut Ui, label: &str, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let w = column(ui, CTRL_W);
+    let found = super::field_find::take(ui.ctx(), label);
+    super::field_ring::want_focus(ui, found);
+    let (out, control) = kit_row::row(ui, label, w, tip, add);
+    super::field_ring::want_focus(ui, false);
+    if found {
+        ui.scroll_to_rect(control, Some(egui::Align::Center));
+    }
+    out
+}
+
+/// A property row whose control is the kit's single-line text field
+/// (#5962 slice 2), named by the row's label (#1119). The field fills the
+/// row's control column, as the kit's fields do; `width` is its width only
+/// where no kit row gives a column. `id_salt` keeps its identity.
 pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, width: f32) -> Response {
     prop_row(ui, label, |ui| {
-        let r = ui.add(TextEdit::singleline(text).id_salt(id_salt).desired_width(width));
-        super::kit_bevel(ui, &r);
+        let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
+        let r = ui.push_id(id_salt, |ui| ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, "", 0.0).1).inner).inner;
         name_by_row(ui, r)
     })
 }
@@ -251,7 +266,7 @@ fn group_inner<R>(
 pub fn value_with_unit(ui: &mut Ui, v: &mut f64, unit: &str, speed: f64) -> Response {
     use super::super::fields::numeric;
     let suffix = if unit.is_empty() { String::new() } else { format!(" {unit}") };
-    let size = Vec2::new(CTRL_W, ui.spacing().interact_size.y);
+    let size = Vec2::new(super::field_width(ui, CTRL_W), ui.spacing().interact_size.y);
     let field = numeric::Field { suffix: &suffix, size: Some(size), ..numeric::Field::new(speed) };
     let r = numeric::add(ui, v, numeric::UNBOUNDED, field);
     name_by_row(ui, r)
@@ -315,7 +330,12 @@ pub fn auto_opt(
     let before = *v;
     prop_row(ui, label, |ui| {
         let mut auto = v.is_none();
-        if ui.checkbox(&mut auto, toggle).changed() {
+        let toggle_box = ui.checkbox(&mut auto, toggle);
+        if auto {
+            // #6443: on Auto the toggle is the row's only control.
+            super::field_ring::claim_focus(ui, toggle_box.id);
+        }
+        if toggle_box.changed() {
             *v = if auto { None } else { Some(seed) };
         }
         match v {
