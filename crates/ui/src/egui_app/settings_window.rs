@@ -226,6 +226,7 @@ const PAGES: &[Page<State>] = &[
     page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
         s.set_import_tool_holders(true);
+        super::settings_moved::set_regenerate_linked(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);

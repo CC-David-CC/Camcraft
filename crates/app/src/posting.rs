@@ -33,6 +33,10 @@ use std::path::Path;
 
 #[path = "posting_agie.rs"]
 pub mod agie;
+#[path = "posting_review.rs"]
+mod review;
+pub(crate) use review::review_problem_of;
+use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;
 
@@ -55,7 +59,7 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 /// on one meridian, G18, G99, the face cycles. Everything else in
 /// `BUILTINS` is a milling dialect. The picker filters by the mounted
 /// machine's kind through [`post_serves`]; a mill-turn lists both.
-pub const LATHE_POSTS: &[&str] = &["Fanuc Lathe", "Tormach PathPilot Lathe"];
+pub const LATHE_POSTS: &[&str] = &["Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe", "Centroid CNC12 Lathe"];
 
 /// The registry entries that speak PLASMA (#669): the torch words, no
 /// spindle and no Z depth. #671 ships the PathPilot plasma post for the
@@ -163,7 +167,7 @@ pub fn post_name(post: &PostRef) -> Option<&str> {
 
 #[path = "posting_offer.rs"]
 mod offer;
-pub use offer::{post_offer, post_offer_for, OfferWhy, PostOffer};
+pub use offer::{post_mismatch_warning, post_offer, post_offer_for, OfferWhy, PostOffer};
 
 /// The mount path a built-in library entry records (stage C): the
 /// pane's combo and the `LoadMachine::builtin` command say the same
@@ -369,6 +373,9 @@ pub struct Posted {
     /// surface that reports the post (status line, viewer header,
     /// script result) shows it.
     pub not_judged: Option<String>,
+    /// Non-blocking post warnings (for example, posting a built-in post
+    /// that differs from the mounted machine's named post, #6132).
+    pub warnings: Vec<String>,
 }
 
 #[path = "posting_sim.rs"]
@@ -495,59 +502,9 @@ pub fn resolve_cps_text(cps: &str) -> Result<String, String> {
     resolve_cps(cps).map(|(_, text)| text)
 }
 
-fn scalar_from_cli(raw: &str) -> Value {
-    match raw {
-        "true" => Value::Bool(true),
-        "false" => Value::Bool(false),
-        _ => {
-            if let Ok(i) = raw.parse::<i64>() {
-                Value::Number(i.into())
-            } else if let Ok(f) = raw.parse::<f64>()
-                && f.is_finite()
-                && let Some(n) = serde_json::Number::from_f64(f)
-            {
-                Value::Number(n)
-            } else {
-                Value::String(raw.to_owned())
-            }
-        }
-    }
-}
-
-/// Parse repeatable CLI `key=value` post option specs, validating early against `cps` when known (#258).
-pub fn parse_cli_post_options(
-    specs: &[String],
-    cps: Option<&str>,
-) -> Result<serde_json::Map<String, Value>, String> {
-    if specs.is_empty() {
-        return Ok(serde_json::Map::new());
-    }
-    if let Some(cps_spec) = cps {
-        let src = resolve_cps_text(cps_spec)?;
-        let schema = options::declared_options(&src).map_err(|e| e.to_string())?;
-        let mut parsed = BTreeMap::new();
-        for spec in specs {
-            let (k, v) = options::parse_cli_override(&schema, spec)?;
-            parsed.insert(k, v);
-        }
-        return Ok(parsed.into_iter().map(|(k, v)| (k, v.to_json())).collect());
-    }
-    let mut out = serde_json::Map::new();
-    for spec in specs {
-        let (key, raw) = spec
-            .split_once('=')
-            .ok_or_else(|| format!("--post-option expects key=value, got '{spec}'"))?;
-        let key = key.trim();
-        if key.is_empty() {
-            return Err(format!("--post-option key must not be empty in '{spec}'"));
-        }
-        if options::RESERVED_KEYS.contains(&key) {
-            return Err(format!("post option '{key}' is reserved by host settings"));
-        }
-        out.insert(key.to_owned(), scalar_from_cli(raw));
-    }
-    Ok(out)
-}
+#[path = "posting_cli_opts.rs"]
+mod cli_opts;
+pub use cli_opts::parse_cli_post_options;
 #[path = "posting_serves.rs"]
 mod serves;
 #[path = "posting_edm.rs"]
@@ -577,8 +534,8 @@ pub use mounts::{
 mod preview;
 pub use preview::{program_context, ProgramContext};
 pub use per_op::{
-    file_stem, post_per_op, post_per_op_for_post_with_options, post_per_op_script, post_per_op_script_with_options,
-    post_per_op_with_script_options, PostedFile,
+    file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
+    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile,
 };
 pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
@@ -724,9 +681,8 @@ fn post_script_body_with(
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
         return Err(format!(
-            "post blocked - {} warning(s): {}{hint}",
-            out.warnings.len(),
-            out.warnings.join("; ")
+            "post blocked - {}{hint}",
+            crate::post_refusal_groups::warning_list(&out.warnings)
         ));
     }
     let ops = records
@@ -735,6 +691,7 @@ fn post_script_body_with(
         .count();
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
+    let warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().collect();
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -744,6 +701,7 @@ fn post_script_body_with(
         line_pos,
         blocks: out.blocks,
         not_judged,
+        warnings,
     })
 }
 
@@ -978,6 +936,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #804: before a work-turning A indexes, the retracted tool tip
     // clears what the stock, parts and turning fixtures sweep about it.
     problems.extend(index_swing::index_swing_problems(world));
+    // #5455: a swing about a WCS origin nobody placed on the pivot: refused.
+    problems.extend(swing_pivot::not_stated(world));
     // #1107: ... and the work it sweeps clears the face the rotary
     // stands on and the fixed fixtures over its length.
     let standing = swing_standing::standing_problems(world);
@@ -1024,11 +984,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
-    // #5455: a swing judged about a WCS origin nobody placed on the pivot,
     // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
     // a spindle housing the fixture check could not judge.
     let not_judged = [
-        swing_pivot::not_stated(world),
         pattern::not_judged(world),
         crate::part_in_spindle::not_judged(world),
         crate::fixture_struck::housing_not_judged(world),
@@ -1054,27 +1012,6 @@ fn fixture_problems(world: &World) -> Vec<String> {
     };
     problems.extend(collisions);
     problems
-}
-
-/// Review refusal for one operation whose migration dropped un-carriable parameters (#1517).
-pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Option<String> {
-    let meta = model::operation_meta_of(world, entity);
-    if meta.needs_review.is_empty() {
-        return None;
-    }
-    let label = meta.label.unwrap_or_else(|| key.to_owned());
-    Some(format!(
-        "{label}: needs review before posting ({}) - inspect the operation and mark it reviewed",
-        meta.needs_review.join("; ")
-    ))
-}
-
-/// Every unsuppressed operation still carrying migration `needs_review` notes (#1517).
-fn review_problems(world: &World) -> Vec<String> {
-    crate::active_program::active(world)
-        .into_iter()
-        .filter_map(|(name, e)| review_problem_of(world, &name, &e))
-        .collect()
 }
 
 /// The fixture walk's verdict as data (#181), read by both the gate's
@@ -1320,6 +1257,7 @@ pub(crate) fn op_streams_through(
         // name the first setup, as the setup sheet does).
         let op_kind = op.params.kind().to_string();
         let tool_kind = tool.kind.to_string();
+        let tip = camcraft_tools::tip_post::tip_comment(&tool); // #3372
         let setup_name = crate::setup::effective(world, setup).unwrap_or_default();
         // #630: a nose-centre turning path posts as the tool's control
         // point for its orientation (or is refused by name when the
@@ -1332,6 +1270,9 @@ pub(crate) fn op_streams_through(
             setup_name: &setup_name,
             tool_kind: &tool_kind,
             tool_corner_r: tool.corner_r,
+            tool_tip_form: tip.form,
+            tool_tip_diameter: tip.diameter,
+            tool_form_preset: tip.preset,
             tool_orientation,
             probe_result,
             op_name: &display_name,
@@ -1661,6 +1602,12 @@ impl HeightRefs for OpParams {
             // The flow band's two radii (#2826): the same walk, minus
             // the window the picks replaced.
             OpParams::RotaryFlow {
+                clearance_z,
+                retract_z,
+                ..
+            }
+            // #6462: the guided passes' same two radii.
+            | OpParams::RotaryGuided {
                 clearance_z,
                 retract_z,
                 ..

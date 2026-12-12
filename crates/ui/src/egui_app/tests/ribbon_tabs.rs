@@ -96,7 +96,7 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
         .with_size(Vec2::new(1366.0, 768.0))
         .build_ui_state(frame, ShellUi::seeded());
     h.run();
-    for tab in ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"] {
+    for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
     }
     h.get_by_role_and_label(Role::Tab, "Simulate").click();
@@ -112,6 +112,9 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
     h.get_by_role_and_label(Role::Button, &mode).click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::MenuItem, "Turning").click();
+    h.run_steps(3);
+    // #5489: the seed has Contour1, so the row asks before it mounts.
+    h.get_by_label("Switch").click();
     h.run_steps(3);
     assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Lathe);
     h.get_by_role_and_label(Role::Tab, "Turn");
@@ -166,6 +169,8 @@ fn every_tab_is_reachable(kind: camcraft_app::machine::Kind, width: f32) -> usiz
     h.run();
     if kind != camcraft_app::machine::Kind::Mill {
         crate::machine_modes::set_machine_mode(&mut h.state_mut().state, kind);
+        // #5489: the seed has operations, so the switch asks first.
+        crate::machine_modes::resolve_machine_mode(&mut h.state_mut().state, true);
         h.run_steps(3);
     }
     let tabs = tabs_for(kind);
@@ -200,7 +205,8 @@ fn at_600_points_every_milling_tab_is_reachable() {
 #[test]
 fn at_600_points_every_mill_turning_tab_is_reachable() {
     use camcraft_app::machine::Kind;
-    assert_eq!(tabs_for(Kind::MillTurn).len(), 8);
+    // #6648: the Probe tab joined the mill-turn's row (8 -> 9).
+    assert_eq!(tabs_for(Kind::MillTurn).len(), 9);
     every_tab_is_reachable(Kind::MillTurn, 600.0);
     assert!(every_tab_is_reachable(Kind::MillTurn, 360.0) > 0, "some tab moved into the overflow list");
 }

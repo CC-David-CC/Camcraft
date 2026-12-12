@@ -81,6 +81,7 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         "save_project"
         | "export_tool_library"
         | "export_holders"
+        | "export_setup_sheet_pdf"
         | "save_library_component"
         | "delete_library_component"
         | "save_post_script" => Some(GateKind::FileWrite),
@@ -272,6 +273,7 @@ pub fn answer_live_with(
             user_posts: None,
             // The live gate asks the user before each post file write.
             post_save: true,
+            window: None,
         },
         // The live bridge answers one line at a time: no background lane.
         bg: None,

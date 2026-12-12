@@ -50,6 +50,26 @@ pub struct ChainOverrideDto {
     pub reverse: bool,
 }
 
+impl ChainOverrideDto {
+    pub(super) fn from_op(o: &crate::operation::ChainOverride) -> Self {
+        Self {
+            entity: o.entity.clone(),
+            chain: ChainIdDto(o.chain),
+            side: o.side.map(area::chain_side_dto),
+            reverse: o.reverse,
+        }
+    }
+
+    pub(super) fn to_op(&self) -> crate::operation::ChainOverride {
+        crate::operation::ChainOverride {
+            entity: self.entity.clone(),
+            chain: self.chain.0,
+            side: self.side.map(area::chain_side_of),
+            reverse: self.reverse,
+        }
+    }
+}
+
 /// Which point of a twist drill `break_through` is measured from (#2441).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -59,77 +79,14 @@ pub enum BreakThroughFromDto {
     Tip,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum CornerReliefKindDto {
-    #[default]
-    None,
-    Dogbone,
-    #[serde(rename = "t_bone", alias = "tbone", alias = "t-bone", alias = "T-bone")]
-    TBone,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum TBoneDirectionDto {
-    #[default]
-    LongEdge,
-    ShortEdge,
-    Horizontal,
-    Vertical,
-}
-
-impl TBoneDirectionDto {
-    fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum CornerReliefChoiceDto {
-    None,
-    Dogbone,
-    #[serde(rename = "t_bone_first", alias = "tbone_first")]
-    TBoneFirst,
-    #[serde(rename = "t_bone_second", alias = "tbone_second")]
-    TBoneSecond,
-    #[serde(rename = "t_bone_x", alias = "tbone_x")]
-    TBoneX,
-    #[serde(rename = "t_bone_y", alias = "tbone_y")]
-    TBoneY,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-pub struct CornerReliefOverrideDto {
-    pub at: [f64; 2],
-    pub choice: CornerReliefChoiceDto,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-pub struct CornerReliefDto {
-    #[serde(default)]
-    pub kind: CornerReliefKindDto,
-    #[serde(default, skip_serializing_if = "TBoneDirectionDto::is_default")]
-    pub tbone_direction: TBoneDirectionDto,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub overrides: Vec<CornerReliefOverrideDto>,
-}
-
-impl CornerReliefDto {
-    pub(super) fn is_default(&self) -> bool {
-        self.kind == CornerReliefKindDto::None
-            && self.tbone_direction == TBoneDirectionDto::default()
-            && self.overrides.is_empty()
-    }
-}
-
 /// The file mirror of `operation::OpParams`, tool-free by the same rule as
 /// the domain type: the diameter lives in the tool, never a parameter.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum ParamsDto {
     Face {
+        #[serde(default, skip_serializing_if = "is_zero_f64")]
+        floor_stock: f64,
         stepover: f64,
         clearance_z: HeightDto,
         cut_z: HeightDto,
@@ -164,6 +121,8 @@ pub enum ParamsDto {
         picks: PathPicksDto,
     },
     Contour {
+        #[serde(default, skip_serializing_if = "is_zero_f64")]
+        floor_stock: f64,
         /// M11.2 level transitions and links: absent is the kind's earlier shape.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         links: Option<LinksDto>,
@@ -234,6 +193,8 @@ pub enum ParamsDto {
         picks: PathPicksDto,
     },
     Pocket {
+        #[serde(default, skip_serializing_if = "is_zero_f64")]
+        floor_stock: f64,
         /// M11.2 level transitions and links: absent is the kind's earlier shape.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         links: Option<LinksDto>,
@@ -701,9 +662,11 @@ pub enum ParamsDto {
     /// Declared at v15 with the waterline. The rename states the tag
     /// for the same reason `pocket3d` does - the automatic snake_case
     /// of `Finish3D` would be `finish3_d`, and a file contract
-    /// deserves the cleaner word. No stepdown key: the scallop law
-    /// derives it from tolerance and tool, so storing one could only
-    /// disagree with the two numbers that author it. v16 added the
+    /// deserves the cleaner word. A ball's stepdown is no key: the
+    /// scallop law derives it from tolerance and tool, so storing one
+    /// could only disagree with the two numbers that author it (#1531's
+    /// `stepdown` is a flat or bull-nose Waterline's, which no law
+    /// derives). v16 added the
     /// pattern (absent means `waterline`, what every v15 file ran)
     /// and the raster stepover - the one number the law does not
     /// author, because a stored override states a machinist's
@@ -784,6 +747,11 @@ pub enum ParamsDto {
         /// what every older file ran (#2811). Written always, like `ramp`.
         #[serde(default = "default_true")]
         waterlines: bool,
+        /// #1531: the stepdown of a flat or bull-nose Waterline. Absent
+        /// spells None exactly like `stepover`: every older file, and
+        /// every ball finish.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
         /// #3362 where the nested offset loops start: absent is
         /// `auto`, the order every earlier file cut - no version step.
         #[serde(default, skip_serializing_if = "PassStartDto::is_auto")]
@@ -1586,6 +1554,9 @@ pub enum ParamsDto {
     LaserProfile(LaserDto),
     /// The center punch (#4587): additive - no older file names it.
     CenterPunch(CenterPunchDto),
+    /// Rotary Guided (#6462): additive - no older file names it, and
+    /// an older reader refuses the unknown arm by name.
+    RotaryGuided(RotaryGuidedDto),
 }
 
 /// The angle an absent `ramp_angle` means: 45°, the ground the
