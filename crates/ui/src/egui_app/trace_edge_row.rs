@@ -8,8 +8,8 @@
 //! Provenance: our own widgets over the operation's edge-follow record;
 //! no vendor material or text.
 
-use super::fields::*;
-use super::layout::prop_row_hint;
+use super::super::fields::*;
+use super::super::layout::prop_row_hint;
 use camcraft_app::operation::{EdgeFollow, EdgeFollowSide};
 
 const SIDES: [EdgeFollowSide; 5] =

@@ -2181,24 +2181,9 @@ impl OpParams {
     }
 
     // (the world-feeding stamp_with stays in the parent module)
-
-    /// Per-chain side and direction overrides for operations supporting DXF
-    /// sketch chain overrides (`Contour` and `PlasmaProfile`).
-    #[must_use]
-    pub fn chain_overrides(&self) -> &[super::sel::ChainOverride] {
-        match self {
-            OpParams::Contour { chain_overrides, .. } => chain_overrides,
-            OpParams::PlasmaProfile(op) => &op.chain_overrides,
-            _ => &[],
-        }
-    }
-
-    /// Mutable access to per-chain overrides on `Contour` and `PlasmaProfile`.
-    pub fn chain_overrides_mut(&mut self) -> Option<&mut Vec<super::sel::ChainOverride>> {
-        match self {
-            OpParams::Contour { chain_overrides, .. } => Some(chain_overrides),
-            OpParams::PlasmaProfile(op) => Some(&mut op.chain_overrides),
-            _ => None,
-        }
-    }
 }
+
+// #6509 review: the per-chain override doors live in their own file (the
+// 400-line law).
+#[path = "params_chains.rs"]
+mod chains;

@@ -426,8 +426,7 @@ fn trace_params() -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         tilt: None,
-        picks: Default::default(),
-        edge: None,
+        picks: Default::default(), edge: None,
     }
 }
 

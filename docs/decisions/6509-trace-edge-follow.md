@@ -25,6 +25,16 @@ outline (#3370, #3371).
   A stepdown that needs more than `MAX_PASSES` (100 000) passes, and a path
   of more than `MAX_EDGE_MOVES` (5 000 000) moves, are refused by name
   before the path is built (review of PR #6661).
+- **Sample bounds.** All picked edges together may take at most
+  `MAX_EDGE_SAMPLES` (1 000 000) height samples, that is 500 m of edge
+  at 0.5 mm, and `MAX_EDGE_FOOT_TESTS` (500 000 000) tests of a sample
+  against an edge segment. Both bounds are read over all picked edges,
+  with checked arithmetic, before any edge is lifted. A longer or finer
+  pick is refused by name (second review of PR #6661). One merged
+  straight move skips at most `MAX_RUN` (1024) samples, 512 mm of edge:
+  each step of a run checks every sample that the run skips, so a run
+  with no cap costs the square of its length. A longer straight run
+  posts as more than one move on the same line.
 - **The kept run.** `keep` holds two plan points. A closed loop is cut from
   the foot of the first point forward (in the travel sense) to the foot of
   the second; an open chain keeps the stretch between the two feet in its
@@ -78,6 +88,31 @@ outline (#3370, #3371).
   slice. A pick only moves the start; the kept run needs two ends.
 - A viewport pick for the kept run: left for a later slice. This slice sets
   it through MCP `edit_operation` and the UI shows whether one is set.
+
+- One budget for each edge: dropped. The reviewer asked for the bound
+  over all picked edges, and a pick of many edges would otherwise pass
+  each test alone.
+- A Douglas-Peucker merge of the samples: dropped. Its worst case is
+  also the square of the run length; the capped greedy merge keeps the
+  posted moves of the first review and has a known worst case.
+
+**The 400-line law (second review of PR #6661)**
+
+- No file over 400 lines grows against the PR base `a8eca284b`. The
+  PR's additions to such files move out with the concern that they
+  touch: the depth law of each kind (`operation/generate/depth_law.rs`),
+  the edge-follow door (`operation/generate/edge_trace_op.rs`), the
+  typed points that the WCS yaw turns (`operation/wcs_yaw_params.rs`),
+  the Trace seed (`operation/kinds_trace.rs`), the 3D drive-chain reader
+  (`operation/selection_chains.rs`), the per-chain override doors
+  (`operation/types/params_chains.rs`), the tilt record
+  (`project/tilt_dto.rs`), the corner-relief conversions (into
+  `project/corner_relief_dto.rs`) and the conditional version steps
+  (into `project/edge_follow_dto.rs`). The UI row module is a child of
+  the page that draws it. The moved code is not changed.
+- In test files, the new `edge: None` field shares a line with the
+  field before it, as `tilt: None` already does in
+  `operation/tests.rs`.
 
 **Cost to change later**
 

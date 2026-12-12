@@ -7,15 +7,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    // #6509: the edge-follow step (v99) adds one Trace key to the current
-    // project shape; read it natively. Such a file may also hold the
-    // records of the other conditional steps, which the DTOs read natively.
-    if file.version == super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION
-        && super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    super::floor_stock_version::normalize_conditional_versions(&mut file);
+    super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only

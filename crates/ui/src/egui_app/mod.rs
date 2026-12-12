@@ -266,8 +266,6 @@ mod undercut_page;
 mod kind_editors;
 mod deburr_page;
 mod mill2d_more_page;
-// #6509: the Trace's edge-follow rows.
-mod trace_edge_row;
 mod vcarve_page;
 mod mill2d_page;
 mod contour_finish_rows;

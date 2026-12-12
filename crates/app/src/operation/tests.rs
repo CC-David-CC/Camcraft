@@ -109,7 +109,7 @@ fn params_sanity_gates() {
     assert!(!bad.is_sane());
     // A depth range that runs upward is nonsense, refused at command
     // creation - not by the shape of the numbers but by their z's.
-    let up = OpParams::Trace { tilt: None,
+    let up = OpParams::Trace { tilt: None, edge: None,
         clearance_z: Height::fixed(5.0),
         retract_z: None,
         top_z: Height::fixed(-4.0),
@@ -119,7 +119,6 @@ fn params_sanity_gates() {
         plunge_feed: 100.0,
         climb: true,
         picks: Default::default(),
-        edge: None,
     };
     assert!(up.is_sane());
     assert!(!depth_sane(&world, None, None, &up));

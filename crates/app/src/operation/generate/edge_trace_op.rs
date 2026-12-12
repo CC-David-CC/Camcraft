@@ -11,9 +11,9 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::{self, EdgeKeep, EdgeSide, EdgeTraceParams, GenError, Links};
 
-use super::heights::ResolvedHeights;
-use super::material::req_z;
-use super::{EdgeFollow, EdgeFollowSide};
+use crate::operation::heights::ResolvedHeights;
+use crate::operation::material::req_z;
+use crate::operation::{EdgeFollow, EdgeFollowSide};
 
 /// The Trace's own numbers the edge follow reads.
 pub(super) struct TraceNumbers {

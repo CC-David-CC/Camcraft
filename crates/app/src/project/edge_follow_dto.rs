@@ -93,3 +93,22 @@ pub(super) fn holds_edge_follow(entities: &[EntityDto]) -> bool {
         .filter_map(|entity| entity.operation.as_ref())
         .any(|op| matches!(&op.params, ParamsDto::Trace { edge: Some(_), .. }))
 }
+
+/// The newest version a file can carry over `geometry`: the floor-stock
+/// and WCS-from-pivot steps, then the edge-follow step above them
+/// (`NEWEST_PROJECT_VERSION`; kept out of `file.rs` by the 400-line law).
+pub(super) const fn newest_above(geometry: u32) -> u32 {
+    let floor = super::floor_stock_version::newest_above(geometry);
+    if EDGE_FOLLOW_PROJECT_VERSION > floor { EDGE_FOLLOW_PROJECT_VERSION } else { floor }
+}
+
+/// Read a file of a conditional step at the current project shape. The
+/// edge-follow step (v99) adds one Trace key to that shape, which the
+/// DTOs read natively; such a file may also hold the records of the
+/// other conditional steps, which the floor-stock reader then takes.
+pub(super) fn normalize_conditional_versions(file: &mut super::ProjectFile) {
+    if file.version == EDGE_FOLLOW_PROJECT_VERSION && EDGE_FOLLOW_PROJECT_VERSION > super::PROJECT_VERSION {
+        file.version = super::PROJECT_VERSION;
+    }
+    super::floor_stock_version::normalize_conditional_versions(file);
+}
