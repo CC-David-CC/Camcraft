@@ -236,16 +236,16 @@ fn shadow_failure_in_floor_search_is_an_unreadable_plane() {
 
 #[test]
 fn out_of_range_shadow_facet_refuses_below_its_top() {
-    // This facet is horizontal and above the query plane. The section is empty
-    // there, but the facet cannot be represented in the shadow index.
+    // Test the shadow reader directly: the section also rejects this facet
+    // during its whole-mesh coordinate check.
     let facets = [Triangle::new(
         Point3::new(2e12, 0.0, 10.0),
         Point3::new(2e12, 1.0, 10.0),
         Point3::new(2e12 + 1.0, 0.0, 10.0),
     )];
-    let mut sec = Sections::new(&facets, &[]);
-    assert!(sec.read(10.0, true).is_ok());
-    let why = sec.read(5.0, true).err().expect("the unsupported shadow refuses");
+    let shadow = super::shadow::ShadowIndex::new(&facets);
+    assert!(shadow.validate_plane(10.0).is_ok());
+    let why = shadow.validate_plane(5.0).expect_err("the unsupported shadow refuses");
     assert!(why.contains("overhead shadow") && why.contains("coordinate range"), "{why}");
 }
 
