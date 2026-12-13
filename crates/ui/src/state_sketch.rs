@@ -210,8 +210,8 @@ impl State {
         match built {
             Ok(cmd) => {
                 let (name, line) = match &cmd {
-                    PlaceDrawing::Dxf(c) => (c.name().to_owned(), placed_line(kind, c.name(), c.setup(), c.data())),
-                    PlaceDrawing::Svg(c) => (c.name().to_owned(), placed_line(kind, c.name(), c.setup(), c.data())),
+                    PlaceDrawing::Dxf(c) => (c.name().to_owned(), summary_line(kind, c.name(), c.setup(), c.data())),
+                    PlaceDrawing::Svg(c) => (c.name().to_owned(), summary_line(kind, c.name(), c.setup(), c.data())),
                 };
                 match cmd {
                     PlaceDrawing::Dxf(c) => self.history.execute(&self.world, c),
@@ -339,14 +339,10 @@ impl State {
 }
 
 /// The import summary for the status line: units, layers, chains, and
-/// what the reader skipped, by entity type.
+/// what the reader skipped, by entity type. `kind` is the drawing format
+/// (`DXF` or `SVG`, #5148).
 #[must_use]
-pub fn summary_line(name: &str, setup: Option<&str>, data: &SketchData) -> String {
-    placed_line("DXF", name, setup, data)
-}
-
-/// [`summary_line`] for a drawing of format `kind` (`DXF` or `SVG`).
-fn placed_line(kind: &str, name: &str, setup: Option<&str>, data: &SketchData) -> String {
+pub fn summary_line(kind: &str, name: &str, setup: Option<&str>, data: &SketchData) -> String {
     let units = data.units();
     let unit_note = if units.overridden() { "as chosen" } else { "from the file" };
     let chains = data.chains();
