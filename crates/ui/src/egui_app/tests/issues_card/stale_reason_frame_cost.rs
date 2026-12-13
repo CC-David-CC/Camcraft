@@ -4,7 +4,11 @@
 //! `stale_reason` on still frames, while refreshing on input changes and undo.
 
 use super::*;
-use crate::egui_app::issues_card::stale_reason_cache::stale_reason_builds;
+
+/// Rebuilds of the stale reason on the harness's `State`.
+fn stale_reason_builds(h: &H) -> u64 {
+    h.state().state.checks_cache.stale_reasons.builds()
+}
 
 fn toothed_plate(n_edges: usize) -> camcraft_app::geometry::Mesh {
     use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -93,10 +97,10 @@ fn stale_contour_finish_on_edge_chains_does_no_still_frame_rebuilds_across_undo(
     h.run_steps(3);
     open_card(&mut h);
 
-    let (d0, b0) = (model::feature_digests(), stale_reason_builds());
+    let (d0, b0) = (model::feature_digests(), stale_reason_builds(&h));
     h.run_steps(6);
     assert_eq!(model::feature_digests() - d0, 0, "still frames must run zero feature digests");
-    assert_eq!(stale_reason_builds() - b0, 0, "still frames must run zero stale_reason rebuilds");
+    assert_eq!(stale_reason_builds(&h) - b0, 0, "still frames must run zero stale_reason rebuilds");
 
     // Changing params must invalidate and rebuild stale_reason once, then 0 on still frames.
     let mut finish_params = model::find_by_name(&h.state().state.world, "Contour1")
@@ -110,30 +114,30 @@ fn stale_contour_finish_on_edge_chains_does_no_still_frame_rebuilds_across_undo(
         name: "Contour1".into(),
         params: finish_params,
     });
-    let b1 = stale_reason_builds();
+    let b1 = stale_reason_builds(&h);
     h.run_steps(2);
-    assert!(stale_reason_builds() > b1, "param edit must rebuild stale_reason");
+    assert!(stale_reason_builds(&h) > b1, "param edit must rebuild stale_reason");
 
-    let (d2, b2) = (model::feature_digests(), stale_reason_builds());
+    let (d2, b2) = (model::feature_digests(), stale_reason_builds(&h));
     h.run_steps(6);
     assert_eq!(model::feature_digests() - d2, 0);
-    assert_eq!(stale_reason_builds() - b2, 0);
+    assert_eq!(stale_reason_builds(&h) - b2, 0);
 
     // Generate clears staleness, then Undo restores Stale and refreshes stale_reason once.
     h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
     h.run_steps(3);
-    let b3 = stale_reason_builds();
+    let b3 = stale_reason_builds(&h);
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(2);
-    assert!(stale_reason_builds() > b3, "undo back to stale must refresh stale_reason");
+    assert!(stale_reason_builds(&h) > b3, "undo back to stale must refresh stale_reason");
     let stale_after_undo = rows_of(&h);
     assert!(
         stale_after_undo.iter().any(|r| r.level == Level::Stale && r.cause.contains("changed")),
         "expected stale row after undo, got: {stale_after_undo:?}"
     );
 
-    let (d4, b4) = (model::feature_digests(), stale_reason_builds());
+    let (d4, b4) = (model::feature_digests(), stale_reason_builds(&h));
     h.run_steps(6);
     assert_eq!(model::feature_digests() - d4, 0, "still frames after undo must run zero feature digests");
-    assert_eq!(stale_reason_builds() - b4, 0, "still frames after undo must run zero stale_reason rebuilds");
+    assert_eq!(stale_reason_builds(&h) - b4, 0, "still frames after undo must run zero stale_reason rebuilds");
 }

@@ -29,3 +29,28 @@ thread's own and whose key holds the document version anyway.
 
 **Cost to change.** Small: one function in `world.rs` and two calls in
 `state.rs`. A new mesh memo hooks into `forget_closed_document`.
+
+### Rework 2
+
+**Decided.** The UI stale reason memo moved off its thread-local store
+onto `State` (`checks_cache.stale_reasons`, next to `stale_lines`). A
+dropped `State` drops it, and `State::new` starts empty, so no entry of
+an old document can match a new one at the same `doc_version` (also for
+a stock-only document, whose entry names no mesh). The clear lives in
+`state_closed_document.rs`, not in `state.rs`. `cam.load` (MCP
+`open_project`) calls `world::forget_closed_document` after the old world
+and history are dropped. The stock part of the reason key is the stock's
+name, mesh pointer and length and its pose bits, not its world box, so a
+still frame walks no stock triangles. The stamp test builds its world
+through `new_world`, and a source scan pins that rule (#379). Pins:
+`a_dropped_state_leaves_no_kept_reason` (UI),
+`loading_a_project_frees_the_replaced_documents_kept_meshes` and
+`only_new_world_builds_a_world` (app).
+
+**Why.** A per-thread store outlives the `State` that filled it; the
+load verb built the new world first, so `new_world`'s prune ran while the
+old meshes were still alive.
+
+**Dropped.** Routing the stock through `setup_align::entity_aabb_in`: it
+keeps a second process-wide answer for the UI's sake, where the pointer
+and pose key needs no store at all.

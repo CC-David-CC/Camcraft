@@ -2,6 +2,7 @@
 //! stale reason and no kept selection Z span that holds its mesh
 //! allocation, without a later lookup of either memo (the rule that
 //! `a_closed_document_frees_its_kept_meshes` pins for the setup bounds).
+//! The reasons live on `State`, so a dropped or new `State` shares none.
 
 use std::sync::{Arc, Weak};
 
@@ -22,15 +23,15 @@ fn kept_document(name: &str) -> (State, Weak<[Triangle]>) {
     assert!(operation::selection_z_range(&st.world, None, &picks).is_ok(), "the span resolves");
     let _ = cache::reason_of(&st, &e, name);
     let weak = Arc::downgrade(&camcraft_app::model::facets_of(&st.world, &e).expect("facets"));
-    assert!(cache::holds(&weak), "the reason is kept");
+    assert!(st.checks_cache.stale_reasons.holds(&weak), "the reason is kept");
     assert!(camcraft_app::world::holds_kept_mesh(&weak), "the span is kept");
     (st, weak)
 }
 
-fn assert_freed(weak: &Weak<[Triangle]>) {
+fn assert_freed(st: &State, weak: &Weak<[Triangle]>) {
     assert_eq!(weak.strong_count(), 0, "the old document let go of the mesh");
-    assert_eq!(cache::kept(), 0, "no stale reason of the old document is kept");
-    assert!(!cache::holds(weak), "no kept reason holds the old allocation");
+    assert_eq!(st.checks_cache.stale_reasons.kept(), 0, "no stale reason of the old document is kept");
+    assert!(!st.checks_cache.stale_reasons.holds(weak), "no kept reason holds the old allocation");
     assert!(!camcraft_app::world::holds_kept_mesh(weak), "no kept span holds the old allocation");
 }
 
@@ -40,7 +41,22 @@ fn closing_a_document_frees_both_kept_meshes() {
     let (mut st, weak) = kept_document("closed6629");
     st.discard_confirmed = true;
     st.run(CommandKind::NewDocument);
-    assert_freed(&weak);
+    assert_freed(&st, &weak);
+}
+
+/// A dropped `State` takes its kept reasons with it: a new one starts
+/// empty and never answers from the old document's entries, and two live
+/// `State`s share none.
+#[test]
+fn a_dropped_state_leaves_no_kept_reason() {
+    let (st, weak) = kept_document("dropped6629");
+    let other = State::new();
+    assert_eq!(other.checks_cache.stale_reasons.kept(), 0, "a second state shares no kept reason");
+    drop(st);
+    let empty = State::new();
+    assert_eq!(weak.strong_count(), 0, "the dropped state let go of the mesh");
+    assert_eq!(empty.checks_cache.stale_reasons.kept(), 0, "no stale reason of the dropped state is kept");
+    assert!(!empty.checks_cache.stale_reasons.holds(&weak), "nor its allocation");
 }
 
 /// Open: an empty project replaces the populated document.
@@ -56,5 +72,5 @@ fn replacing_a_document_frees_both_kept_meshes() {
     st.run(CommandKind::OpenProjectFile(path.clone()));
     let _ = std::fs::remove_file(&path);
     assert!(st.status.starts_with("opened"), "{}", st.status);
-    assert_freed(&weak);
+    assert_freed(&st, &weak);
 }

@@ -63,3 +63,28 @@ fn init_flecs_os_api() {
     static FLECS_OS_API: Once = Once::new();
     FLECS_OS_API.call_once(ecs_os_api::ensure_initialized);
 }
+
+#[cfg(test)]
+mod tests {
+    /// #379: no source of this crate but this module builds a world
+    /// itself; each world goes through [`super::new_world`].
+    #[test]
+    fn only_new_world_builds_a_world() {
+        fn walk(dir: &std::path::Path, hits: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).expect("the source folder").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, hits);
+                } else if path.extension().is_some_and(|x| x == "rs") && !path.ends_with("src/world.rs") {
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    if text.contains(concat!("World", "::new()")) {
+                        hits.push(path.display().to_string());
+                    }
+                }
+            }
+        }
+        let mut hits = Vec::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut hits);
+        assert!(hits.is_empty(), "a world built past new_world: {hits:?}");
+    }
+}

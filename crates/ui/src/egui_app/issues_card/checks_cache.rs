@@ -83,6 +83,9 @@ pub(crate) struct ChecksCache {
     /// The Stale rows' warning lines (#6185): the same owner, no new field
     /// on `State`.
     pub(crate) stale_lines: super::stale_lines::StaleLines,
+    /// The Stale rows' reasons (#6629): kept here so a dropped or new
+    /// `State` shares none, cleared when the document closes.
+    pub(crate) stale_reasons: super::stale_reason_cache::StaleReasons,
     /// The trunnion and rotary refusal rows (#6185): one slot, replaced when
     /// the edit revision moves.
     pub(crate) setup_refusals: super::setup_refusals::SetupRefusals,

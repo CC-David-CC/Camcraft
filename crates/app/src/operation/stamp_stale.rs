@@ -1,4 +1,5 @@
 //! Selection staleness lookup helpers for [`super::stale_reason`].
+//! Provenance: our own lookup over our own feature ids; no HSMWorks material.
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
@@ -103,7 +104,7 @@ mod tests {
 
     #[test]
     fn selection_stale_reason_reuses_shared_features_across_many_chains() {
-        let world = World::new();
+        let world = crate::world::new_world();
         let tri = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| Triangle {
             a: Point3::new(a[0], a[1], a[2]),
             b: Point3::new(b[0], b[1], b[2]),
