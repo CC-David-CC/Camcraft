@@ -24,7 +24,7 @@ mark is worse than none: a tilted ring draws nothing, and the page note
 still names the side.
 
 **Frame cost, stated exactly.** The verdict is read by borrowing the
-operation in place (`model::with_operation`), then the selection memo. A
+operation in place (`try_get::<&Operation>`), then the selection memo. A
 still frame builds no arrows and walks no selection. It does pay the memo
 hit and the selection outline's key read, as the properties note and the
 outline already do each frame; a counting-allocator pin holds the draw path
