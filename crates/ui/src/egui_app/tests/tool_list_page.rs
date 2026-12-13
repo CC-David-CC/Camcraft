@@ -99,7 +99,7 @@ fn a_centre_click_on_edit_opens_the_tool_after_a_scroll_across() {
     harness.run_steps(20);
     let r = edit(&harness);
     eprintln!("DBGT0 {r:?} leaf {leaf:?}");
-    { let c = r.center(); harness.hover_at(c); for i in 0..4 { harness.run_steps(1); eprintln!("DBGT{i} {:?} layer {:?} over_egui {} wants {}", edit(&harness), harness.ctx.layer_id_at(c), harness.ctx.is_pointer_over_egui(), harness.ctx.egui_wants_pointer_input()); } }
+    { let c = r.center(); harness.hover_at(c); for i in 0..4 { harness.run_steps(1); eprintln!("DBGT{i} {:?}", edit(&harness)); } }
     assert!(leaf.contains_rect(r), "Edit {r:?} is in reach inside the leaf {leaf:?}");
     harness.hover_at(r.center());
     harness.run_steps(1);
