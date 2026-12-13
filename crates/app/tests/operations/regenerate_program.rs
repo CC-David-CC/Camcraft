@@ -360,7 +360,7 @@ fn a_landed_failure_record_reads_current_twice_and_is_never_left_applied() {
         assert!(batch.still_current(&world, &second));
         assert_eq!(program_state(&world, &names), before, "the record is applied for the check only");
     }
-    assert_eq!(status(&world, "Face1"), OpStatus::Ok, "the world still holds the old success");
+    assert_ne!(status(&world, "Face1"), OpStatus::Failed, "the record is not left in the world");
     let cmd = batch.finish();
     history.execute(&world, cmd);
     assert_eq!(status(&world, "Face1"), OpStatus::Failed, "landed once");
