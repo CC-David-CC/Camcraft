@@ -27,7 +27,7 @@ pub(crate) fn phrase_in(table: &camcraft_app::post::work_offset::WorkOffsets, n:
         .filter(|s| !s.is_empty());
     match named {
         Some(word) => format!("work offset {word}"),
-        None => format!("work offset work offset {n}"),
+        None => format!("work offset {n}"),
     }
 }
 
@@ -50,14 +50,14 @@ pub(crate) fn rows(w: &World) -> Vec<IssueRow> {
             let n = u32::try_from(slot).unwrap_or(u32::MAX).saturating_add(1);
             let offset = phrase(w, group.first().copied(), n);
             let list = match group.split_last() {
-                Some((last, rest)) => format!("{} and {last}", rest.join(" ")),
+                Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
                 None => String::new(),
             };
             let cause = format!(
                 "{list} both post {offset}. A setup name does not move the part: check that they share one zero."
             );
             // The later setup is the one to change; its offset picker is on its WCS page.
-            IssueRow { level: Level::Note, cause, fix: Fix::ChooseOffset(group.last().copied().unwrap_or_default().to_owned()), op: None }
+            IssueRow { level: Level::Review, cause, fix: Fix::ChooseOffset(group.last().copied().unwrap_or_default().to_owned()), op: None }
         })
         .collect()
 }
