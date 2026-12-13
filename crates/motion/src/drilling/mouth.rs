@@ -116,9 +116,10 @@ fn point_closes(
     sign: f64,
 ) -> bool {
     let past = |p: Point3| (coord(p, along) - end) * sign;
+    let back = FIT_TOL.min((f.smax - f.smin) * 0.25);
     let in_cap = |p: Point3| {
         let radial = hypot(coord(p, u) - f.cu, coord(p, v) - f.cv);
-        past(p) >= -1e-6 && past(p) <= f.rad * 4.0 && radial <= f.rad + FIT_TOL
+        past(p) >= -back && past(p) <= f.rad * 4.0 && radial <= f.rad + FIT_TOL
     };
     let cap: Vec<&Triangle> = tris
         .iter()

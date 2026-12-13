@@ -205,4 +205,141 @@ fn a_downward_mouth_with_no_bottom_face_is_not_named() {
         through: false,
     };
     assert!(bottom_opening_note(&[], &h).is_none());
+    let bad = CrossHole {
+        origin: Point3::new(f64::NAN, 0.0, 0.0),
+        dir: Point3::new(0.0, 0.0, 1.0),
+        radius: 3.0,
+        entry_d: 0.0,
+        floor_d: -8.0,
+        through: false,
+    };
+    assert!(bottom_opening_note(&[], &bad).is_none());
+}
+
+/// Rotate every vertex about X by `deg`, optionally shift Z first, and
+/// round-trip through `f32` when `quantize` is true (binary STL).
+fn transform_mesh(
+    tris: &[Triangle],
+    z_shift: f64,
+    deg: f64,
+    quantize_f32: bool,
+) -> Vec<Triangle> {
+    let (s, c) = deg.to_radians().sin_cos();
+    let rot_x = |p: Point3| Point3::new(p.x, p.y * c - p.z * s, p.y * s + p.z * c);
+    let q32 = |p: Point3| {
+        if quantize_f32 {
+            Point3::new((p.x as f32) as f64, (p.y as f32) as f64, (p.z as f32) as f64)
+        } else {
+            p
+        }
+    };
+    let map = |p: Point3| {
+        let p = Point3::new(p.x, p.y, p.z + z_shift);
+        let p = q32(rot_x(p));
+        let (s2, c2) = (-deg).to_radians().sin_cos();
+        Point3::new(p.x, p.y * c2 - p.z * s2, p.y * s2 + p.z * c2)
+    };
+    tris.iter()
+        .map(|t| Triangle::new(map(t.a), map(t.b), map(t.c)))
+        .collect()
+}
+
+/// Binary-STL `f32` quantization at Z=100..120 with a 15° setup alignment
+/// spreads rim vertices by >1e-6 mm; both bottom-opening and top-opening
+/// 118° points must keep their true classification.
+#[test]
+fn a_bottom_opening_118_point_after_f32_stl_and_alignment_is_not_a_through_hole() {
+    let bottom = transform_mesh(&bottom_opening(point_fan), 100.0, 15.0, true);
+    let down = recognize(&bottom);
+    let cross = recognize_cross(&bottom);
+    assert!(down.is_empty(), "f32 + align must stay empty: {down:?}");
+    assert_eq!(cross.len(), 1, "{cross:?}");
+    assert!(!cross[0].through, "{:?}", cross[0]);
+    assert!((cross[0].origin.z - 100.0).abs() < 1e-3, "{:?}", cross[0]);
+    let note = bottom_opening_note(&bottom, &cross[0]).unwrap_or_default();
+    assert!(note.contains("opens on the bottom"), "{note}");
+    assert!(note.contains("cut solid"), "{note}");
+
+    let top = transform_mesh(&top_opening(point_fan), 100.0, 15.0, true);
+    let top_down = recognize(&top);
+    assert_eq!(top_down.len(), 1, "{top_down:?}");
+    assert!(!top_down[0].through, "{top_down:?}");
+}
+
+/// A sub-`FIT_TOL` tilt (0.005°) spreads the cone rim in Z by more than
+/// 1e-6 mm; `point_closes` must still close the inner end.
+#[test]
+fn a_bottom_opening_118_point_with_sub_fit_tol_tilt_is_not_a_through_hole() {
+    let (s, c) = 0.005_f64.to_radians().sin_cos();
+    let tilt = |p: Point3| Point3::new(p.x, p.y * c - p.z * s, p.y * s + p.z * c);
+    let tilted: Vec<Triangle> = bottom_opening(point_fan)
+        .into_iter()
+        .map(|t| Triangle::new(tilt(t.a), tilt(t.b), tilt(t.c)))
+        .collect();
+    let down = recognize(&tilted);
+    let cross = recognize_cross(&tilted);
+    assert!(down.is_empty(), "0.005° tilt must stay empty: {down:?}");
+    assert_eq!(cross.len(), 1, "{cross:?}");
+    assert!(!cross[0].through, "{:?}", cross[0]);
+    let note = bottom_opening_note(&tilted, &cross[0]).unwrap_or_default();
+    assert!(note.contains("opens on the bottom"), "{note}");
+}
+
+/// 4-corner rectangular plate `[-hx..hx] × [-hy..hy] × [0..PART_Z]` with
+/// a D10 bottom-opening 118° bore centered at `(cx, cy)`. The outer
+/// bottom face has only the 4 corner vertices.
+fn rect_plate_bottom_bore(hx: f64, hy: f64, cx: f64, cy: f64) -> Vec<Triangle> {
+    let mut m = Vec::new();
+    let corners = [
+        (hx, hy),
+        (-hx, hy),
+        (-hx, -hy),
+        (hx, -hy),
+    ];
+    let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    for q in 0..4 {
+        let (x0, y0) = corners[q];
+        let (x1, y1) = corners[(q + 1) % 4];
+        m.push(Triangle::new(p3(x0, y0, 0.0), p3(x1, y1, PART_Z), p3(x0, y0, PART_Z)));
+        m.push(Triangle::new(p3(x0, y0, 0.0), p3(x1, y1, 0.0), p3(x1, y1, PART_Z)));
+    }
+    m.push(Triangle::new(p3(corners[0].0, corners[0].1, PART_Z), p3(corners[1].0, corners[1].1, PART_Z), p3(corners[2].0, corners[2].1, PART_Z)));
+    m.push(Triangle::new(p3(corners[0].0, corners[0].1, PART_Z), p3(corners[2].0, corners[2].1, PART_Z), p3(corners[3].0, corners[3].1, PART_Z)));
+
+    let rim = circle(cx, cy, BORE_R, N);
+    let step = N / 4;
+    for q in 0..4 {
+        let (c0x, c0y) = corners[q];
+        let (c1x, c1y) = corners[(q + 1) % 4];
+        let c0 = p3(c0x, c0y, 0.0);
+        let c1 = p3(c1x, c1y, 0.0);
+        for k in 0..step {
+            let i = q * step + k;
+            let j = (i + 1) % N;
+            m.push(Triangle::new(p3(rim[i].0, rim[i].1, 0.0), p3(rim[j].0, rim[j].1, 0.0), c0));
+        }
+        let end_v = rim[((q + 1) * step) % N];
+        m.push(Triangle::new(p3(end_v.0, end_v.1, 0.0), c1, c0));
+    }
+    m.extend(ring_walls(&circle_cw(cx, cy, BORE_R, N), 0.0, SHOULDER_Z));
+    let mut cone = point_fan(SHOULDER_Z, SHOULDER_Z + point_length(BORE_R), BORE_R);
+    for t in &mut cone {
+        for p in [&mut t.a, &mut t.b, &mut t.c] {
+            p.x += cx;
+            p.y += cy;
+        }
+    }
+    m.extend(cone);
+    m
+}
+
+#[test]
+fn a_bottom_opening_bore_in_a_four_corner_rectangular_plate_is_named() {
+    for (hx, hy, cx, cy) in [
+        (20.0, 20.0, 0.0, 0.0),
+        (50.0, 30.0, 0.0, 0.0),
+        (50.0, 50.0, 18.0, -7.0),
+    ] {
+        assert_no_top_entry(&rect_plate_bottom_bore(hx, hy, cx, cy));
+    }
 }

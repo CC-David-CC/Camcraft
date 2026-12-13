@@ -1,6 +1,5 @@
 //! Split from `drilling.rs` by M5.0.1; structure only.
 
-use super::recognize::SPAN_MIN;
 use crate::cl::CycleKind;
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
@@ -331,49 +330,67 @@ pub fn bottom_opening_note(tris: &[Triangle], h: &CrossHole) -> Option<String> {
     ))
 }
 
-/// Horizontal-face vertices on the mouth plane, outside the bore, cover
-/// most of the compass. The rim itself does not count.
+/// Downward-facing horizontal face triangles whose vertices sit near the
+/// mouth plane surround the rim just outside the bore. Independent of
+/// outer-face triangulation (4-corner rectangles included).
 fn mouth_in_bottom_face(tris: &[Triangle], h: &CrossHole) -> bool {
+    if !(h.origin.is_finite() && h.dir.is_finite() && h.radius.is_finite() && h.radius > 0.0) {
+        return false;
+    }
     let plus_z = h.dir.z > 0.5 && h.dir.x.abs() <= 0.5 && h.dir.y.abs() <= 0.5;
-    if !plus_z || h.through || !(h.radius.is_finite() && h.radius > 0.0) {
+    if !plus_z || h.through {
         return false;
     }
-    let mut angs = Vec::new();
-    for t in tris {
-        if !face_is_horizontal(t) {
-            continue;
-        }
-        for p in [t.a, t.b, t.c] {
-            if (p.z - h.origin.z).abs() > 1e-6 {
-                continue;
-            }
-            let (dx, dy) = (p.x - h.origin.x, p.y - h.origin.y);
-            if dx.hypot(dy) <= h.radius + FIT_TOL {
-                continue;
-            }
-            angs.push(dy.atan2(dx));
-        }
-    }
-    if angs.len() < 4 {
+    let bottom_tris: Vec<&Triangle> = tris
+        .iter()
+        .filter(|t| {
+            t.a.is_finite()
+                && t.b.is_finite()
+                && t.c.is_finite()
+                && face_is_bottom_horizontal(t)
+                && [t.a, t.b, t.c]
+                    .into_iter()
+                    .all(|p| (p.z - h.origin.z).abs() <= FIT_TOL)
+        })
+        .collect();
+    if bottom_tris.is_empty() {
         return false;
     }
-    angs.sort_by(|a, b| a.total_cmp(b));
-    let mut max_gap = angs[0] + std::f64::consts::TAU - angs[angs.len() - 1];
-    for w in angs.windows(2) {
-        max_gap = max_gap.max(w[1] - w[0]);
+    const PROBES: usize = 8;
+    let r = h.radius + 2.0 * FIT_TOL;
+    let mut hits = 0usize;
+    for k in 0..PROBES {
+        let th = std::f64::consts::TAU * (k as f64) / (PROBES as f64) + 0.19;
+        let (px, py) = (h.origin.x + r * th.cos(), h.origin.y + r * th.sin());
+        if bottom_tris.iter().any(|t| point_in_tri_xy(px, py, t)) {
+            hits += 1;
+        }
     }
-    std::f64::consts::TAU - max_gap > SPAN_MIN
+    hits >= 6
 }
 
-/// A face whose normal is within about 25° of Z. A plate's bottom is
-/// this; a cylinder's side is not, except the single facet under the
-/// silhouette, which still fails the compass test above.
-fn face_is_horizontal(t: &Triangle) -> bool {
+/// A downward-facing face whose normal is within about 25° of -Z. A
+/// plate's bottom is this; a cylinder's side is not, except the single
+/// strip under the silhouette, which still fails the rim-surround test.
+fn face_is_bottom_horizontal(t: &Triangle) -> bool {
     let (ax, ay, az) = (t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z);
     let (bx, by, bz) = (t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z);
     let nx = ay * bz - az * by;
     let ny = az * bx - ax * bz;
     let nz = ax * by - ay * bx;
     let n2 = nx * nx + ny * ny + nz * nz;
-    n2 > 1e-18 && nz * nz > 0.81 * n2
+    n2 > 1e-18 && nz < 0.0 && nz * nz > 0.81 * n2
+}
+
+/// True when `(px, py)` lies inside or on the XY projection of `t`.
+fn point_in_tri_xy(px: f64, py: f64, t: &Triangle) -> bool {
+    let (ax, ay) = (t.a.x, t.a.y);
+    let (bx, by) = (t.b.x, t.b.y);
+    let (cx, cy) = (t.c.x, t.c.y);
+    let c1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    let c2 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+    let c3 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+    let area2 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    let eps = area2.abs() * 1e-9 + 1e-12;
+    (c1 >= -eps && c2 >= -eps && c3 >= -eps) || (c1 <= eps && c2 <= eps && c3 <= eps)
 }
