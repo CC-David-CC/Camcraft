@@ -835,6 +835,9 @@ fn external_thread_milling_over_the_tools() {
     // Nothing ahead machined round the boss: generate refuses the thread by name.
     let msg = c.refused("generate", json!({ "name": name }));
     assert!(msg.contains("the boss at (30.000, 30.000) is not cleared"), "{msg}");
+    // #6876: the refusal is recorded as one undo step, as in the app.
+    assert_eq!(c.ok("get_job", json!({}))["operations"][0]["status"], json!("failed"));
+    c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
     assert!(job["operations"][0]["params"]["thread"].get("external").is_none(), "undo restores the internal thread");
