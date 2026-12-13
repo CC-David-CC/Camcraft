@@ -67,7 +67,7 @@ pub(crate) fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
         let pts = &poly.pts;
         // A side mark that cannot be told from its XY shadow is worse than
         // none: only a horizontal ring draws (a tilted one draws nothing).
-        if pts.iter().any(|p| !((p[2] - pts[0][2]).abs() <= FLAT_EPS)) {
+        if pts.iter().any(|p| !p[2].is_finite() || (p[2] - pts[0][2]).abs() > FLAT_EPS) {
             continue;
         }
         let n = pts.len();
@@ -121,6 +121,7 @@ fn cached(slot: &mut SideSlot, hl: &ResolvedHighlights, inside: bool) -> Arc<Vec
 }
 
 /// The cached strokes for this frame (empty when nothing draws).
+#[cfg(test)]
 pub(crate) fn strokes(state: &State) -> Arc<Vec<Stroke3>> {
     current(state).unwrap_or_default()
 }
