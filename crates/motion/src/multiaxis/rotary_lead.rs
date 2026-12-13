@@ -154,7 +154,7 @@ pub(super) fn fits(ax: &Axis, basis: &Basis, pts: &[Point3], radius: f64, hop: f
         let Some(rho) = rho else {
             return Err("the lead circle crosses the axis line".into());
         };
-        if !(rho <= hop + 1e-9) {
+        if rho.is_nan() || rho > hop + 1e-9 {
             return Err(format!(
                 "a {radius:.3} mm radius rises to R {rho:.3} mm, over the hop cylinder at R {hop:.3} mm - \
                  the radius does not fit under the hop"
