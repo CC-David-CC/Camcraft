@@ -218,7 +218,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         // #6385: the WCS page belongs to the active setup, so it becomes active first.
         Fix::ChooseOffset(setup) => {
             state.pending.push_back(CommandKind::ActivateSetup(Some(setup)));
-            actions::target(state, UiTarget::Wcs);
+            actions::target(state, UiTarget::Setups);
         }
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ShowFixture(name) => actions::target(state, UiTarget::Model(name)),
