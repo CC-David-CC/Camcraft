@@ -121,20 +121,15 @@ fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
     h.state_mut().op_tab = sec_index("Heights");
     h.run();
     assert!(h.query_by_label("Top Z").is_some(), "the Heights tab is open");
-    let line = |h: &Harness<'static, State>| {
-        h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Top ") && l.contains("Max depth per pass")))
-            .map(|n| n.accesskit_node().label().unwrap_or_default().to_string())
-            .collect::<Vec<_>>()
-    };
     let len = |v: f64| units::len(v, Unit::Millimeters, 3);
-    assert_eq!(
-        line(&h),
-        [format!("Top {} \u{b7} Floor {} \u{b7} Max depth per pass {}", len(10.0), len(5.0), len(2.0))],
-        "one line with the three values of the opened pocket"
-    );
-    if let OpParams::Pocket { stepdown, .. } = &mut h.state_mut().op_ui.params {
+    let line = |top: f64, floor: f64, step: f64| {
+        format!("Top {} \u{b7} Floor {} \u{b7} Max depth per pass {}", len(top), len(floor), len(step))
+    };
+    assert!(h.query_by_label(&line(10.0, 5.0, 2.0)).is_some(), "one line with the three values of the opened pocket");
+    if let OpParams::Pocket { stepdown, bottom_z, .. } = &mut h.state_mut().op_ui.params {
         *stepdown = 1.0;
+        *bottom_z = Height::fixed(4.0);
     }
     h.run_steps(2);
-    assert!(line(&h)[0].ends_with(&len(1.0)), "the line follows the draft step");
+    assert!(h.query_by_label(&line(10.0, 4.0, 1.0)).is_some(), "the line follows the draft");
 }
