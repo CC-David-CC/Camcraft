@@ -223,14 +223,19 @@ fn face_do_not_touch_keeps_the_swept_tool_clear_through_blended_turns() {
 /// with them into the frame that the facer works in.
 #[test]
 fn face_do_not_touch_in_a_rotated_setup_keeps_the_swept_tool_clear() {
-    let (dir, mut c, _plate_top, tower_top, _edge, _vert) = setup_plate_and_tower("face_yaw");
-    let half = 15.0_f64.to_radians();
-    c.ok("set_wcs", json!({ "origin": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, half.sin(), half.cos()] }));
-    let ms = protected_face(&mut c, &dir, &tower_top, json!({}));
-    let row = ms.iter().find(|m| m.kind == MoveKind::Feed && m.arc.is_none()).expect("a row");
-    let turn = (row.to.y - row.from.y).atan2(row.to.x - row.from.x).to_degrees();
-    assert!((turn - 30.0).abs() < 1e-6, "the rows run along the turned X: {turn}");
-    let _ = std::fs::remove_dir_all(&dir);
+    // The second case turns the other way about an origin off the tower,
+    // so a keep-out turned about the wrong point is caught.
+    for (name, deg, origin) in [("face_yaw", 30.0_f64, [0.0, 0.0, 0.0]), ("face_yaw_off", -30.0, [25.0, -15.0, 0.0])] {
+        let (dir, mut c, _plate_top, tower_top, _edge, _vert) = setup_plate_and_tower(name);
+        let half = (deg * 0.5).to_radians();
+        c.ok("set_wcs", json!({ "origin": origin, "rotation": [0.0, 0.0, half.sin(), half.cos()] }));
+        let ms = protected_face(&mut c, &dir, &tower_top, json!({}));
+        let row = ms.iter().find(|m| m.kind == MoveKind::Feed && m.arc.is_none()).expect("a row");
+        let turn = (row.to.y - row.from.y).atan2(row.to.x - row.from.x).to_degrees();
+        let off = (turn - deg).rem_euclid(180.0);
+        assert!(off < 1e-6 || off > 180.0 - 1e-6, "{name}: the rows run along the turned X: {turn}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// #3527 item 2: a 3+2 frame, A 5 about the origin. Each move carries the
