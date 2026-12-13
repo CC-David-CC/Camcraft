@@ -74,6 +74,8 @@ fn detect_fills_the_count_and_the_summary_tip_is_the_posted_one() {
     evidence(&mut h, "detected");
     let st = h.state();
     let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
+    // The page draws the draft, so the draft is what the summary reads.
+    let op = camcraft_app::schema::Operation { params: st.op_ui.params.clone(), ..op };
     let OpParams::Drill { holes, .. } = &op.params else { panic!("a drill") };
     assert!(!holes.is_empty(), "the part has a hole; status {:?}; direct {:?}", st.status, operation::detect_holes(&st.world, "Op", &op.params, op.setup.as_deref(), &op.src).map(|d| match d.params { OpParams::Drill { holes, cross, .. } => (holes.len(), cross.len(), d.skipped, d.undersize), _ => (0, 0, d.skipped, d.undersize) }));
     assert!(h.query_by_label(&summary::count_text(holes.len())).is_some(), "the count is the list length");
