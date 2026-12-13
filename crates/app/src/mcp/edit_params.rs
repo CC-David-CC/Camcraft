@@ -2,10 +2,29 @@
 //! Provenance: existing CamCraft JSON merge-patch handling; explicit override clearing for #4717;
 //! the listed word of a default that the file skips, #5642.
 
-use crate::machining2d::RestSource;
+use crate::machining2d::{DEFAULT_LEVEL_RAMP_ANGLE, RestSource};
 use crate::operation::{ChainSide, OpParams};
 use crate::project;
 use serde_json::{Map, Value, json};
+
+/// Expand `Contour`'s legacy stay-down ramp fields into `links` before a
+/// `links` merge patch (when `level_link` is not also patched) so partial
+/// updates, key removals, and `links: null` reset behave cleanly (#6822).
+pub(super) fn expand_contour_links(base: &OpParams, patch: &Map<String, Value>, fields: &mut Map<String, Value>) {
+    let OpParams::Contour { links, .. } = base else {
+        return;
+    };
+    if !patch.contains_key("links") || patch.contains_key("level_link") {
+        return;
+    }
+    if let Ok(full_links) = serde_json::to_value(project::links_full_dto(links)) {
+        fields.insert("links".into(), full_links);
+    }
+    fields.remove("level_link");
+    if !patch.contains_key("ramp_angle") {
+        fields.remove("ramp_angle");
+    }
+}
 
 pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, Value>) {
     // Typed rows keep explicit clearing patches known without hiding unknown keys.
@@ -14,6 +33,20 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
             "entity": row.entity, "chain": row.chain.to_string(),
             "side": row.side.map(ChainSide::word), "reverse": row.reverse,
         })).collect::<Vec<_>>()));
+    }
+    // #6822: Contour's `contour_links_dto` encodes a stay-down ramp under the
+    // legacy `level_link`/`ramp_angle` keys and skips `links`, and `links_to_dto`
+    // skips default fields across all links-bearing operations. Restore all
+    // listed fields from `next` so valid patches round-trip without hiding
+    // unknown keys.
+    if matches!(next, OpParams::Contour { .. }) {
+        back.entry("level_link".to_owned()).or_insert_with(|| json!("retract_reenter"));
+        back.entry("ramp_angle".to_owned()).or_insert_with(|| json!(DEFAULT_LEVEL_RAMP_ANGLE));
+    }
+    if let Some(links) = next.links()
+        && let Ok(full_links) = serde_json::to_value(project::links_full_dto(links))
+    {
+        back.insert("links".into(), full_links);
     }
     // #5169: an empty `tabs.suppress` / `tabs.overrides` is skipped on save,
     // so a patch that clears the list with `[]` stays a known field.

@@ -68,6 +68,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     let mut patch_owned = patch.clone();
     project::migrate_legacy_patch(&key, &mut patch_owned);
     let patch = &patch_owned;
+    params::expand_contour_links(base, patch, &mut fields);
     if patch.contains_key("pass_start") {
         let reason = match base {
             OpParams::Face { .. } => Some("Face has no pass order: its rows run edge to edge across the face, so there is no inside or outside to start from"),

@@ -1,0 +1,9 @@
+## #6822 - Restore omitted `links` and `level_link` defaults in MCP patch checks
+
+**What was decided:** When `mcp::edit::patched` validates a `params` patch on any `links`-bearing operation (and on `Contour`'s legacy `level_link` / `ramp_angle` encoding), `edit_params::restore_override_defaults` populates `back["links"]` via `project::links_full_dto` / `project::approach_full_dto` (and restores `Contour`'s omitted `level_link` / `ramp_angle` defaults). Before merging a `links` patch onto `Contour`, `edit_params::expand_contour_links` expands `base`'s `links` into `fields["links"]` (unless `level_link` is also patched) so partial updates, `null` field removals, and `links: null` resets work against `stay_down_ramp`.
+
+**Why:** `contour_links_dto` omits `links` (`None`) and writes `level_link: "stay_down_ramp"` whenever a 2D Contour's `Links` matches `Entry3D::Ramp` + `Link::KeepDown`, and `links_to_dto` / `approach_to_dto` omit fields equal to defaults so `.camproj` saves stay minimal and backward-compatible. Restoring listed fields only on `back` in `mcp::edit` fixes `add_operation` and `edit_operation` without changing `.camproj` serialization or hiding unknown keys from `nested_keys::lost`.
+
+**Considered and dropped:** Changing `contour_links_dto` to always write `links` on save. Dropped because it would change `.camproj` serialization for existing stay-down ramp contours and break backward compatibility with older builds. Also dropped special-casing only `Contour`'s stay-down ramp in `edit.rs`, because `links_to_dto` / `approach_to_dto` omit defaults across all 10 `links`-bearing operation kinds.
+
+**Cost to change later:** Low. Isolated to `crates/app/src/mcp/edit.rs`, `edit_params.rs`, and the additive `links_full_dto` / `approach_full_dto` helpers in `crates/app/src/project/`.
