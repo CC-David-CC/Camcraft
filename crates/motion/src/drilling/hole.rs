@@ -1,8 +1,9 @@
 //! Split from `drilling.rs` by M5.0.1; structure only.
 
+use super::recognize::SPAN_MIN;
 use crate::cl::CycleKind;
 use crate::geo2d::Point2;
-use crate::geometry::Point3;
+use crate::geometry::{Point3, Triangle};
 use crate::tools::{Tool, ToolKind};
 /// One recognized (or hand-entered) hole, in world coordinates. The
 /// cutter's own shape makes the diameter when drilling - `radius` is
@@ -309,13 +310,14 @@ pub fn auto_kind(tool_kind: ToolKind, depth: f64, diameter: f64) -> CycleKind {
     }
 }
 
-/// A bore recognized along +Z that is closed inside the part.
-/// Its mouth is the bottom face, so a cycle from the top would cut
-/// the solid above it. A radial hole and a through hole are not this.
+/// A bore whose mouth is a hole in the part's bottom face and whose
+/// other end closes inside the part. A cycle from the top would cut
+/// the solid above that mouth. A side hole is not this, including one
+/// a setup turn points down: that mouth sits on a curved wall, not in
+/// a face that surrounds it. A through hole is not this either.
 #[must_use]
-pub fn bottom_opening_note(h: &CrossHole) -> Option<String> {
-    let plus_z = h.dir.z > 0.5 && h.dir.x.abs() <= 0.5 && h.dir.y.abs() <= 0.5;
-    if !plus_z || h.through {
+pub fn bottom_opening_note(tris: &[Triangle], h: &CrossHole) -> Option<String> {
+    if !mouth_in_bottom_face(tris, h) {
         return None;
     }
     let tidy = |v: f64| if v.abs() < 5e-4 { 0.0 } else { v };
@@ -327,4 +329,51 @@ pub fn bottom_opening_note(h: &CrossHole) -> Option<String> {
         tidy(h.origin.y),
         tidy(h.origin.z),
     ))
+}
+
+/// Horizontal-face vertices on the mouth plane, outside the bore, cover
+/// most of the compass. The rim itself does not count.
+fn mouth_in_bottom_face(tris: &[Triangle], h: &CrossHole) -> bool {
+    let plus_z = h.dir.z > 0.5 && h.dir.x.abs() <= 0.5 && h.dir.y.abs() <= 0.5;
+    if !plus_z || h.through || !(h.radius.is_finite() && h.radius > 0.0) {
+        return false;
+    }
+    let mut angs = Vec::new();
+    for t in tris {
+        if !face_is_horizontal(t) {
+            continue;
+        }
+        for p in [t.a, t.b, t.c] {
+            if (p.z - h.origin.z).abs() > 1e-6 {
+                continue;
+            }
+            let (dx, dy) = (p.x - h.origin.x, p.y - h.origin.y);
+            if dx.hypot(dy) <= h.radius + FIT_TOL {
+                continue;
+            }
+            angs.push(dy.atan2(dx));
+        }
+    }
+    if angs.len() < 4 {
+        return false;
+    }
+    angs.sort_by(|a, b| a.total_cmp(b));
+    let mut max_gap = angs[0] + std::f64::consts::TAU - angs[angs.len() - 1];
+    for w in angs.windows(2) {
+        max_gap = max_gap.max(w[1] - w[0]);
+    }
+    std::f64::consts::TAU - max_gap > SPAN_MIN
+}
+
+/// A face whose normal is within about 25° of Z. A plate's bottom is
+/// this; a cylinder's side is not, except the single facet under the
+/// silhouette, which still fails the compass test above.
+fn face_is_horizontal(t: &Triangle) -> bool {
+    let (ax, ay, az) = (t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z);
+    let (bx, by, bz) = (t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z);
+    let nx = ay * bz - az * by;
+    let ny = az * bx - ax * bz;
+    let nz = ax * by - ay * bx;
+    let n2 = nx * nx + ny * ny + nz * nz;
+    n2 > 1e-18 && nz * nz > 0.81 * n2
 }

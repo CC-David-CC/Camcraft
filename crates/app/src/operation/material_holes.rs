@@ -111,15 +111,17 @@ pub fn detect_holes_filtered(
         axial.retain(|h| filter.matches(h, &tap_dias));
     }
     // #2601: directed mouths are read on every machine. #6780: a bore
-    // that opens on the bottom is named, never stored as a top hole.
-    // #3448: a mill has no turret, so each other one is named in
-    // `skipped`. Only a Drill stores the remaining radial list.
-    let mut found_cross = cross_holes_of(world, setup, src).map_err(|e| e.to_string())?;
+    // whose mouth is a hole in the bottom face is named, never stored
+    // as a top hole. A side hole turned mouth-down has no such face
+    // and stays in the radial list. #3448: a mill has no turret, so
+    // each other one is named in `skipped`. Only a Drill stores it.
+    let mat = material_of(world, setup, src).map_err(|e| e.to_string())?;
+    let mut found_cross = crate::drilling::recognize_cross(&mat.facets);
     if !filter.is_empty() {
         found_cross.retain(|h| filter.matches_cross(h));
     }
     let mut bottom_notes = Vec::new();
-    found_cross.retain(|h| match crate::drilling::bottom_opening_note(h) {
+    found_cross.retain(|h| match crate::drilling::bottom_opening_note(&mat.facets, h) {
         Some(note) => {
             bottom_notes.push(note);
             false

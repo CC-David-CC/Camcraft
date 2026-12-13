@@ -18,10 +18,9 @@ pub(super) fn keep_reachable(world: &World, setup: Option<&str>, radial: Vec<Cro
 }
 
 /// The `skipped` sentence for one radial hole on a mill.
+/// A bottom-face bore is named before it reaches here (#6780). A side
+/// hole whose setup turn points the mouth down stays this sentence.
 fn skip_sentence(h: &CrossHole) -> String {
-    if let Some(note) = crate::drilling::bottom_opening_note(h) {
-        return note;
-    }
     format!(
         "the {:.3} mm radial hole at ({:.3}, {:.3}, {:.3}) along ({:.3}, {:.3}, {:.3}) was skipped: \
          the machine is a mill with no turret - drill it in a setup that faces it",
@@ -68,22 +67,24 @@ mod tests {
         assert!(!s.contains("hole list by hand"), "{s}");
     }
 
-    /// #6780: a bore that opens on the bottom is not a side hole, and
-    /// the sentence must not tell the user to raise the R plane.
+    /// #3555 / #6780: a cross hole that plunges +Z is still a hole the
+    /// mill cannot face. The bottom-face sentence is chosen from the
+    /// mesh earlier; this layer must not replace the setup advice.
     #[test]
-    fn skip_sentence_names_a_bottom_opening_bore() {
+    fn skip_sentence_names_a_downward_mouth_as_a_radial_hole() {
         let h = CrossHole {
-            origin: Point3::new(0.0, 0.0, 0.0),
+            origin: Point3::new(10.0, 0.0, -35.0),
             dir: Point3::new(0.0, 0.0, 1.0),
-            radius: 5.0,
+            radius: 3.0,
             entry_d: 0.0,
-            floor_d: -10.0,
+            floor_d: -8.0,
             through: false,
         };
         let s = skip_sentence(&h);
-        assert!(s.contains("opens on the bottom"), "{s}");
-        assert!(s.contains("cut solid"), "{s}");
+        assert!(s.contains("6.000 mm radial hole"), "{s}");
+        assert!(s.contains("along (0.000, 0.000, 1.000)"), "{s}");
+        assert!(s.contains("drill it in a setup that faces it"), "{s}");
+        assert!(!s.contains("opens on the bottom"), "{s}");
         assert!(!s.contains("raise"), "{s}");
-        assert!(!s.contains("mill with no turret"), "{s}");
     }
 }

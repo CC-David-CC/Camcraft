@@ -3,7 +3,7 @@
 //! included angle is the common twist-drill point; the mesh is ours.
 
 use super::tests::{circle, circle_cw, drill_tool, params, ring_walls};
-use super::{bottom_opening_note, drill, recognize, recognize_cross};
+use super::{bottom_opening_note, drill, recognize, recognize_cross, CrossHole};
 use crate::cl::MoveKind;
 use crate::geometry::{Point3, Triangle};
 
@@ -127,7 +127,7 @@ fn a_bottom_opening_118_point_is_not_a_top_entry_through_hole() {
         "the point closes the inner end: {:?}",
         cross[0]
     );
-    let note = bottom_opening_note(&cross[0]).unwrap_or_default();
+    let note = bottom_opening_note(&mesh, &cross[0]).unwrap_or_default();
     assert!(note.contains("opens on the bottom"), "{note}");
     assert!(note.contains("cut solid"), "{note}");
     assert!(!note.contains("raise"), "{note}");
@@ -135,4 +135,19 @@ fn a_bottom_opening_118_point_is_not_a_top_entry_through_hole() {
         path_note.contains("no holes") || path_note.contains("opens on the bottom"),
         "no top-entry toolpath, and the refusal names the bore: {path_note}"
     );
+}
+
+/// #3555: a +Z blind cross hole with no bottom face around the mouth
+/// is a side hole a setup turn pointed down, not this bore.
+#[test]
+fn a_downward_mouth_with_no_bottom_face_is_not_named() {
+    let h = CrossHole {
+        origin: Point3::new(10.0, 0.0, -35.0),
+        dir: Point3::new(0.0, 0.0, 1.0),
+        radius: 3.0,
+        entry_d: 0.0,
+        floor_d: -8.0,
+        through: false,
+    };
+    assert!(bottom_opening_note(&[], &h).is_none());
 }
