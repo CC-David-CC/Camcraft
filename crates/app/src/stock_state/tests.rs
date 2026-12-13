@@ -204,8 +204,8 @@ fn stock_chain_bore_nose_keeps_the_two_legacy_readings() {
 fn stock_chain_box_cap_stays_out_of_the_rest_mask() {
     stock_sim::with_carry_engine(Backend::Column, || {
         let world = blank();
-        add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(-1.0, 1.0)]);
-        add_op(&world, 1, ToolKind::EndMill, TOOL_RADIUS, vec![pass(1.0, 1.0)]);
+        add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS + 0.0625, vec![pass(-1.0, 1.0)]);
+        add_op(&world, 1, ToolKind::EndMill, TOOL_RADIUS, vec![pass(1.0625, 1.0)]);
         add_op(&world, 2, ToolKind::EndMill, TOOL_RADIUS, vec![]);
         assert_prefixes(&world, 2, TOOL_RADIUS, -0.52);
         let name = op_name(2);

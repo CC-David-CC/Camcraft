@@ -3,6 +3,8 @@
 //! The job owns its input, including a cached base pinned against eviction.
 
 mod key;
+#[cfg(test)]
+mod lifecycle_tests;
 mod stage;
 mod store;
 #[cfg(test)]

@@ -1,11 +1,11 @@
 //! Provenance: world-owned LRU for the #6555 content-keyed computations.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::ffi::c_void;
 use std::mem::size_of;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 
+use flecs_ecs::core::{WorldProvider, WorldRef};
 use flecs_ecs::prelude::World;
 
 use super::Kind;
@@ -184,33 +184,23 @@ impl Cache {
     }
 }
 
-// A World supplied by an embedding caller can have its own context. The
-// registry recognizes contexts installed here without dereferencing any
-// pointer supplied by that caller. Only the World owns the strong reference.
-static CONTEXTS: Mutex<BTreeMap<usize, Weak<ChainStore>>> = Mutex::new(BTreeMap::new());
+// Each Flecs world registers a destruction callback when its store is
+// first used. The callback releases the world's reference even if staged
+// jobs are still running or an embedding caller uses the world context.
+static WORLDS: Mutex<BTreeMap<usize, Arc<ChainStore>>> = Mutex::new(BTreeMap::new());
 
-unsafe extern "C" fn free_store(ctx: *mut c_void) {
-    if let Ok(mut contexts) = CONTEXTS.lock() {
-        contexts.remove(&(ctx as usize));
-    }
-    // SAFETY: of() hands Flecs this Box exactly once. Flecs calls this
-    // hook for that pointer; staged jobs own separate Arc clones.
-    unsafe { drop(Box::from_raw(ctx.cast::<Arc<ChainStore>>())); }
+fn release(world: WorldRef<'_>) {
+    let store = WORLDS.lock().ok().and_then(|mut worlds| worlds.remove(&(world.world_ptr() as usize)));
+    drop(store);
 }
 
 pub(super) fn of(world: &World) -> Arc<ChainStore> {
-    let ctx = world.context();
-    let Ok(mut contexts) = CONTEXTS.lock() else {
+    let world = world.real_world();
+    let Ok(mut worlds) = WORLDS.lock() else {
         return Arc::new(ChainStore::new(BYTE_BUDGET));
     };
-    if !ctx.is_null() {
-        return contexts.get(&(ctx as usize)).and_then(Weak::upgrade)
-            .unwrap_or_else(|| Arc::new(ChainStore::new(BYTE_BUDGET)));
-    }
-    let store = Arc::new(ChainStore::new(BYTE_BUDGET));
-    let ctx = Box::into_raw(Box::new(Arc::clone(&store))).cast::<c_void>();
-    contexts.insert(ctx as usize, Arc::downgrade(&store));
-    drop(contexts);
-    world.set_context(ctx, Some(free_store));
-    store
+    Arc::clone(worlds.entry(world.world_ptr() as usize).or_insert_with(|| {
+        world.on_destroyed(release);
+        Arc::new(ChainStore::new(BYTE_BUDGET))
+    }))
 }

@@ -282,21 +282,11 @@ impl Dexel {
     /// validation or geometry through a carried body.
     #[must_use]
     pub fn has_plain_column_history(&self) -> bool {
-        self.history.as_ref().is_none_or(|h| !h.active && h.entry.is_none() && h.clips.is_empty())
+        self.history.as_ref().is_none_or(|h| !h.active && h.entry.is_none() && h.mesh.is_none() && h.clips.is_empty())
     }
 
-    /// Discard the receipts of cuts made on a virgin column lattice. Keep
-    /// its stock provenance so the next cut still runs history validation.
-    pub fn discard_dormant_cut_receipts(&mut self) {
-        if let Some(h) = &mut self.history
-            && !h.active && h.entry.is_none() && h.clips.is_empty() && !h.cuts.is_empty()
-        {
-            std::sync::Arc::make_mut(h).cuts = Vec::new();
-        }
-    }
-
-    /// Resident allocation for a plain column used by the prior cache,
-    /// after dormant cut receipts have been discarded.
+    /// Resident allocation for a plain column used by the prior cache.
+    /// Charge the full payload of each receipt even if it shares an Arc.
     #[must_use]
     pub fn prior_cache_bytes(&self) -> usize {
         use super::tiles::{TILE, Tile};
@@ -305,11 +295,15 @@ impl Dexel {
         let slots = self.tiles.capacity().saturating_mul(size_of::<Option<Tile>>());
         let cut_tiles = self.tiles.iter().filter(|t| matches!(t, Some(Tile::Cut(_)))).count();
         let columns = cut_tiles.saturating_mul(size_of::<[f64; TILE * TILE]>());
-        let history = if self.history.is_some() {
-            size_of::<super::carry_history::History>() + 2 * size_of::<usize>()
-        } else {
-            0
-        };
+        let history = self.history.as_ref().map_or(0, |h| {
+            use super::carry_history::{Cut, History};
+            use super::carry_profile::Profile;
+            use super::field_sweep::Sweep;
+
+            let records = h.cuts.capacity().saturating_mul(size_of::<Cut>());
+            let payload = h.cuts.len().saturating_mul(size_of::<Profile>() + size_of::<Sweep>() + 4 * size_of::<usize>());
+            (size_of::<History>() + 2 * size_of::<usize>()).saturating_add(records).saturating_add(payload)
+        });
         size_of::<Self>().saturating_add(slots).saturating_add(columns).saturating_add(history)
     }
 }
