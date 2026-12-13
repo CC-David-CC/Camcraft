@@ -194,6 +194,12 @@ fn an_open_run_a_tilted_ring_and_a_degenerate_ring_draw_nothing() {
     assert!(build(&ring_hl(1, &SQUARE_CCW[..2], true), true).is_empty(), "two points");
     let tilted = [[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [20.0, 20.0, 10.0], [0.0, 20.0, 10.0]];
     assert!(build(&ring_hl(1, &tilted, true), true).is_empty(), "a tilted ring has no XY side");
+    // The flat test is about spread, not level: a ring at Z 7.5 draws, and
+    // the edge of the tolerance decides.
+    let at = |z0: f64, dz: f64| [[0.0, 0.0, z0], [20.0, 0.0, z0], [20.0, 20.0, z0 + dz], [0.0, 20.0, z0]];
+    assert!(!build(&ring_hl(1, &at(7.5, 0.0), true), true).is_empty(), "a flat ring at Z 7.5 draws");
+    assert!(!build(&ring_hl(1, &at(7.5, 0.9e-4), true), true).is_empty(), "a spread just inside the tolerance (1e-4) still draws");
+    assert!(build(&ring_hl(1, &at(7.5, 1.1e-4), true), true).is_empty(), "a spread just past the tolerance draws nothing");
     let line = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [20.0, 0.0, 0.0]];
     assert!(build(&ring_hl(1, &line, true), true).is_empty(), "a ring of no area");
     let st = chamfer_state("run");

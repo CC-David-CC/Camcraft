@@ -16,6 +16,8 @@ use std::sync::Arc;
 use camcraft_app::model;
 use camcraft_app::machining2d::Side;
 use camcraft_app::operation::{self, OpParams};
+use camcraft_app::schema::Operation;
+use flecs_ecs::prelude::*;
 
 use crate::egui_app::colorvision::palette_of;
 use crate::interact::project_uv;
@@ -53,7 +55,7 @@ fn verdict(state: &State) -> Option<bool> {
     // them, borrowed in place: no clone of the operation (#6382 review).
     let e = model::find_by_name(&state.world, &state.op_ui.name)?;
     let _s = crate::frame_cost::span("ui/viewport.chamfer_side.verdict");
-    model::with_operation(&state.world, &e, |op| {
+    e.entity_view(&state.world).try_get::<&Operation>(|op| {
         operation::contour_auto_side(&state.world, op.setup.as_deref(), &op.src, &state.op_ui.params)
     })
     .flatten()
