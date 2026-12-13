@@ -300,6 +300,8 @@ mod cross_traverse;
 /// #6094: cross holes refused on a machine with no turret, by name.
 mod cross_turret;
 mod drill_reach;
+/// #6853: a stored Z hole whose axis crosses part solid is refused.
+mod drill_solid;
 mod bore_reach;
 mod bore_rings;
 use camcraft_motion::break_through;
