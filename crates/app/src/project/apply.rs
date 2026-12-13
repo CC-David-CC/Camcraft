@@ -5,11 +5,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
-    // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v100 reads natively.
+    // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101 reads natively.
     file.version = super::op_spindle_version::read_natively(super::tip_form_read_version(file.version));
-    // #6132: normalize conditional v99 document work-offset step natively.
-    super::wcs_pick::normalize_conditional_versions(&mut file.version);
-    super::floor_stock_version::normalize_conditional_versions(&mut file);
+    // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
+    super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only

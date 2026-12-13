@@ -48,6 +48,7 @@ fn trace_params(start: Pick, exit: Pick) -> OpParams {
         climb: true,
         tilt: None,
         picks: PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() },
+        edge: None,
     }
 }
 

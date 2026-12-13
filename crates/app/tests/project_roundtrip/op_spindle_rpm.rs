@@ -83,11 +83,11 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::FLOOR_STOCK_PROJECT_VERSION) };
     const { assert!(OP_SPINDLE_RPM_PROJECT_VERSION > project::DOC_WORK_OFFSET_PROJECT_VERSION) };
     const { assert!(project::NEWEST_PROJECT_VERSION >= OP_SPINDLE_RPM_PROJECT_VERSION) };
-    // The number on disk: 100, the step above #6132's 99.
-    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 100);
+    // The number on disk: 101, the step above #6509's 100.
+    assert_eq!(OP_SPINDLE_RPM_PROJECT_VERSION, 101);
     let world = with_face(Some(4200.0));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(version(&text), 100, "a file with an override never says a version that an older reader accepts");
+    assert_eq!(version(&text), 101, "a file with an override never says a version that an older reader accepts");
     let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
     let future = project::NEWEST_PROJECT_VERSION + 1;
     doc["version"] = future.into();
@@ -98,10 +98,10 @@ fn an_older_reader_cannot_read_an_op_spindle_rpm_file() {
 }
 
 /// #4718 and #5172: a Pocket with floor stock (v98) and an override says
-/// v100, reads both back byte-identically, and says v98 again when the
+/// v101, reads both back byte-identically, and says v98 again when the
 /// override is cleared.
 #[test]
-fn floor_stock_and_an_override_save_as_v100_and_clearing_the_override_returns_to_v98() {
+fn floor_stock_and_an_override_save_as_v101_and_clearing_the_override_returns_to_v98() {
     let world = new_world();
     let mut h = History::default();
     let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Location::default());
@@ -127,17 +127,17 @@ fn floor_stock_and_an_override_save_as_v100_and_clearing_the_override_returns_to
     assert_eq!(version(&cleared), u64::from(project::FLOOR_STOCK_PROJECT_VERSION), "floor stock alone is v98");
 }
 
-/// #6132 and #5172: a document work offset (v99) and an override say v100,
+/// #6132 and #5172: a document work offset (v99) and an override say v101,
 /// read both back byte-identically, and say v99 again when the override is
 /// cleared. The v99 file still loads in this build.
 #[test]
-fn a_document_work_offset_and_an_override_save_as_v100_and_clearing_the_override_returns_to_v99() {
+fn a_document_work_offset_and_an_override_save_as_v101_and_clearing_the_override_returns_to_v99() {
     let world = with_face(Some(5000.0));
     camcraft_app::setup::set_document_work_offset(&world, Some(1));
     let text = project::save_text(&world).expect("save");
     assert_eq!(version(&text), u64::from(OP_SPINDLE_RPM_PROJECT_VERSION), "the override steps above v99");
     let back = new_world();
-    project::open(&back, &text).expect("open v100");
+    project::open(&back, &text).expect("open v101");
     assert_eq!(op_rpm(&back), Some(5000.0));
     assert_eq!(camcraft_app::setup::document_work_offset(&back), Some(1));
     assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");

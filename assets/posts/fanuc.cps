@@ -837,9 +837,35 @@ function heldRotaries() {
   }
   return held;
 }
+// #6732: the return is one rapid from the held word to 0, so its whole
+// sweep must lie inside the rotary's stated travel. A sweep that leaves it
+// is refused by name and not written. A rotary that states no travel turns
+// continuously: the return goes back to 0 through each turn it holds.
+var zeroRefused = false;
+function zeroSweepFault(letter) {  // "" when the return to 0 stays inside the stated travel
+  var rs = (typeof machine !== "undefined" && machine.rotaries) || [];
+  for (var j = 0; j < rs.length; j++) {
+    var r = rs[j], t = r.travel;
+    if (String(r.name || "").toUpperCase() !== letter) continue;
+    if (!t || t.length !== 2 || !has(t[0]) || !has(t[1]) || !(Number(t[1]) > Number(t[0]))) return "";
+    var held = (r.signConvention === "table_rh" ? -1 : 1) * Number(rotAt[letter]);
+    if (Math.min(held, 0) >= Number(t[0]) - 1e-6 && Math.max(held, 0) <= Number(t[1]) + 1e-6) return "";
+    return letter + fa(held) + " to " + letter + "0. leaves the " + letter + " axis travel " + fa(Number(t[0])) + " to " + fa(Number(t[1])) + " degrees";
+  }
+  return "";
+}
 // One block that turns each held rotary to zero; no X/Y/Z word.
 function rotariesToZero() {
   var held = heldRotaries(), words = [];
+  for (var k = 0; k < held.length; k++) {
+    var fault = zeroSweepFault(held[k]);
+    if (!fault) continue;
+    if (!zeroRefused) {
+      zeroRefused = true;
+      msg("rotary return to zero (" + fault + ") - the post turns the rotaries back to 0 after the last tilt and at the program end; state a travel that holds 0 in the machine file, or end the program upright");
+    }
+    return;
+  }
   for (var i = 0; i < held.length; i++) { words.push(angleWord(held[i], 0)); rotAt[held[i]] = 0; }
   if (words.length) block(["G00"].concat(words));
 }

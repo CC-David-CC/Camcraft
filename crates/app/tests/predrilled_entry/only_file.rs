@@ -78,8 +78,12 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::FLOOR_STOCK_PROJECT_VERSION > project::WCS_FROM_PIVOT_PROJECT_VERSION) };
     // #6132: the document work-offset step (v99) stands above the floor stock step.
     const { assert!(project::DOC_WORK_OFFSET_PROJECT_VERSION > project::FLOOR_STOCK_PROJECT_VERSION) };
-    // #5172: the spindle override step (v100) stands above the document work-offset step.
-    const { assert!(project::OP_SPINDLE_RPM_PROJECT_VERSION > project::DOC_WORK_OFFSET_PROJECT_VERSION) };
+    // #6509: the edge-follow step (v100) stands above the document
+    // work-offset step.
+    const { assert!(project::EDGE_FOLLOW_PROJECT_VERSION > project::DOC_WORK_OFFSET_PROJECT_VERSION) };
+    // #5172: the spindle override step (v101) stands above the edge-follow
+    // step and is the newest step.
+    const { assert!(project::OP_SPINDLE_RPM_PROJECT_VERSION > project::EDGE_FOLLOW_PROJECT_VERSION) };
     assert_eq!(project::NEWEST_PROJECT_VERSION, project::OP_SPINDLE_RPM_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
@@ -145,7 +149,7 @@ fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_
     assert_eq!(version(&strict), 94);
     h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "P1", Some(5400.0)).expect("override"));
     let text = project::save_text(&world).expect("save override");
-    assert_eq!(version(&text), 100, "the override steps above v94 (and above v95 to v99)");
+    assert_eq!(version(&text), 101, "the override steps above v94 (and above v95 to v100)");
     let held = |key: &str| text.matches(&format!("\"{key}\"")).count();
     assert_eq!((held("retract_feed"), held("predrilled_only"), held("spindle_rpm")), (1, 1, 1));
     let back = new_world();

@@ -113,7 +113,7 @@ mod floor_stock_version;
 pub use floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
 mod corner_relief_dto;
 pub use corner_relief_dto::*;
-// #5172: the per-operation spindle speed step (v100).
+// #5172: the per-operation spindle speed step (v101).
 mod op_spindle_version;
 pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 mod pick_dto;
@@ -160,6 +160,9 @@ pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPasse
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
+// #6509: the Trace's edge-follow record and its v98 step.
+mod edge_follow_dto;
+pub use edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
 // #108: the Probe operation's file mirror.
 mod probe_dto;
 pub use probe_dto::*;
