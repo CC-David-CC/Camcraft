@@ -314,6 +314,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
             crate::edge_pick::queue_edge_pick(state, pick, mods)
         }
         (_, true) => queue_boundary_pick(state, pick, mods),
+        _ if mods.command && !mods.double => crate::geo_pick_toggle::toggle_feature_pick(state, pick),
         _ => queue_feature_pick_as(state, pick, append, mods.double),
     }
 }

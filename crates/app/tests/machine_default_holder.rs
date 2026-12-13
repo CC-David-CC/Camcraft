@@ -328,7 +328,7 @@ fn face_on(machine: &str, pick: HolderPick, off: f64, above: f64) -> (World, His
         SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
     );
     add(&world, &mut history, pick);
-    let params = OpParams::Face {
+    let params = OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,

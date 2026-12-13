@@ -133,6 +133,10 @@ impl DeleteEntity {
 }
 
 impl Command for DeleteEntity {
+    fn undo_refusal(&self) -> Option<&'static str> {
+        self.operation.as_ref().and_then(|op| op.params.face_floor_stock_refusal())
+    }
+
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::remove(world, &entity);

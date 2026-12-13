@@ -187,6 +187,7 @@ fn wall_contour(lead: Lead, links: Links) -> OpParams {
     OpParams::Contour {
         tilt: None,
         stock_to_leave: 0.0,
+        floor_stock: 0.0,
         clearance_z: Height::fixed(50.0),
         retract_z: Height::fixed(43.0),
         top_z: Height::fixed(TOP),

@@ -63,8 +63,21 @@ pub const FIT_STEP: f64 = 0.05;
 /// radius (plus leave) takes coarser steps, never more slices.
 const MAX_SAMPLES: usize = 64;
 
-/// The first words of the note that names the skipped levels.
+/// The first words of 3D Pocket's note that names the skipped levels.
 pub const SKIPPED_LEVELS: &str = "3D Pocket skipped levels that are too narrow";
+
+/// The words that follow the operation's name in each such note.
+pub const SKIPPED_WORDS: &str = "skipped levels that are too narrow";
+
+/// #4967: Multi-Axis Rough and Rotary Offset run 3D Pocket's ladder;
+/// their skipped-levels note names them.
+pub(crate) fn name_skips(notes: &mut [String], operation: &str) {
+    for n in notes {
+        if let Some(tail) = n.strip_prefix(SKIPPED_LEVELS) {
+            *n = format!("{operation} {SKIPPED_WORDS}{tail}");
+        }
+    }
+}
 
 /// The cutter-centre area of the level at `z` whose target (read at
 /// `z - axial_leave`) is `target`: the flat law, and where it leaves no
