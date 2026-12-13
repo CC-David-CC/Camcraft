@@ -17,9 +17,10 @@
 //! asked (the UI thread and the generator's workers), so a thread never
 //! evicts another's answer. Every bounds call, on any thread, first
 //! drops each answer of every thread that names a released mesh, and a
-//! new document (`world::new_world`) does the same: a closed model's mesh
-//! is freed at the next bounds call or the next document, also when the
-//! thread that kept it is idle.
+//! new document (`world::new_world`) and a closed or replaced one
+//! (`world::forget_closed_document`, #6629) do the same: a closed model's
+//! mesh is freed at the next bounds call or when its document goes, also
+//! when the thread that kept it is idle.
 //! Provenance: our own memo over our own setup frame code.
 
 use std::sync::{Arc, Mutex, Weak};
@@ -148,7 +149,6 @@ pub(super) fn walks() -> u64 {
 }
 
 /// Whether a kept answer names the allocation `w` points at.
-#[cfg(test)]
-pub(super) fn holds(w: &Weak<[Triangle]>) -> bool {
+pub(crate) fn holds(w: &Weak<[Triangle]>) -> bool {
     lock().iter().any(|e| e.key.iter().any(|(v, ..)| Weak::ptr_eq(v, w)))
 }

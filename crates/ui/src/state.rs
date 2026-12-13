@@ -3597,6 +3597,13 @@ impl State {
         self.mode_prompt = None;
     }
 
+    /// #6629: once the old document's world and history let go of their
+    /// meshes, no kept answer holds a dead mesh allocation.
+    fn forget_closed_document() {
+        crate::egui_app::issues_card::stale_reason_cache::forget_document();
+        camcraft_app::world::forget_closed_document();
+    }
+
     fn project_snapshot_json(&mut self) -> serde_json::Value {
         let req = serde_json::json!({
             "jsonrpc": "2.0",
@@ -3754,6 +3761,7 @@ impl State {
                 self.browser = solidcraft_ui_kit::browser::BrowserState::default();
                 // #3608: a new document has no file; a held Save is dropped.
                 self.save_guard = crate::save_guard::SaveGuard::default();
+                Self::forget_closed_document();
                 self.doc_version += 1;
                 *self.status = String::from("new document");
             }
@@ -4842,6 +4850,7 @@ impl State {
         // desktop open stamps its own file after this.
         self.save_guard = crate::save_guard::SaveGuard::default();
         self.world = loaded;
+        Self::forget_closed_document();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
         self.frame_all();

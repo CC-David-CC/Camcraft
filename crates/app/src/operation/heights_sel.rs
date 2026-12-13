@@ -74,75 +74,23 @@ pub fn selection_z_range(
     }
 }
 
-type PicksBodyKey = (String, std::sync::Weak<[Triangle]>, usize, [u64; 7]);
-
-struct PicksZEntry {
-    items: Vec<GeoSel>,
-    bodies: Vec<PicksBodyKey>,
-    span: (f64, f64),
-}
-
-thread_local! {
-    static PICKS_Z_MEMO: std::cell::RefCell<Vec<PicksZEntry>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-fn pose_bits(loc: Location) -> [u64; 7] {
-    let [a, b, c, d] = loc.rot.map(f64::to_bits);
-    [loc.pos.x.to_bits(), loc.pos.y.to_bits(), loc.pos.z.to_bits(), a, b, c, d]
-}
-
-fn picks_body_keys(
-    world: &World,
-    setup: Option<&str>,
-    items: &[GeoSel],
-) -> Option<Vec<PicksBodyKey>> {
-    let mut keys = Vec::new();
-    for g in items {
-        if keys.iter().any(|(n, ..): &(String, _, _, _)| n == &g.entity) {
-            continue;
-        }
-        let entity = model::find_by_name(world, &g.entity)?;
-        let tris = model::facets_of(world, &entity)?;
-        let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-        keys.push((g.entity.clone(), Arc::downgrade(&tris), tris.len(), pose_bits(loc)));
-    }
-    Some(keys)
-}
+#[path = "heights_sel_memo.rs"]
+mod memo;
+pub(crate) use memo::{holds as picks_z_memo_holds, prune as prune_picks_z_memo};
 
 /// The picks' half of [`selection_z_range`], memoized by exact geometry pointer and pose.
 fn picks_z_range(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<(f64, f64), &'static str> {
     if items.is_empty() {
         return Err(SELECTION_EMPTY);
     }
-    let Some(bodies) = picks_body_keys(world, setup, items) else {
+    let Some(bodies) = memo::bodies_of(world, setup, items) else {
         return picks_z_range_fresh(world, setup, items);
     };
-    let hit = PICKS_Z_MEMO.with(|memo| {
-        let mut memo = memo.borrow_mut();
-        memo.retain(|e| e.bodies.iter().all(|(_, w, ..)| w.strong_count() > 0));
-        let idx = memo.iter().position(|e| {
-            e.items == items
-                && e.bodies.len() == bodies.len()
-                && e.bodies.iter().zip(&bodies).all(|((na, wa, la, pa), (nb, wb, lb, pb))| {
-                    na == nb && la == lb && pa == pb && std::sync::Weak::ptr_eq(wa, wb)
-                })
-        })?;
-        let entry = memo.remove(idx);
-        let span = entry.span;
-        memo.push(entry);
-        Some(span)
-    });
-    if let Some(span) = hit {
+    if let Some(span) = memo::find(items, &bodies) {
         return Ok(span);
     }
     let span = picks_z_range_fresh(world, setup, items)?;
-    PICKS_Z_MEMO.with(|memo| {
-        let mut memo = memo.borrow_mut();
-        if memo.len() >= 16 {
-            memo.remove(0);
-        }
-        memo.push(PicksZEntry { items: items.to_vec(), bodies, span });
-    });
+    memo::keep(items, bodies, span);
     Ok(span)
 }
 
@@ -389,5 +337,43 @@ mod tests {
         assert_ne!(digest(&world, &sel, &lo), digest(&world, &fixed, &lo), "the tag is its own");
         let bot = face(Height::of(HeightReference::BottomOfSelection, 25.0));
         assert_ne!(digest(&world, &sel, &lo), digest(&world, &bot, &lo), "the two ends differ");
+    }
+
+    /// A document whose mesh a kept span names, on this thread or another.
+    fn kept_span(name: &str) -> std::sync::Weak<[Triangle]> {
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh(name, cube(Point3::ZERO, Point3::new(2.0, 2.0, 5.0))));
+        let e = model::find_by_name(&world, name).expect("the model");
+        let fid = model::features_of(&world, &e).expect("features").faces.first().expect("a face").id;
+        let picks = SrcRef::Selection(vec![GeoSel { entity: name.into(), feature: FeatureSel::Face(fid) }]);
+        assert!(selection_z_range(&world, None, &picks).is_ok());
+        let w = Arc::downgrade(&model::facets_of(&world, &e).expect("facets"));
+        assert!(memo::holds(&w), "the span is kept");
+        drop((h, world));
+        w
+    }
+
+    /// #6629: a closed document leaves the kept spans, without a later
+    /// span lookup, also when another thread kept the span.
+    #[test]
+    fn a_closed_document_frees_its_kept_selection_spans() {
+        let here = kept_span("closed_here");
+        let there = std::thread::spawn(|| kept_span("closed_there")).join().expect("the worker");
+        for w in [&here, &there] {
+            assert_eq!(w.strong_count(), 0, "the document let go of the mesh");
+        }
+        crate::world::forget_closed_document();
+        assert!(!memo::holds(&here), "no kept span holds this thread's allocation");
+        assert!(!memo::holds(&there), "nor the worker's");
+    }
+
+    /// #6629: a new document prunes the kept spans too.
+    #[test]
+    fn a_new_document_frees_the_kept_selection_spans() {
+        let gone = kept_span("replaced");
+        assert_eq!(gone.strong_count(), 0);
+        let _empty = crate::world::new_world();
+        assert!(!memo::holds(&gone), "no kept span holds the old allocation");
     }
 }

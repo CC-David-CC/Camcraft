@@ -142,3 +142,23 @@ fn a_closed_document_frees_its_kept_meshes() {
     let world = crate::world::new_world();
     assert!(part_aabb_in(&world, None).is_none());
 }
+
+/// #6629: one entity's kept bounds leave with a closed document, without
+/// a later bounds call.
+#[test]
+fn a_closed_document_frees_its_kept_entity_bounds() {
+    let weak = {
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("one_gone", cube(Point3::ZERO, Point3::new(3.0, 1.0, 2.0))));
+        let e = model::find_by_name(&world, "one_gone").expect("one_gone");
+        assert!(super::entity_aabb_in(&world, &e, None).is_some());
+        let w = std::sync::Arc::downgrade(&model::facets_of(&world, &e).expect("facets"));
+        assert!(super::memo::holds(&w), "the entity answer is kept");
+        drop((h, world));
+        w
+    };
+    assert_eq!(weak.strong_count(), 0, "the document let go of the mesh");
+    crate::world::forget_closed_document();
+    assert!(!super::memo::holds(&weak), "and no kept entity answer holds its allocation");
+}

@@ -121,6 +121,26 @@ pub(crate) fn reason_of(state: &State, e: &Entity, name: &str) -> String {
     why
 }
 
+/// Drop every kept reason (#6629): a closed or replaced document's rows
+/// never show again, and each entry's `Weak` handles would keep the old
+/// meshes' allocations alive until the next stale row. The memo is the
+/// UI thread's own, and the document is replaced on that thread.
+pub(crate) fn forget_document() {
+    MEMO.with(|memo| memo.borrow_mut().clear());
+}
+
+/// Whether a kept reason on this thread names the allocation `w` points at.
+#[cfg(test)]
+pub(crate) fn holds(w: &Weak<[Triangle]>) -> bool {
+    MEMO.with(|memo| memo.borrow().iter().any(|e| e.weak_facets.iter().any(|v| Weak::ptr_eq(v, w))))
+}
+
+/// The reasons kept on this thread.
+#[cfg(test)]
+pub(crate) fn kept() -> usize {
+    MEMO.with(|memo| memo.borrow().len())
+}
+
 /// Rebuilds performed by [`reason_of`] on this thread, for frame-cost counter tests.
 #[cfg(test)]
 pub(crate) fn stale_reason_builds() -> u64 {
