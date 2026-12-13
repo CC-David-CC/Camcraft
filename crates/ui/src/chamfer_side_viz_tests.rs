@@ -11,7 +11,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::Arc;
 
-use camcraft_app::commands::{DxfOptions, ImportDxf};
+use camcraft_app::commands::{DxfOptions, ImportDxf, ImportModel};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, feature};
 use camcraft_app::machining2d::Side;
 use camcraft_app::model;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef};
@@ -62,6 +63,12 @@ fn allocs(f: impl FnOnce()) -> u64 {
 }
 
 const TOOL: &str = "CM-0600-90";
+const TOP: f64 = 10.0;
+const HALF: f64 = 20.0;
+const SEGS: usize = 32;
+const CX: f64 = 5.0;
+const CY: f64 = -3.0;
+const R: f64 = 4.0;
 
 /// A counter-clockwise outline, a bore, a clockwise square, an open run.
 fn dxf() -> &'static str {
@@ -114,6 +121,94 @@ fn repick(st: &mut State, layers: &[&str]) {
     st.pending.push_back(CommandKind::SetOperationGeometry { name: "Chamfer1".into(), items: picks(layers) });
     st.drain_actions();
     st.sync_ops_ui();
+}
+
+/// The centre_pick_tests plate (a `2*HALF` square, z 0..TOP, centred on
+/// (CX, CY), a round hole of radius `R` in `SEGS` chords), mirrored in X
+/// when `mirror`: the chamfer.rs recipe that turns the ring the other way.
+fn holed_plate(mirror: bool) -> Mesh {
+    let ang = |k: usize| std::f64::consts::TAU * (k % SEGS) as f64 / SEGS as f64;
+    let outer = |k: usize, z: f64| {
+        let (s, c) = ang(k).sin_cos();
+        let m = HALF / c.abs().max(s.abs());
+        Point3::new(CX + m * c, CY + m * s, z)
+    };
+    let inner = |k: usize, z: f64| {
+        let (s, c) = ang(k).sin_cos();
+        Point3::new(CX + R * c, CY + R * s, z)
+    };
+    let mut f = Vec::new();
+    let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
+        f.push(Triangle::new(a, b, c));
+        f.push(Triangle::new(a, c, d));
+    };
+    for k in 0..SEGS {
+        let n = k + 1;
+        quad(outer(k, TOP), outer(n, TOP), inner(n, TOP), inner(k, TOP));
+        quad(inner(k, 0.0), inner(n, 0.0), outer(n, 0.0), outer(k, 0.0));
+        quad(outer(k, 0.0), outer(n, 0.0), outer(n, TOP), outer(k, TOP));
+        quad(inner(k, TOP), inner(n, TOP), inner(n, 0.0), inner(k, 0.0));
+    }
+    if mirror {
+        let m = |p: Point3| Point3::new(-p.x, p.y, p.z);
+        for t in &mut f { *t = Triangle::new(m(t.a), m(t.c), m(t.b)); }
+    }
+    Mesh::from_facets(f)
+}
+
+/// The plate as a model, with a Chamfer2D on its top bore rim.
+fn model_state(mirror: bool) -> State {
+    let mut st = State::new();
+    st.pending.push_back(CommandKind::SetStock {
+        shape: StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 },
+        pos: [0.0, 0.0, 0.0],
+        yaw_deg: 0.0,
+    });
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    st.pending.push_back(CommandKind::AddTool { name: TOOL.into(), tool });
+    st.drain_actions();
+    st.history.execute(&st.world, ImportModel::from_mesh("part", holed_plate(mirror)));
+    let mut params = operation::seed_params(OpType::Chamfer2D.ordinal());
+    if let OpParams::Chamfer2D { top_z, clearance_z, .. } = &mut params {
+        *top_z = Height::of(HeightReference::TopOfStock, 0.0);
+        *clearance_z = Height::of(HeightReference::TopOfStock, 10.0);
+    }
+    st.pending.push_back(CommandKind::CreateOperation {
+        name: "Chamfer1".into(),
+        tool: TOOL.into(),
+        src: SrcRef::Selection(rim_picks(&st)),
+        params,
+    });
+    st.pending.push_back(CommandKind::Select(Some("Chamfer1".into())));
+    st.drain_actions();
+    st.sync_ops_ui();
+    st
+}
+
+/// The closed chain that runs round the bore at the plate's top, as a pick.
+fn rim_picks(st: &State) -> Vec<GeoSel> {
+    let e = model::find_by_name(&st.world, "part").expect("part");
+    let f = model::features_of(&st.world, &e).expect("features");
+    let mut picks = Vec::new();
+    for c in feature::chains(&f) {
+        let pts = feature::chain_points(&f, &c);
+        if c.closed && !pts.is_empty() && pts.iter().all(|p| (p[2] - TOP).abs() < 1e-9 && (p[0] - CX).hypot(p[1] - CY) < R + 1e-3) {
+            picks.push(GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) });
+        }
+    }
+    assert!(!picks.is_empty(), "the bore rim is one closed chain");
+    picks
+}
+
+/// The summed signed area of the picked ring's stored point order: its own sense.
+fn ring_winding(st: &State) -> f64 {
+    let hl = pick_highlight::resolved_selected(st);
+    hl.polylines.iter().filter(|p| p.closed).map(|p| {
+        (0..p.pts.len()).map(|k| {
+            let (a, b) = (p.pts[k], p.pts[(k + 1) % p.pts.len()]);
+            a[0] * b[1] - b[0] * a[1]
+        }).sum::<f64>()
+    }).sum()
 }
 
 /// The verdict the properties note reads, for the committed picks.
@@ -182,6 +277,35 @@ fn a_clockwise_ring_points_the_same_way_in_space() {
         } else {
             assert!(out > 0 && into == 0, "outside: {into} in, {out} out");
         }
+    }
+}
+
+/// #6867: the Auto verdict on a modelled bore rim, and the arrows it
+/// draws, on both windings. The mirror turns one ring clockwise, so
+/// forcing `left_is_in` to true flips its arrows out and this goes red.
+#[test]
+fn a_modelled_bored_ring_draws_its_arrows_into_the_ring() {
+    for mirror in [false, true] {
+        let st = model_state(mirror);
+        assert_eq!(side_of(&st), Some(true), "mirrored {mirror}: the bore rim reads Inside");
+        let strokes = strokes(&st);
+        assert!(!strokes.is_empty(), "mirrored {mirror}: the picked ring carries arrows");
+        let (into, out) = into_and_out(&strokes, [if mirror { -CX } else { CX }, CY]);
+        assert!(into > 0 && out == 0, "mirrored {mirror}: Into points into the ring ({into} in, {out} out)");
+    }
+}
+
+/// #6867: a reversed model ring reads the same side as the forward ring.
+/// The mirror turns the ring the other way round; both still resolve Inside.
+#[test]
+fn a_reversed_model_ring_reads_the_same_side_as_the_forward_ring() {
+    let (fwd, rev) = (model_state(false), model_state(true));
+    assert_eq!(side_of(&rev), side_of(&fwd), "the reversed ring reads the same side");
+    assert_eq!(side_of(&fwd), Some(true), "the bore rim reads Inside");
+    assert!((ring_winding(&fwd) > 0.0) != (ring_winding(&rev) > 0.0), "the two rings run opposite ways round");
+    for (st, cx) in [(&fwd, CX), (&rev, -CX)] {
+        let (into, out) = into_and_out(&strokes(st), [cx, CY]);
+        assert!(into > 0 && out == 0, "centre {cx}: Into points into the ring ({into} in, {out} out)");
     }
 }
 
