@@ -48,7 +48,7 @@ fn a_stored_through_hole_over_a_bottom_bore_is_refused_by_name() {
     let err = judge(&holes, &bottom_bore()).expect_err("solid over the bore");
     let text = err.to_string();
     assert!(text.contains("stored hole 1 at (20.000, 20.000)"), "{text}");
-    assert!(text.contains("from Z 6.000 to Z 12.000"), "{text}");
+    assert!(text.contains("over its entry Z 6.000, from Z 6.000 to Z 12.000"), "{text}");
     assert!(text.contains("detect the holes again"), "{text}");
     assert!(!text.contains("raise Top of Part Z"), "{text}");
 }
@@ -67,12 +67,20 @@ fn a_real_blind_hole_from_the_top_passes() {
 }
 
 #[test]
-fn a_hole_typed_into_plain_solid_is_refused_and_names_its_index() {
+fn a_hole_entered_by_hand_on_a_blank_top_is_drilled() {
+    // The model is the plate; the hole is not modelled. Below the entry
+    // the drill cuts the plate, as it always has.
+    let part = [full(12.0), full(0.0)].concat();
+    assert!(judge(&[hole(6.0, 6.0, 12.0, 0.0, true)], &part).is_ok());
+}
+
+#[test]
+fn a_hole_entered_under_the_top_of_solid_is_refused_and_names_its_index() {
     let part = [ring(12.0), ring(0.0)].concat();
-    let holes = [hole(20.0, 20.0, 12.0, 0.0, true), hole(6.0, 6.0, 12.0, 0.0, true)];
-    let text = judge(&holes, &part).expect_err("hole 2 is in solid").to_string();
+    let holes = [hole(20.0, 20.0, 12.0, 0.0, true), hole(6.0, 6.0, 6.0, 0.0, true)];
+    let text = judge(&holes, &part).expect_err("hole 2 has 6 mm of solid over its mouth").to_string();
     assert!(text.contains("stored hole 2 at (6.000, 6.000)"), "{text}");
-    assert!(text.contains("from Z 0.000 to Z 12.000"), "{text}");
+    assert!(text.contains("from Z 6.000 to Z 12.000"), "{text}");
 }
 
 #[test]
@@ -85,7 +93,7 @@ fn a_hole_off_the_part_and_an_empty_solid_have_nothing_to_judge() {
 #[test]
 fn an_open_mesh_gives_no_verdict() {
     // One face only: an odd crossing count on every probe.
-    assert!(judge(&[hole(6.0, 6.0, 12.0, 0.0, true)], &full(12.0)).is_ok());
+    assert!(judge(&[hole(6.0, 6.0, 0.0, -2.0, true)], &full(12.0)).is_ok());
 }
 
 #[test]
@@ -108,16 +116,17 @@ fn a_probe_through_a_cone_tip_vertex_still_reads_the_solid() {
 #[test]
 fn two_bodies_are_each_read_as_their_own_solid() {
     // A through-hole plate 0..12 and a second plate 6..18 laid over its
-    // hole: counted together the four crossings pair as 0..6 (inside the
-    // hole, a wrong run) and 12..18; counted apart, the first body is air
-    // and the second body's own run 6..18 is the one named.
+    // hole: counted together the four crossings pair as 0..6 and 12..18
+    // (a wrong pairing); counted apart, the first body is air over the
+    // mouth and the second body's own run, from the mouth Z 12 to 18, is
+    // the one named.
     let low = [ring(12.0), ring(0.0)].concat();
     let high = [full(18.0), full(6.0)].concat();
     let part = [low.clone(), high].concat();
     let bodies = [0..low.len(), low.len()..part.len()];
     let holes = [hole(20.0, 20.0, 12.0, 0.0, true)];
     let text = stored_holes_in_air(&holes, &part, &bodies).expect_err("the upper plate covers the hole").to_string();
-    assert!(text.contains("from Z 6.000 to Z 18.000"), "{text}");
+    assert!(text.contains("from Z 12.000 to Z 18.000"), "{text}");
 }
 
 #[test]

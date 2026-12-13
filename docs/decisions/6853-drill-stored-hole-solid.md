@@ -1,14 +1,14 @@
-## #6853 - Drill refuses a stored hole whose axis crosses part solid
+## #6853 - Drill refuses a stored hole with part solid over its mouth
 
 **Decided.** `generate` for a mill Drill now checks each stored Z hole
 against the model before the cycle is made
 (`crates/app/src/operation/drill_solid.rs`). A vertical probe on the hole
 axis counts facet crossings (parity). If there is a run of part solid longer
-than 0.05 mm above the hole floor, the operation is refused. The message
-names the hole (its index, XY and diameter) and the Z span of the solid, and
-tells the user to detect the holes again. It does not tell the user to raise
-the R plane. The check runs before the R-plane law, so R 6 and R 14 get the
-same refusal.
+than 0.05 mm above the hole's stored entry Z, the operation is refused. The
+message names the hole (its index, XY and diameter), its entry Z and the Z
+span of the solid, and tells the user to detect the holes again. It does not
+tell the user to raise the R plane. The check runs before the R-plane law,
+so R 6 and R 14 get the same refusal.
 
 - The solid is the part. That is the source model when it is a part
   (`part_solid`), with each body of a multi-model selection read on its own.
@@ -26,21 +26,30 @@ same refusal.
 **Why.** The stored list is kept on purpose, so that a model edit cannot
 silently redefine a hole (`HoleDto` doc). Until now nothing checked that the
 list still fits the model. A stale or hand-typed hole drilled from R through
-solid with status ok, and only the break-through notes showed. The R-plane
-refusal at R 6 gave advice that led straight to that gouge.
+the solid over its stored mouth with status ok, and only the break-through
+notes showed. The R-plane refusal at R 6 gave advice that led straight to
+that gouge. The stored entry Z is the list's own claim of where material
+starts on the hole; part solid above it means the list is wrong for this
+model.
 
 **Dropped.**
+- Refuse any part solid on the axis above the hole floor (the first draft).
+  The quick gate showed that it refuses a pinned workflow: a hole entered by
+  hand on a blank model (the model is the plate, the hole is not modelled),
+  in `bore_cycle`, `drill_prior`, `drill_prior_kinds`, `drill_reach` and
+  `drilling_cross`. Whether a hand-entered hole may drill a model that has
+  no hole is a separate product question. This PR keeps that behaviour and
+  closes the case of the issue, where the solid stands over the stored
+  mouth.
 - Run hole recognition again in `generate` and match the stored list
   against it. Recognition reads the whole mesh, folds counterbores, and has
   its own tolerances. A match by XY and radius would refuse holes that the
   user moved or typed by hand on purpose, and it costs one full recognition
   for each generate.
-- Check only between the R plane and the hole entry. The issue's case at
-  R 6 has air between R and the stored entry (the bore itself). The solid is
-  above the mouth, so the whole axis above the floor is read.
 - Sample points along the axis with a skew ray for each point. One vertical
   line gives all crossings in one pass over the facets.
 
 **Cost to change later.** Small: one module and one call in the Drill Z arm
-of `generate.rs`. A tighter check (the whole body disk, not the axis) would
-replace `solid_on_axis` only.
+of `generate.rs`. To refuse solid below the mouth as well (a hand-entered
+hole in a blank model), change the start of the probe from `entry_z` to
+`floor_z` in `solid_on_axis` and update the five suites above.

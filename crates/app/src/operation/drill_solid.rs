@@ -1,11 +1,14 @@
 //! A stored hole list checked against the model (#6853): a Drill
 //! operation keeps its holes, and a list that no longer matches the part
-//! (an old detection, a hole typed by hand) can put a Z hole where the
-//! part is solid. The cycle then feeds from its R plane through that
-//! solid - a gouge that no R-plane or reach law sees, because they only
-//! ask where material stands, not whether the hole is there. Each Z
-//! hole's axis, from its floor up, must be air in the part; a hole whose
-//! axis crosses part solid is refused by name, before the cycle is made.
+//! (an old detection, a hole typed by hand) can put a Z hole's mouth
+//! under part solid. The cycle then feeds from its R plane down through
+//! that solid to the stored mouth - a gouge that no R-plane or reach law
+//! sees: with R raised over the solid they pass, and the depth is read
+//! from the stored mouth. Each Z hole's axis above its stored entry Z
+//! must be air in the part; a hole with part solid over its mouth is
+//! refused by name, before the cycle is made. Below the entry the drill
+//! cuts as before: a hole entered by hand in a blank model (the model is
+//! the plate, the hole is not modelled) is drilled.
 //!
 //! Provenance: point-in-solid by ray crossing parity (the Jordan curve
 //! theorem; standard computational geometry texts) and the barycentric
@@ -16,8 +19,8 @@ use crate::drilling::Hole;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-/// The shortest run of solid on a hole's axis that counts, mm: a
-/// skin of rounding at the floor or the mouth is not a wrong hole.
+/// The shortest run of solid over a hole's mouth that counts, mm: a
+/// skin of rounding at the mouth is not a wrong hole.
 const SOLID_RUN: f64 = 0.05;
 /// How far each probe line stands off the axis, mm: a recognized hole's
 /// axis can pass exactly through a facet vertex (a cone's tip), where a
@@ -29,7 +32,7 @@ const PROBE_ANGLES: [f64; 3] = [0.371, 2.473, 4.561];
 /// the probe and is not crossed by it.
 const FLAT_AREA: f64 = 1e-12;
 
-/// Refuse the first Z hole whose axis, from `floor_z` up, crosses the
+/// Refuse the first Z hole whose axis, from `entry_z` up, crosses the
 /// part `solid` (#6853). `solid` is the finished part the operation must
 /// keep; an empty one (a stock source with no part kept) has nothing to
 /// judge. A probe that reads an open mesh (an odd crossing count) gives
@@ -49,13 +52,14 @@ pub(super) fn stored_holes_in_air(
         if let Some((lo, hi)) = run {
             return Err(GenError::invalid_at(
                 format!(
-                    "Drill: stored hole {} at ({:.3}, {:.3}), diameter {:.3}, drills through solid part from Z {lo:.3} \
-                     to Z {hi:.3} - the hole list does not match the model (an old detection or a hole entered by \
-                     hand); detect the holes again, then generate",
+                    "Drill: stored hole {} at ({:.3}, {:.3}), diameter {:.3}, has solid part over its entry Z {:.3}, \
+                     from Z {lo:.3} to Z {hi:.3} - the drill would cut through it; the hole list does not match the \
+                     model (an old detection or a hole entered by hand); detect the holes again, then generate",
                     i + 1,
                     h.xy.x,
                     h.xy.y,
-                    2.0 * h.radius
+                    2.0 * h.radius,
+                    h.entry_z
                 ),
                 Point3::new(h.xy.x, h.xy.y, hi),
             ));
@@ -64,10 +68,10 @@ pub(super) fn stored_holes_in_air(
     Ok(())
 }
 
-/// The run of part solid on the hole's axis above its floor, when two of
+/// The run of part solid on the hole's axis above its entry, when two of
 /// the three probe lines agree that there is one (the first line's run).
 fn solid_on_axis(h: &Hole, solid: &[Triangle]) -> Option<(f64, f64)> {
-    if !(h.xy.x.is_finite() && h.xy.y.is_finite() && h.floor_z.is_finite()) {
+    if !(h.xy.x.is_finite() && h.xy.y.is_finite() && h.entry_z.is_finite()) {
         return None;
     }
     let off = if h.radius.is_finite() && h.radius > 0.0 { PROBE_OFFSET.min(0.1 * h.radius) } else { PROBE_OFFSET };
@@ -75,7 +79,7 @@ fn solid_on_axis(h: &Hole, solid: &[Triangle]) -> Option<(f64, f64)> {
     let mut first = None;
     for a in PROBE_ANGLES {
         let (x, y) = (h.xy.x + off * a.cos(), h.xy.y + off * a.sin());
-        if let Some(run) = column_solid_above(solid, x, y, h.floor_z) {
+        if let Some(run) = column_solid_above(solid, x, y, h.entry_z) {
             hits += 1;
             first.get_or_insert(run);
         }

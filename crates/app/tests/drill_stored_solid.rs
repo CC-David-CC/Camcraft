@@ -3,8 +3,9 @@
 //! the bottom face, kept as a through Z hole from the top) once generated
 //! with status ok at an R plane over the part and drilled through 6 mm of
 //! solid; at R 6 it was refused with advice to raise the R plane, which
-//! led to the gouge. Both are now refused by name, and the message tells
-//! the user to detect the holes again.
+//! led to the gouge. Both are now refused by name (part solid over the
+//! stored mouth), and the message tells the user to detect the holes
+//! again. A stored hole that matches the model still generates.
 //! Provenance: our own fixtures, specced from the Prime Directive; no
 //! vendor material.
 //!
@@ -48,37 +49,41 @@ fn ring(z: f64, up: bool, f: &mut Vec<Triangle>) {
     }
 }
 
-/// A 40 x 40 x 12 plate. `through`: a square hole through it at the
-/// origin. Otherwise a square bore from the bottom face up to Z 6, under
-/// 6 mm of solid (the part of #6853). Outward-wound.
-fn plate(through: bool) -> Mesh {
+/// A 40 x 40 x 12 plate with a square bore at the origin, 6 mm deep.
+/// `from_top`: the bore opens on the top face, blind to Z 6. Otherwise
+/// it opens on the bottom face and stops at Z 6, under 6 mm of solid
+/// (the part of #6853). Outward-wound.
+fn plate(from_top: bool) -> Mesh {
     let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, TOP));
     let mut f: Vec<Triangle> = outer.facets[4..12].to_vec();
-    ring(0.0, false, &mut f);
-    let roof = if through { TOP } else { BORE_TOP };
-    let inner = cube(Point3::new(-HALF, -HALF, 0.0), Point3::new(HALF, HALF, roof));
-    f.extend(inner.facets[4..12].iter().map(flip));
-    if through {
+    if from_top {
+        let inner = cube(Point3::new(-HALF, -HALF, BORE_TOP), Point3::new(HALF, HALF, TOP));
+        f.extend(outer.facets[0..2].iter().cloned());
         ring(TOP, true, &mut f);
+        f.extend(inner.facets[4..12].iter().map(flip));
+        f.extend(inner.facets[0..2].iter().map(flip));
     } else {
+        let inner = cube(Point3::new(-HALF, -HALF, 0.0), Point3::new(HALF, HALF, BORE_TOP));
         f.extend(outer.facets[2..4].iter().cloned());
+        ring(0.0, false, &mut f);
+        f.extend(inner.facets[4..12].iter().map(flip));
         f.extend(inner.facets[2..4].iter().map(flip));
     }
     Mesh::from_facets(f)
 }
 
-fn world_of(through: bool) -> (World, History) {
+fn world_of(from_top: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("plate", plate(through)));
+    h.execute(&world, ImportModel::from_mesh("plate", plate(from_top)));
     let t = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, "DR-0400", t).expect("tool"));
     (world, h)
 }
 
-/// One stored through Z hole at the origin, entering at `entry_z`.
-fn drill_op(entry_z: f64, r: f64) -> Operation {
-    let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 2.0, entry_z, floor_z: 0.0, through: true, stepped: false };
+/// One stored Z hole at the origin from `entry_z` to `floor_z`.
+fn drill_op(entry_z: f64, floor_z: f64, through: bool, r: f64) -> Operation {
+    let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 2.0, entry_z, floor_z, through, stepped: false };
     let params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -112,10 +117,11 @@ fn drill_op(entry_z: f64, r: f64) -> Operation {
 fn a_stored_through_hole_over_a_bottom_bore_is_refused_at_r6_and_r14() {
     let (world, _h) = world_of(false);
     for r in [BORE_TOP, 14.0] {
-        let err = operation::generate(&world, &drill_op(BORE_TOP, r), "").err();
+        // The stored list of #6853: a through hole entering at Z 6.
+        let err = operation::generate(&world, &drill_op(BORE_TOP, 0.0, true, r), "").err();
         assert_eq!(err.as_ref().and_then(|e| e.location()), Some(Point3::new(0.0, 0.0, TOP)), "R {r}: {err:?}");
         let e = err.map(|e| e.to_string()).unwrap_or_else(|| panic!("R {r}: the drill through 6 mm of solid generated"));
-        for word in ["stored hole 1 at (0.000, 0.000)", "drills through solid part", "to Z 12.000", "detect the holes again"] {
+        for word in ["stored hole 1 at (0.000, 0.000)", "solid part over its entry Z 6.000", "to Z 12.000", "detect the holes again"] {
             assert!(e.contains(word), "R {r}: the refusal names '{word}': {e}");
         }
         assert!(!e.contains("raise Top of Part Z"), "R {r}: the refusal must not advise a higher R plane: {e}");
@@ -123,10 +129,10 @@ fn a_stored_through_hole_over_a_bottom_bore_is_refused_at_r6_and_r14() {
 }
 
 #[test]
-fn a_stored_hole_that_matches_a_real_through_hole_generates() {
+fn a_stored_hole_that_matches_a_real_blind_hole_generates() {
     let (world, _h) = world_of(true);
     for r in [TOP, 14.0] {
-        let (tp, _) = operation::generate(&world, &drill_op(TOP, r), "").unwrap_or_else(|e| panic!("R {r}: {e}"));
-        assert!(!tp.cycles.is_empty(), "R {r}: the through hole is drilled");
+        let (tp, _) = operation::generate(&world, &drill_op(TOP, BORE_TOP, false, r), "").unwrap_or_else(|e| panic!("R {r}: {e}"));
+        assert!(!tp.cycles.is_empty(), "R {r}: the blind hole is drilled");
     }
 }

@@ -3675,7 +3675,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 if lathe_axial {
                     drilling::axial_doors(&material.facets, holes, d, hl.bottom, drilling::THROUGH_CLEAR)?;
                 } else if part_solid {
-                    // #6853: a stored hole must stand in the part's air.
+                    // #6853: no part solid over a stored hole's mouth.
                     super::drill_solid::stored_holes_in_air(holes, &material.facets, &material.bodies)?;
                 } else {
                     super::drill_solid::stored_holes_in_air(holes, &keep_parts, &[])?;
