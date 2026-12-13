@@ -153,21 +153,22 @@ pub(super) fn summary_z(world: &World, setup: Option<&str>, src: Option<&SrcRef>
     }
 }
 
+/// The cut span of a pocket, as its draft holds it (#6369).
+#[derive(Clone, Copy)]
+pub(super) struct Levels<'a> {
+    pub top: &'a Height,
+    pub floor: &'a Height,
+    pub floor_stock: f64,
+    pub stepdown: f64,
+}
+
 /// One line for a pocket's cut span (#6369): the top, the floor and the
 /// largest depth of one pass, side by side, each as the readout of its row
 /// (`summary_z`). A step that is not a positive finite number reads "not
 /// set": the generator refuses it by name on Apply, the line never hides it.
 #[must_use]
-pub(super) fn levels_line(
-    world: &World,
-    setup: Option<&str>,
-    src: Option<&SrcRef>,
-    tilt: Option<Tilt>,
-    top: &Height,
-    floor: &Height,
-    floor_stock: f64,
-    stepdown: f64,
-) -> String {
+pub(super) fn levels_line(world: &World, setup: Option<&str>, src: Option<&SrcRef>, tilt: Option<Tilt>, levels: &Levels<'_>) -> String {
+    let Levels { top, floor, floor_stock, stepdown } = *levels;
     let u = units::of(world);
     let (t, rt) = summary_z(world, setup, src, tilt, top);
     let (f, rf) = summary_z(world, setup, src, tilt, floor);
@@ -193,8 +194,8 @@ pub(super) fn levels_line(
 
 /// [`levels_line`] as a row of the open page: reads the edited source and
 /// tilt as the height rows do.
-pub(super) fn levels_readout(ui: &mut Ui, world: &World, setup: Option<&str>, top: &Height, floor: &Height, floor_stock: f64, stepdown: f64) {
-    let text = levels_line(world, setup, op_src(ui).as_ref(), op_tilt(ui), top, floor, floor_stock, stepdown);
+pub(super) fn levels_readout(ui: &mut Ui, world: &World, setup: Option<&str>, levels: &Levels<'_>) {
+    let text = levels_line(world, setup, op_src(ui).as_ref(), op_tilt(ui), levels);
     ui.add(egui::Label::new(text).wrap().selectable(false));
 }
 
