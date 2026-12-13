@@ -67,7 +67,7 @@ fn group_titles_paint_readable_on_the_panel_in_both_themes() {
         // #5962 slice 3: the kit section paints its caption in capitals and
         // in its dim form ink; it reads on the panel at the 3:1 tier of a
         // large or semibold caption.
-        let panel = h.ctx.style().visuals.panel_fill;
+        let panel = h.ctx.global_style().visuals.panel_fill;
         let r = contrast::ratio(ink, panel);
         assert!(r >= 3.0, "{name}: the group title reads {r:.2}:1 on the panel ({ink:?} on {panel:?})");
     }
