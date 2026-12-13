@@ -83,6 +83,7 @@ mod headless_open;
 pub mod interact;
 mod interact_heights;
 mod state_history;
+mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
 mod height_memo;

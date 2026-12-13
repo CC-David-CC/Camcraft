@@ -17,8 +17,10 @@ pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod prefs_reasons;
 pub(crate) mod rows;
+pub(crate) mod separation_reason;
 pub(crate) mod setup_refusals;
 pub(crate) mod sim_rows;
+pub(crate) mod stale_reason_cache;
 pub(crate) mod stale_lines;
 pub(crate) mod thread_fit_rows;
 pub(crate) mod tool_library_reasons;
@@ -198,6 +200,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ShowFixture(n) => format!("Open {n} to see how its steel is judged"),
         Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
         Fix::ToolLibrary(_) => "Open the tool library window".to_owned(),
+        Fix::SetSeparation(_) => "Open the setup's Post page".to_owned(),
         Fix::ShowChecks => "Open the Checks tab, where the stock simulation's verdict is".to_owned(),
         Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
     }
@@ -225,6 +228,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
                 failure.notice_open = true;
             }
         }
+        Fix::SetSeparation(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
         // The open tab is view state: `draw` opens it, as it holds the context.
         Fix::ShowChecks => {}
         // #6303: the Settings window is the place a pick or Apply retries.

@@ -8,6 +8,8 @@
 
 #[path = "edit_params.rs"]
 mod params;
+#[path = "rest_patch.rs"]
+pub(super) mod rest_patch;
 use params::{corner_relief_kept, fields_of, merged_key_context, opt_in_kept, pass_start_kept, split_spindle_rpm};
 pub(super) use params::merge;
 
@@ -52,11 +54,16 @@ pub(super) fn find_op(env: &Env, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("no operation named '{name}'"))
 }
 
-/// Apply a params patch (JSON merge patch, RFC 7386, over the kind's
-/// field object) and read the result back as domain params. A key the
-/// kind does not have is refused by name - serde would drop it, and a
-/// silently dropped edit reads as "done as asked".
+/// Apply a params patch and read the result back as domain params; a
+/// 2D Pocket's `rest` group is a typed edit (#5857, `rest_patch`).
 pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
+    rest_patch::patched_with(base, patch, None)
+}
+
+/// The merge patch (JSON merge patch, RFC 7386, over the kind's field
+/// object). A key the kind does not have is refused by name - serde
+/// would drop it, and a silently dropped edit reads as "done as asked".
+fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     let Value::Object(patch) = patch else {
         return Err("\"params\" must be an object of fields".into());
     };
@@ -242,7 +249,8 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         spindle_rpm = rpm.flatten();
         named_entry = rest.as_object().is_some_and(|p| p.contains_key("entry"));
         if !rest.as_object().is_some_and(|m| m.is_empty()) {
-            params = patched(&params, &rest)?;
+            let tool_d = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e)).map(|t| t.diameter);
+            params = rest_patch::patched_with(&params, &rest, tool_d)?;
             super::stepover_unread::refuse_unread(&params, &rest)?;
         }
     }

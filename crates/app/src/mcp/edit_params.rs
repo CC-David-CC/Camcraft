@@ -133,8 +133,9 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
     }
     // #5642: `rest.source` is skipped on save at `entered_tool`, its default
     // (#2033), so a patch that states that listed word stays a known field.
+    // The 2D Pocket's group is a typed edit (#5857, `rest_patch`).
     let rest = match next {
-        OpParams::Pocket { rest, .. } | OpParams::Adaptive2D { rest, .. } => rest.as_ref(),
+        OpParams::Adaptive2D { rest, .. } => rest.as_ref(),
         _ => None,
     };
     if let (Some(r), Some(Value::Object(br))) = (rest, back.get_mut("rest"))
