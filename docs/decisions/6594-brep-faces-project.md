@@ -15,14 +15,16 @@ facet, stamp, toolpath or posted G-code.
 - **M2 (read-only `kernel::brep_view`):** not touched. The load reads no
   kernel code.
 - **M3 (arc angles from the vertices):** not touched. An edge is stored as
-  S1a read it, `Unread` included, and loads as it was stored.
+  S1a read it, `Unread` included, and loads as it was stored (unit test
+  `every_variant_the_key_writes_reads_back_equal` in
+  `project/brep_faces_dto_tests.rs`).
 - **M4 (store the table, optional field):** done here. See "The key" below.
 - **M5 (which tolerance an edge carries):** not touched. The stored
   `tolerance` is the stated one, as in S1a. O4 (the measured gap) belongs
   to the slice that adds it.
 - **M6 (sheets and partial meshes):** the body kind is stored and loads
-  back (`solid`, `sheet`, `partial`).
-- **M7 (`forward`):** stored and loads back.
+  back (`solid`, `sheet`, `partial`; same unit test).
+- **M7 (`forward`):** stored and loads back (same unit test).
 
 ### The key
 
@@ -45,10 +47,12 @@ facet, stamp, toolpath or posted G-code.
 - **Chosen:** a table lands only when all of these hold, in this order: the
   key reads; the ranges tile the facets and every id is inside the table
   (`BrepFaces::tiles`); every body span is inside the facets, faces and
-  edges; every vertex of a plane, cylinder or cone face is within the
-  table's chord plus `VERTEX_SLACK_MM` of its surface
-  (`BrepFaces::vertex_check`, `geometry/src/brep_faces_check.rs`). Else the
-  model opens without the table, and the load gives one note:
+  edges; the lists hold together (`BrepFaces::list_check`, see below); the
+  table's chord is not coarser than its model's (see below); every vertex
+  of a plane, cylinder or cone face is within the table's chord plus
+  `VERTEX_SLACK_MM` of its surface (`BrepFaces::vertex_check`,
+  `geometry/src/brep_faces_check.rs`). Else the model opens without the
+  table, and the load gives one note:
   `model '<name>': its B-rep face table <why>; it is dropped, and the model
   opens without it` (pins `a_key_that_does_not_read_is_dropped_and_the_file_opens`,
   `a_table_that_does_not_tile_or_fit_the_facets_is_dropped_at_load`,
@@ -74,16 +78,58 @@ facet, stamp, toolpath or posted G-code.
 - **Dropped:** a second check only in the loader (two checks of one law).
 - **Cost to change:** low.
 
-### The chord of the check comes from the table
+### The chord of the check is held to the model's chord
 
-- **Chosen:** the check uses the chord that the stored table states. A file
-  that states a very large chord weakens the vertex check of its own table
-  only. It cannot refuse a file or move a facet, and no slice uses the
-  table for output yet.
-- **Why:** the model keeps no other record of the chord it was meshed at.
-- **Dropped:** a fixed upper limit (no source for a number).
-- **Cost to change:** S2 and S3a, which use the table for output, check the
-  faces they use again against the facets (plan, S2 step 3).
+- **Chosen:** the vertex check allows the chord that the table states, but
+  the load first drops a table whose chord is coarser than the chord its
+  model was meshed at: the model's recorded coarse chord
+  (`model_fidelity::chord_of`), else the importer's chord cap
+  (`geometry::import::step::CHORD_CAP`), plus 1e-9 mm of round-off. A model
+  of unknown fidelity lands no table. Pins: the cases "a huge chord on a
+  plane half a millimetre off" and "a chord coarser than the model was
+  meshed at" in `a_table_that_does_not_tile_or_fit_the_facets_is_dropped_at_load`.
+- **Why:** a file must not widen the check by a chord of its own. To raise
+  the model's chord, a file must also mark the model as reduced fidelity
+  (`model_fidelity`), which is then visible and which the fidelity law
+  reads.
+- **Dropped:** a limit from the bounding box (no source for a ratio); a
+  fixed maximum (no source for a number).
+- **Cost to change:** low.
+
+### The lists of the table must hold together
+
+- **Chosen:** `BrepFaces::list_check` (new, `brep_faces_check.rs`): each
+  face's edges and each edge's faces rise (sorted, no repeats, as
+  `faces_between` needs for `binary_search`); a face lists an edge exactly
+  when the edge lists the face; each face is in its body's face span and
+  each edge in its body's edge span; the body spans run in order without
+  overlap; every surface, curve, end point and tolerance is finite; every
+  direction is not zero; every radius is above zero; and every cone half
+  angle is less than a right angle. Pins: `list_check_refuses_each_fault_by_name`
+  and the list cases of the load test above.
+- **Why:** S3a will look up edges between faces. A list that is out of
+  order gives a silent miss there, and a corrupt number gives a wrong ride.
+- **Dropped:** checking this only in S3a (the table would be trusted at
+  load and wrong later).
+- **Cost to change:** low. The import builds lists that pass (the box and
+  plate round-trip pins load their tables with no note).
+
+### A `null` key is no key
+
+- **Chosen:** `"brep_faces": null` opens like a file without the key: no
+  table and no note (pin `a_null_key_opens_like_no_key`).
+- **Why:** this build never writes `null`; a hand-edited `null` says "no
+  table", not "a broken table".
+- **Cost to change:** none.
+
+### A model group row with the key is refused
+
+- **Chosen:** the key is one of the model keys that a model group row must
+  not carry, as `source_faces` is (`project/model_group_dto.rs`). Such a
+  file is refused by the group's name (pin
+  `a_model_group_row_with_the_key_is_refused_by_name`).
+- **Why:** a group holds no facets, so a table on it is a corrupt row.
+- **Cost to change:** low.
 
 ### A face id past `u32`
 

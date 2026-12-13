@@ -79,9 +79,9 @@ struct BodyDto {
     edges: [usize; 2],
 }
 
-/// The table: `ranges` are `[start, end, face]` triples (a face past
-/// `u32` does not read) (facets
-/// `start..end` came from face `face`), as in `source_faces`.
+/// The table, as in `source_faces`: `ranges` are `[start, end, face]`
+/// triples, which say that facets `start..end` came from face `face`. A
+/// face past `u32` does not read.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct BrepFacesDto {
     chord_mm: f64,
@@ -163,17 +163,39 @@ impl BrepFacesDto {
         }
     }
 
-    /// The table for a model of `facets`, or why it is dropped: the key did
-    /// not read, the ranges or ids do not tile the facets, a body span is
-    /// outside the table, or a vertex is off its face. One pass over the
-    /// facets.
-    pub fn to_table(&self, facets: &[Triangle]) -> Result<BrepFaces, String> {
+    /// The table for a model of `facets`, meshed at `model_chord_mm`, or why
+    /// it is dropped: the key did not read, the ranges or ids do not tile
+    /// the facets, a body span is outside the table, the lists do not agree
+    /// or hold a number that is not usable (`BrepFaces::list_check`), the
+    /// table states a chord coarser than the model's, or a vertex is off its
+    /// face. One pass over the facets.
+    pub fn to_table(&self, facets: &[Triangle], model_chord_mm: f64) -> Result<BrepFaces, String> {
         if let Some(why) = &self.unread {
             return Err(format!("does not read ({why})"));
         }
-        let ranges = self.ranges.iter().map(|&(start, end, face)| FacetRange { start, end, face }).collect();
-        let table = BrepFaces {
-            ranges,
+        let table = self.build();
+        if !table.tiles(facets.len()) {
+            return Err(format!("does not tile its {} facets", facets.len()));
+        }
+        let within = |r: &Range<usize>, n: usize| r.start <= r.end && r.end <= n;
+        let (nt, nf, ne) = (facets.len(), table.faces.len(), table.edges.len());
+        if !table.bodies.iter().all(|b| within(&b.facets, nt) && within(&b.faces, nf) && within(&b.edges, ne)) {
+            return Err("has a body span outside the table".to_string());
+        }
+        table.list_check().map_err(|why| format!("does not hold together ({why})"))?;
+        // The vertex check allows the table's chord: a file must not widen it
+        // past the chord its model was meshed at.
+        if table.chord_mm.is_nan() || table.chord_mm > model_chord_mm + CHORD_SLACK_MM {
+            return Err(format!("states a chord of {} mm, coarser than the {model_chord_mm} mm its model was meshed at", table.chord_mm));
+        }
+        table.vertex_check(facets).map_err(|why| format!("does not fit its facets ({why})"))?;
+        Ok(table)
+    }
+
+    /// The table the key holds, with no check.
+    fn build(&self) -> BrepFaces {
+        BrepFaces {
+            ranges: self.ranges.iter().map(|&(start, end, face)| FacetRange { start, end, face }).collect(),
             faces: self
                 .faces
                 .iter()
@@ -225,19 +247,13 @@ impl BrepFacesDto {
                 })
                 .collect(),
             chord_mm: self.chord_mm,
-        };
-        if !table.tiles(facets.len()) {
-            return Err(format!("does not tile its {} facets", facets.len()));
         }
-        let within = |r: &Range<usize>, n: usize| r.start <= r.end && r.end <= n;
-        let (nt, nf, ne) = (facets.len(), table.faces.len(), table.edges.len());
-        if !table.bodies.iter().all(|b| within(&b.facets, nt) && within(&b.faces, nf) && within(&b.edges, ne)) {
-            return Err("has a body span outside the table".to_string());
-        }
-        table.vertex_check(facets).map_err(|why| format!("does not fit its facets ({why})"))?;
-        Ok(table)
     }
 }
+
+/// The round-off a stored chord may sit above its model's chord (mm): one
+/// nanometre, as `geometry::import::step::coarse` allows.
+const CHORD_SLACK_MM: f64 = 1e-9;
 
 /// Read the key without ever refusing the file: a value that is not a table
 /// becomes a table marked unread, which the load drops with a note naming
@@ -245,6 +261,10 @@ impl BrepFacesDto {
 /// would without it).
 pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<BrepFacesDto>, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
+    // A `null` key is no key: the model opens without a table and no note.
+    if value.is_null() {
+        return Ok(None);
+    }
     Ok(Some(serde_json::from_value::<BrepFacesDto>(value).unwrap_or_else(|e| BrepFacesDto {
         unread: Some(e.to_string()),
         ..BrepFacesDto::default()
@@ -265,7 +285,12 @@ pub(super) fn collect(world: &World, entity: &Entity) -> Option<BrepFacesDto> {
 #[must_use]
 pub(super) fn land(world: &World, entity: &Entity, dto: Option<&BrepFacesDto>, owner: &str) -> Option<String> {
     let facets = model::facets_of(world, entity);
-    match dto.map(|d| d.to_table(facets.as_deref().unwrap_or(&[]))) {
+    // The chord the model's facets were made at: its recorded coarse chord,
+    // else the importer's chord cap. A model of unknown fidelity has none
+    // the table can be held to.
+    let chord = crate::model_fidelity::chord_of(world, entity).unwrap_or(crate::geometry::import::step::CHORD_CAP);
+    let unknown = crate::model_fidelity::is_unknown(chord);
+    match dto.map(|d| if unknown { Err("belongs to a model of unknown fidelity".to_string()) } else { d.to_table(facets.as_deref().unwrap_or(&[]), chord) }) {
         Some(Ok(table)) => {
             crate::brep_faces::set(world, entity, Some(&Arc::new(table)));
             None
@@ -280,3 +305,7 @@ pub(super) fn land(world: &World, entity: &Entity, dto: Option<&BrepFacesDto>, o
         }
     }
 }
+
+#[cfg(test)]
+#[path = "brep_faces_dto_tests.rs"]
+mod tests;

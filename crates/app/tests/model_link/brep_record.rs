@@ -1,11 +1,14 @@
 //! #6594 (S1b): a STEP model's B-rep face table rides the project file under
 //! the optional key `brep_faces`, with no version step. It saves and loads
-//! equal; a key that does not read, does not tile the facets or has a vertex
-//! off its face is dropped with a load note that names the model, and the
-//! file still opens; a file
-//! without the key opens as before; an older reader ignores the key; and the
-//! undo and redo of an update and of a delete keep the table the file holds.
-//! Provenance: our own pins over our own laws; the fixture is `box.step`.
+//! equal (the box and the interface plate). A key that does not read, does
+//! not tile the facets, has lists that do not agree, states a chord coarser
+//! than its model's, or has a vertex off its face is dropped with a load
+//! note that names the model, and the file still opens. A file without the
+//! key, or with a `null` key, opens as before; an older reader ignores the
+//! key; a model group row with the key is refused by name; and the undo and
+//! redo of an update and of a delete keep the table the file holds.
+//! Provenance: our own pins over our own laws; the fixtures are `box.step`
+//! and the public interface plate.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,7 +17,7 @@ use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
 use camcraft_app::brep_faces;
-use camcraft_app::commands::{DeleteEntity, DuplicateModel, History, ImportModel, UpdateModel};
+use camcraft_app::commands::{CreateModelGroup, DeleteEntity, DuplicateModel, History, ImportModel, UpdateModel};
 use camcraft_app::geometry::brep_faces::BrepFaces;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
@@ -163,7 +166,7 @@ fn a_table_that_does_not_tile_or_fit_the_facets_is_dropped_at_load() {
     let face = good["faces"][0]["surface"].clone();
     assert_eq!(face["type"], "plane", "face 0 of the box is a plane");
     let origin = face["origin"].as_array().expect("origin").iter().map(|v| v.as_f64().expect("number") + 0.5).collect::<Vec<_>>();
-    off["faces"][0]["surface"]["origin"] = json!(origin);
+    off["faces"][0]["surface"]["origin"] = json!(&origin);
     cases.push(("a plane half a millimetre off its facets", off));
     // A plane with no direction is refused, not skipped by the vertex check.
     let mut no_normal = good.clone();
@@ -172,6 +175,28 @@ fn a_table_that_does_not_tile_or_fit_the_facets_is_dropped_at_load() {
     let mut body_out = good.clone();
     body_out["bodies"][0]["facets"] = json!([0, 13]);
     cases.push(("a body span past the facets", body_out));
+    // The lists the lookups trust (`binary_search`) must rise and agree both ways.
+    let mut unsorted = good.clone();
+    let mut edges = good["faces"][0]["edges"].as_array().expect("edges").clone();
+    assert!(edges.len() > 1, "face 0 of the box has more than one edge");
+    edges.reverse();
+    unsorted["faces"][0]["edges"] = json!(edges);
+    cases.push(("a face lists its edges out of order", unsorted));
+    let mut one_way = good.clone();
+    one_way["faces"][0]["edges"].as_array_mut().expect("edges").remove(0);
+    cases.push(("an edge lists a face that does not list it", one_way));
+    let mut tol = good.clone();
+    tol["edges"][0]["tolerance"] = json!(-1.0);
+    cases.push(("an edge with a negative tolerance", tol));
+    // A file must not widen the vertex check by a chord of its own: a huge
+    // chord on a plane half a millimetre off is still dropped.
+    let mut wide = good.clone();
+    wide["chord_mm"] = json!(1.0e9);
+    wide["faces"][0]["surface"]["origin"] = json!(origin);
+    cases.push(("a huge chord on a plane half a millimetre off", wide));
+    let mut coarser = good.clone();
+    coarser["chord_mm"] = json!(good["chord_mm"].as_f64().expect("chord") * 2.0);
+    cases.push(("a chord coarser than the model was meshed at", coarser));
     for (case, bad) in cases {
         let mut d = doc.clone();
         row(&mut d, PART)["brep_faces"] = bad;
@@ -282,4 +307,33 @@ fn undo_and_redo_keep_the_table_a_file_holds() {
     history.execute(&world, DuplicateModel::new(&world, PART, Some("copy")).expect("duplicate"));
     assert!(table(&world, "copy").is_some());
     assert!(row(&mut saved(&world, "undo-4"), "copy").get("brep_faces").is_some(), "the copy saves the key");
+}
+
+#[test]
+fn a_null_key_opens_like_no_key() {
+    let (world, _history) = box_world();
+    let mut doc = saved(&world, "null");
+    row(&mut doc, PART)["brep_faces"] = Value::Null;
+    let (fresh, notes) = opened_noted(&doc);
+    assert_eq!(facet_count(&fresh, PART), Some(12), "the model opens");
+    assert!(table(&fresh, PART).is_none(), "and has no table");
+    assert_eq!(drop_notes(&notes, PART), 0, "null is no key, so no note: {notes:?}");
+}
+
+#[test]
+fn a_model_group_row_with_the_key_is_refused_by_name() {
+    let (world, mut history) = box_world();
+    history.execute(&world, CreateModelGroup::new(&world, None, &[PART.to_string()]).expect("group"));
+    let mut doc = saved(&world, "group");
+    let key = row(&mut doc, PART)["brep_faces"].clone();
+    let group = doc["entities"]
+        .as_array()
+        .and_then(|rows| rows.iter().find_map(|r| r["name"].as_str().filter(|n| n.starts_with("ModelGroup")).map(str::to_string)))
+        .expect("the group row");
+    // Without the key the file opens: the refusal below is the key's.
+    let _ = opened(&doc);
+    row(&mut doc, &group)["brep_faces"] = key;
+    let err = project::open(&new_world(), &serde_json::to_string(&doc).expect("json")).expect_err("a group row carries no table");
+    let text = err.to_string();
+    assert!(text.contains(&group) && text.contains("is a model group"), "refused by name: {text}");
 }
