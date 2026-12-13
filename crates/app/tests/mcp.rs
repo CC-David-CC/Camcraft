@@ -93,6 +93,8 @@ mod post_store;
 // #3631: a 2D Pocket tool that no position fits, warned at edit time.
 #[path = "mcp/pocket_tool_fit.rs"]
 mod pocket_tool_fit;
+#[path = "mcp/pocket_rest_edit.rs"]
+mod pocket_rest_edit;
 // #5182: an opening through a pocket floor is not an island.
 #[path = "mcp/pocket_floor_holes.rs"]
 mod pocket_floor_holes;
