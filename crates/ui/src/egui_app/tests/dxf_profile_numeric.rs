@@ -38,8 +38,6 @@ fn place_profile_commits_pending_numeric_text_on_direct_click() {
     h.run();
     h.hover_at(h.get_by_label("Place profile").rect().center());
     h.run_steps(20);
-    eprintln!("DBGP0 {:?}", h.get_by_label("Place profile").rect());
-    { let c = h.get_by_label("Place profile").rect().center(); h.hover_at(c); for i in 0..4 { h.run_steps(1); eprintln!("DBGP{i} {:?}", h.get_by_label("Place profile").rect()); } }
     h.get_by_label("Place profile").click();
     h.run();
     assert_eq!(at(&h), Some((1.5, 0.0, 0.0)), "Place profile uses the pending text");
