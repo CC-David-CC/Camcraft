@@ -60,6 +60,7 @@ mod contour_avoid_emit;
 mod contour_avoid_open;
 mod contour_avoid_piece;
 mod contour_avoid_whole;
+mod contour_parts;
 mod contour_region;
 mod contour_finish;
 mod contour_auto;
@@ -225,6 +226,7 @@ pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
 };
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
+pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
 pub use contour_finish::{
