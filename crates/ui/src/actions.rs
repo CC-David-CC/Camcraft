@@ -447,6 +447,16 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     state.ui_target = UiTarget::Operation(name);
 }
 
+/// Regenerate the Stale operations in one undo unit (#6827).
+pub(crate) fn regenerate_stale(state: &mut State) {
+    state.pending.push_back(CommandKind::RegenerateAll);
+}
+
+/// Regenerate every operation, fresh or stale, in one undo unit (#6827).
+pub(crate) fn regenerate_all(state: &mut State) {
+    state.pending.push_back(CommandKind::RegenerateProgram);
+}
+
 /// Generate the selected operation, if any - surfaces gate the menu item
 /// on the same question. Routes through the same arm as the pane button,
 /// so a visible dirty draft is applied before generating from here too.

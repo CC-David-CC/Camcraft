@@ -222,3 +222,18 @@ fn regenerate_all_reports_each_refused_operation_by_name() {
     assert_eq!(cache(st), before);
     assert_eq!(status(st, "Contour2"), OpStatus::Never);
 }
+
+#[test]
+fn regenerate_all_is_queued_not_run_mid_frame_and_retires_an_old_refusal() {
+    let mut shell = ShellUi::seeded();
+    let st = &mut shell.state;
+    st.gen_jobs.background = false;
+    st.refuse(crate::state::ErrorScope::Operation, "an old refusal".into());
+    let before = st.history.done_len();
+    panes::run_cmd(Cmd::RegenerateAll, st);
+    assert_eq!(st.history.done_len(), before, "nothing runs mid-frame");
+    assert_eq!(st.pending.iter().filter(|c| matches!(c, CommandKind::RegenerateProgram)).count(), 1);
+    st.settle();
+    assert_eq!(st.history.done_len(), before + 1);
+    assert!(st.feedback.is_none(), "{:?}", st.feedback);
+}

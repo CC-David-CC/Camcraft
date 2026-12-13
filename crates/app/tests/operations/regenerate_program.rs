@@ -166,3 +166,147 @@ fn an_empty_program_has_no_work_or_refusals() {
     assert_eq!(cmd.regenerated(), 0);
     assert!(cmd.refusals().is_empty());
 }
+
+/// Everything `still_current` must leave alone, for every operation.
+fn program_state(world: &World, names: &[&str]) -> Vec<(Option<Operation>, Option<operation::GenFailure>, Option<Toolpath>)> {
+    names
+        .iter()
+        .map(|name| {
+            let e = model::find_by_name(world, name);
+            (
+                e.as_ref().and_then(|e| model::operation_of(world, e)),
+                e.as_ref().and_then(|e| operation::failure_of(world, e)),
+                e.as_ref().and_then(|e| model::toolpath_of(world, e)),
+            )
+        })
+        .collect()
+}
+
+fn swap_for_blade(world: &World, history: &mut History) {
+    history.execute(world, DeleteEntity::new(world, "EM-0400-2FL").expect("delete mill"));
+    let blade = AddTool::new(world, "EM-0400-2FL", catalog_tool("GT-0200"));
+    history.execute(world, blade.expect("replace tool"));
+}
+
+fn restore_mill(world: &World, history: &mut History) {
+    history.execute(world, DeleteEntity::new(world, "EM-0400-2FL").expect("delete blade"));
+    add_tool(world, history, "EM-0400-2FL");
+}
+
+#[test]
+fn a_failure_that_landed_earlier_is_checked_and_never_written_into_the_world() {
+    let (world, mut history) = face_world();
+    add_tool(&world, &mut history, "EM-0600-4FL");
+    add_face(&world, &mut history, "Face2", "EM-0600-4FL");
+    swap_for_blade(&world, &mut history);
+
+    let mut batch = ProgramBatch::new(&world);
+    let first = batch.next_round(&world).expect("Face1 round");
+    batch.land(&world, first.finish());
+    let second = batch.next_round(&world).expect("Face2 round").finish();
+    assert!(batch.still_current(&world, &second), "nothing changed yet");
+
+    // The user fixes Face1 while the second round runs.
+    restore_mill(&world, &mut history);
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate Face1"));
+    assert_eq!(status(&world, "Face1"), OpStatus::Ok);
+    let fixed = program_state(&world, &["Face1", "Face2"]);
+
+    assert!(!batch.still_current(&world, &second), "the landed failure is old");
+    assert_eq!(program_state(&world, &["Face1", "Face2"]), fixed, "the check writes nothing");
+    assert_eq!(status(&world, "Face1"), OpStatus::Ok);
+}
+
+#[test]
+fn a_deleted_operation_with_incomplete_inputs_is_never_current() {
+    let (world, mut history) = face_world();
+    history.execute(&world, DeleteEntity::new(&world, "EM-0400-2FL").expect("delete tool"));
+    let mut batch = ProgramBatch::new(&world);
+    let round = batch.next_round(&world).expect("round").finish();
+    assert!(batch.still_current(&world, &round), "same world");
+
+    history.execute(&world, DeleteEntity::new(&world, "Face1").expect("delete op"));
+    assert!(!batch.still_current(&world, &round), "Face1 is gone");
+    assert!(history.undo(&world));
+    assert!(batch.still_current(&world, &round), "undo put back the same operation");
+}
+
+#[test]
+fn a_recreated_operation_of_the_same_name_is_not_the_one_that_was_staged() {
+    let (world, mut history) = face_world();
+    history.execute(&world, DeleteEntity::new(&world, "EM-0400-2FL").expect("delete tool"));
+    let mut batch = ProgramBatch::new(&world);
+    let round = batch.next_round(&world).expect("round").finish();
+    history.execute(&world, DeleteEntity::new(&world, "Face1").expect("delete op"));
+    let mut params = face_params();
+    if let OpParams::Face { feed, .. } = &mut params {
+        *feed = 900.0;
+    }
+    let op = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params);
+    history.execute(&world, op.expect("recreate"));
+    assert!(!batch.still_current(&world, &round), "other parameters, same name");
+}
+
+#[test]
+fn a_deleted_operation_stales_a_staged_path_and_a_landed_one() {
+    let (world, mut history) = face_world();
+    add_face(&world, &mut history, "Face2", "EM-0400-2FL");
+    let mut batch = ProgramBatch::new(&world);
+    let first = batch.next_round(&world).expect("Face1");
+    batch.land(&world, first.finish());
+    let second = batch.next_round(&world).expect("Face2").finish();
+    assert!(batch.still_current(&world, &second));
+
+    history.execute(&world, DeleteEntity::new(&world, "Face2").expect("delete round op"));
+    assert!(!batch.still_current(&world, &second), "the round's operation is gone");
+    assert!(history.undo(&world));
+    assert!(batch.still_current(&world, &second));
+    history.execute(&world, DeleteEntity::new(&world, "Face1").expect("delete landed op"));
+    assert!(!batch.still_current(&world, &second), "a landed operation is gone");
+}
+
+#[test]
+fn a_landed_round_is_stale_when_only_its_own_inputs_changed() {
+    let (world, mut history) = face_world();
+    add_tool(&world, &mut history, "EM-0600-4FL");
+    add_face(&world, &mut history, "Face2", "EM-0600-4FL");
+    let mut batch = ProgramBatch::new(&world);
+    let first = batch.next_round(&world).expect("Face1");
+    batch.land(&world, first.finish());
+    let second = batch.next_round(&world).expect("Face2").finish();
+    assert!(batch.still_current(&world, &second));
+
+    // Only Face1 reads this tool; its operation and cache are unchanged.
+    history.execute(&world, DeleteEntity::new(&world, "EM-0400-2FL").expect("delete tool"));
+    let mut tool = catalog_tool("EM-0400-2FL");
+    tool.diameter = 5.0;
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("changed tool"));
+    assert!(!batch.still_current(&world, &second), "Face1 would be written with the old tool");
+}
+
+#[test]
+fn a_stale_check_leaves_the_world_as_it_found_it_after_a_cancel() {
+    let (world, mut history) = face_world();
+    add_tool(&world, &mut history, "EM-0600-4FL");
+    add_face(&world, &mut history, "Face2", "EM-0600-4FL");
+    add_face(&world, &mut history, "Face3", "EM-0600-4FL");
+    let mut batch = ProgramBatch::new(&world);
+    for _ in 0..2 {
+        let round = batch.next_round(&world).expect("round");
+        batch.land(&world, round.finish());
+    }
+    let third = batch.next_round(&world).expect("Face3").finish();
+    // Face3 changes: the check applied Face1 and Face2 before it saw that.
+    let mut params = face_params();
+    if let OpParams::Face { feed, .. } = &mut params {
+        *feed = 800.0;
+    }
+    let edit = EditOperationParams::new(&world, "Face3", params);
+    history.execute(&world, edit.expect("edit"));
+    let names = ["Face1", "Face2", "Face3"];
+    let before = program_state(&world, &names);
+    assert!(!batch.still_current(&world, &third));
+    assert_eq!(program_state(&world, &names), before, "applied part was undone");
+    drop(batch);
+    assert_eq!(program_state(&world, &names), before, "cancel writes nothing");
+}

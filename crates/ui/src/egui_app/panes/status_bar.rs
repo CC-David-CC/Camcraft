@@ -3,7 +3,7 @@
 
 use egui::{Rect, RichText, Sense, Ui};
 
-use crate::state::{CommandKind, State};
+use crate::state::State;
 
 use crate::egui_app::icons::IconSet;
 use crate::egui_app::theme::Tokens;
@@ -45,7 +45,7 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
             if stale > 0 {
                 let button = ui.button(format!("Regenerate all stale ({stale})"));
                 if button.clicked() {
-                    state.pending.push_back(CommandKind::RegenerateAll);
+                    crate::actions::regenerate_stale(state);
                 }
             }
         });
