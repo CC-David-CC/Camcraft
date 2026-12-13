@@ -37,7 +37,7 @@ fn place_profile_commits_pending_numeric_text_on_direct_click() {
     h.get_by_label("Place profile").scroll_to_me();
     h.run();
     h.hover_at(h.get_by_label("Place profile").rect().center());
-    h.run_steps(4);
+    h.run_steps(20);
     h.get_by_label("Place profile").click();
     h.run();
     assert_eq!(at(&h), Some((1.5, 0.0, 0.0)), "Place profile uses the pending text");

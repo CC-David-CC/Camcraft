@@ -216,7 +216,7 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
     // The pane shows its scroll bar once the pointer is over it, which
     // narrows the rows: settle in that state before a rect is read.
     h.hover_at(rect.center());
-    h.run_steps(4);
+    h.run_steps(20);
     assert_inside(&h, rect, "Quarter-turns about world axes");
     for label in TURN_BUTTONS {
         let node = h.get_by_label(label);
@@ -224,10 +224,6 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
         assert!(!node.accesskit_node().is_disabled(), "{label} is enabled");
         assert_inside(&h, rect, label);
     }
-    h.get_by_label("Turn Z+").scroll_to_me();
-    h.run_steps(2);
-    eprintln!("DBG0 {:?}", h.get_by_label("Turn Z+").rect());
-    { let c = h.get_by_label("Turn Z+").rect().center(); h.hover_at(c); h.run_steps(1); eprintln!("DBG1 {:?} {:?}", h.get_by_label("Turn Z+").rect(), h.get_by_label("Add built-in vise…").rect()); h.run_steps(1); eprintln!("DBG2 {:?}", h.get_by_label("Turn Z+").rect()); }
     h.get_by_label("Turn Z+").click();
     h.run_steps(1);
     assert!(

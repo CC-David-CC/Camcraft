@@ -96,7 +96,7 @@ fn a_centre_click_on_edit_opens_the_tool_after_a_scroll_across() {
     harness.run_steps(10);
     // The scroll bar shows under the pointer and narrows the rows: settle in that state.
     harness.hover_at(leaf.center());
-    harness.run_steps(4);
+    harness.run_steps(20);
     let r = edit(&harness);
     assert!(leaf.contains_rect(r), "Edit {r:?} is in reach inside the leaf {leaf:?}");
     harness.hover_at(r.center());
