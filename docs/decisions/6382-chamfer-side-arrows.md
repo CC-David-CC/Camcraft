@@ -17,6 +17,19 @@ strokes of the existing marks pass, not a new render pass.
 pick-highlight cache. The key is the selection outline's cache id and the
 verdict. A still frame only projects them (test pins zero builds).
 
+**Flat rings only.** A ring draws arrows only when all its points share one
+Z (a horizontal ring). The arrow is built in the XY plane, so on a tilted
+ring it could point to the wrong side of the true ring plane. A wrong side
+mark is worse than none: a tilted ring draws nothing, and the page note
+still names the side.
+
+**Frame cost, stated exactly.** The verdict is read by borrowing the
+operation in place (`model::with_operation`), then the selection memo. A
+still frame builds no arrows and walks no selection. It does pay the memo
+hit and the selection outline's key read, as the properties note and the
+outline already do each frame; a counting-allocator pin holds the draw path
+to that floor.
+
 **Dropped.** A tint of the ring: it would hide the pick colour and fails
 for colour-vision modes. A text label in the viewport: the page note keeps
 the words. Arrows for 2D Contour Auto: the issue names the Chamfer; the
