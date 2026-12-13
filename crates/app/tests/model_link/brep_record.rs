@@ -91,6 +91,21 @@ fn the_table_saves_and_loads_equal() {
     assert_eq!(saved(&fresh, "equal-again")["entities"], doc["entities"], "a second save writes the same rows");
 }
 
+/// The public interface plate (cylinders; 117k facets, `mcp::model_brep`) is the model
+/// the table is for: its table must pass the load check, not only the box.
+#[test]
+fn the_interface_plate_table_saves_and_loads_equal() {
+    let world = new_world();
+    let mut history = History::default();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
+    history.execute(&world, ImportModel::new(&path).expect("the plate imports").renamed(PART));
+    let original = table(&world, PART).expect("the import landed a table");
+    let doc = saved(&world, "plate");
+    let (fresh, notes) = opened_noted(&doc);
+    assert_eq!(drop_notes(&notes, PART), 0, "the plate's table passes the load check: {notes:?}");
+    assert_eq!(*table(&fresh, PART).expect("the table loads"), *original, "the loaded table equals the saved table");
+}
+
 #[test]
 fn a_key_that_does_not_read_is_dropped_and_the_file_opens() {
     let (world, _history) = box_world();
