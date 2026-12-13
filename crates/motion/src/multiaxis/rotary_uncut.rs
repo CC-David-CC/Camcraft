@@ -54,7 +54,8 @@ pub(super) fn recess(
     // The largest station offset of the cover ray: far past `ray_hit`'s
     // edge tolerance. The offset of each vertex is also at most a quarter
     // of the station extent of its own facets, so the ray stays inside
-    // the feature of that vertex, however long the bar (#6381 review).
+    // the feature of that vertex, however long the bar, and its own walls
+    // keep it under the floor ([`local_side`], #6381 review).
     let side_max = (span * 1e-6).max(1e-6);
     let floor = rho_max - STOCK_BESIDE_MM;
     let local = |q: Point3| {
@@ -68,7 +69,7 @@ pub(super) fn recess(
         (v, w)
     };
     let bins = Bins::new(facets, &local);
-    let extent = local_extent(facets, &local);
+    let local_side = local_side(facets, &local, axis_dir, floor);
     facets.iter().flat_map(|t| [t.a, t.b, t.c]).any(|q| {
         let (v, w) = local(q);
         if v <= v_lo + inset || v >= v_hi - inset {
@@ -78,9 +79,9 @@ pub(super) fn recess(
         if rho.is_nan() || rho >= floor || rho <= 1e-12 {
             return false;
         }
-        let side = extent
+        let side = local_side
             .get(&key(q))
-            .map_or(side_max, |&e| (0.25 * e).min(side_max));
+            .map_or(side_max, |&s| s.min(side_max));
         // A feature too small to put a ray beside its vertex cannot be
         // judged: it counts as open, so the stock refuses by name.
         if !(side.is_finite() && side > (v.abs().max(span)) * 1e-12) {
@@ -129,12 +130,20 @@ fn key(q: Point3) -> [u64; 3] {
     [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]
 }
 
-/// For each vertex, the smallest positive station extent of the facets
-/// that have it. A vertex whose facets all lie in one station (a shoulder
-/// face) has no entry.
-fn local_extent(
+/// For each vertex under `floor`, the largest station offset of its cover
+/// ray that its own facets allow: a quarter of each facet's station
+/// extent, so the ray stays inside the feature, and half of the vertex's
+/// clearance under the floor over the facet's rise per station on the
+/// vertex's meridian, so a sloping wall at the ray still reads under the
+/// floor however shallow or narrow the groove (#6381 review). A facet
+/// that rises with no station run gives 0, and the vertex refuses. A
+/// vertex whose facets all lie in one station (a shoulder face) has no
+/// entry.
+fn local_side(
     facets: &[Triangle],
     local: &dyn Fn(Point3) -> (f64, Point3),
+    axis_dir: Point3,
+    floor: f64,
 ) -> HashMap<[u64; 3], f64> {
     let mut out: HashMap<[u64; 3], f64> = HashMap::new();
     for t in facets {
@@ -143,8 +152,30 @@ fn local_extent(
         if !(e.is_finite() && e > 0.0) {
             continue;
         }
+        let n = (t.b - t.a).cross(t.c - t.a);
+        let nn = n.dot(n).sqrt();
+        if !(nn.is_finite() && nn > 0.0) {
+            continue;
+        }
+        let along = n.dot(axis_dir).abs() / nn;
         for q in [t.a, t.b, t.c] {
-            out.entry(key(q)).and_modify(|m| *m = m.min(e)).or_insert(e);
+            let (_, w) = local(q);
+            let rho = w.dot(w).sqrt();
+            let clear = floor - rho;
+            if !(clear.is_finite() && clear > 0.0 && rho > 1e-12) {
+                continue;
+            }
+            // The facet's rise per station on q's meridian plane is
+            // |n.axis| / |n.dir|. A facet flat along the axis does not rise.
+            let across = (n.dot(w) / (nn * rho)).abs();
+            let s = if along <= 1e-12 {
+                0.25 * e
+            } else if across <= 1e-12 {
+                0.0
+            } else {
+                (0.25 * e).min(0.5 * clear * across / along)
+            };
+            out.entry(key(q)).and_modify(|m| *m = m.min(s)).or_insert(s);
         }
     }
     out

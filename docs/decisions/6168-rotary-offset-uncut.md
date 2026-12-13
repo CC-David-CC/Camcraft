@@ -122,7 +122,24 @@
    24 mm and 2,400 mm, groove 0.001 mm and 0.1 mm). Dropped: a fixed
    absolute offset (a groove narrower than it reopens the same hole);
    a ray on the vertex station itself (the square-groove rim case of
-   item 7's review).
+   item 7's review). Item 9 renames the pin.
+
+9. *Shallow V-groove (review of PR #6381, 2026-12-13).* Inside the
+   feature was not enough: a 0.06 mm deep, 0.001 mm wide V-groove on a
+   2,400 mm bar read ok, because the steep wall at the ray's offset
+   rose over the cover floor. The offset of each vertex is now also at
+   most half of its clearance under the floor divided by each own
+   facet's rise per station on the vertex's meridian (`|n.axis| /
+   |n.dir|`). So a sloping wall at the ray stays under the floor, for
+   each depth, width and bar length. A facet that rises with no station
+   run gives offset 0, and the vertex refuses. Pinned:
+   `rotary_uncut_v::a_v_groove_is_refused_for_each_depth_width_and_bar_length`
+   (floor r3.1 and r4.94, groove 0.001 and 0.1 mm, bar 24 and 2,400
+   mm); with the clearance bound removed it goes red. The V-groove
+   tests moved to `rotary_uncut_v.rs` (400-line files). Dropped: halving
+   the offset until the cover fails (many more rays for each covered
+   bore vertex); refusing each vertex under a steep facet (refuses the
+   covered V-bore).
 
 **Why.** A result that leaves the stock cylinder standing at every
 level beside the model must not read ok (Prime Directive). #6156

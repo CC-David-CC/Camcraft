@@ -20,7 +20,7 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
-fn params(tool: f64) -> Pocket3DParams {
+pub(super) fn params(tool: f64) -> Pocket3DParams {
     Pocket3DParams {
         pass_start: Default::default(),
         links: camcraft_motion::links::Links::ROUGH3D,
@@ -42,7 +42,7 @@ fn params(tool: f64) -> Pocket3DParams {
     }
 }
 
-fn control() -> AxisControl {
+pub(super) fn control() -> AxisControl {
     AxisControl {
         lead_deg: 0.0,
         lag_deg: 0.0,
@@ -50,7 +50,7 @@ fn control() -> AxisControl {
     }
 }
 
-fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
+pub(super) fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     let v = |j: usize, r: f64, z: f64| {
         let th = TAU * j as f64 / n_circ as f64;
         p3(r * th.cos(), r * th.sin(), z)
@@ -135,7 +135,7 @@ fn wide() -> Vec<Triangle> {
 }
 
 /// Vertices at radius `rho` about Z. The wrap reads only that radius.
-fn stock_at(rho: f64) -> Vec<Triangle> {
+pub(super) fn stock_at(rho: f64) -> Vec<Triangle> {
     let p = |th: f64, z: f64| p3(rho * th.cos(), rho * th.sin(), z);
     (0..8)
         .map(|j| {
@@ -147,7 +147,7 @@ fn stock_at(rho: f64) -> Vec<Triangle> {
 }
 
 /// The refusal names Rotary Offset (#4967), then the ladder's words.
-fn refused(err: &GenError) -> bool {
+pub(super) fn refused(err: &GenError) -> bool {
     let msg = err.to_string();
     let tail = NO_LEVEL_ON_MODEL
         .strip_prefix("3D Pocket")
@@ -337,87 +337,6 @@ fn a_square_walled_narrow_groove_on_a_tube_is_refused() {
     )
     .expect_err("the outer square groove stands uncut whatever the bore is");
     assert!(refused(&err), "{err}");
-}
-
-/// Skin r5 with a V-groove between `v0` and `v1`, its single floor
-/// station at (`floor_r`, `vf`). Each sloping wall has an outer-radius
-/// vertex, so it is not a cover of the floor (#6381 review).
-fn v_groove(n_circ: usize, v0: f64, (floor_r, vf): (f64, f64), v1: f64) -> Vec<Triangle> {
-    revolve(
-        n_circ,
-        &[
-            (0.0, 0.0),
-            (5.0, 0.0),
-            (5.0, v0),
-            (floor_r, vf),
-            (5.0, v1),
-            (5.0, 24.0),
-            (0.0, 24.0),
-        ],
-    )
-}
-
-#[test]
-fn a_narrow_v_groove_is_refused() {
-    let part = v_groove(16, 10.0, (3.1, 10.15), 10.3);
-    let err = rotary_offset_in(&part, Some(&stock_at(8.0)), &params(8.0), &control())
-        .expect_err("stock stands in the narrow V-groove");
-    assert!(refused(&err), "{err}");
-    assert!(err.ghost().is_some(), "the moves ride the refusal: {err}");
-}
-
-#[test]
-fn an_asymmetric_or_wider_v_groove_is_refused() {
-    for (n, v0, floor, v1) in [
-        (16, 10.0, (3.0, 10.05), 10.4),
-        (64, 10.0, (3.0, 10.05), 10.4),
-        (16, 9.5, (2.5, 10.0), 10.5),
-        (32, 9.0, (3.5, 10.6), 11.0),
-    ] {
-        let err = rotary_offset_in(
-            &v_groove(n, v0, floor, v1),
-            Some(&stock_at(8.0)),
-            &params(8.0),
-            &control(),
-        )
-        .expect_err("stock stands in the V-groove");
-        assert!(refused(&err), "{n} segments, V {v0}..{v1}: {err}");
-    }
-}
-
-/// The refusal of a V-groove is local: it does not depend on the length
-/// of the bar around it (#6381 review). The cover ray of a floor vertex
-/// stays inside the groove for each groove width and each bar length.
-#[test]
-fn a_v_groove_is_refused_for_each_bar_length_and_groove_width() {
-    for span in [24.0, 2400.0] {
-        for width in [0.001, 0.1] {
-            let part = revolve(
-                16,
-                &[
-                    (0.0, 0.0),
-                    (5.0, 0.0),
-                    (5.0, 10.0),
-                    (3.1, 10.0 + width / 2.0),
-                    (5.0, 10.0 + width),
-                    (5.0, span),
-                    (0.0, span),
-                ],
-            );
-            let mut p = params(8.0);
-            p.top_z = span;
-            let err = match rotary_offset_in(&part, Some(&stock_at(8.0)), &p, &control()) {
-                Ok(path) => panic!(
-                    "bar {span}, groove {width}: stock stands in the V-groove, \
-                     but Ok with {} moves",
-                    path.moves.len()
-                ),
-                Err(e) => e,
-            };
-            assert!(refused(&err), "bar {span}, groove {width}: {err}");
-            assert!(err.ghost().is_some(), "bar {span}, groove {width}: {err}");
-        }
-    }
 }
 
 #[test]
