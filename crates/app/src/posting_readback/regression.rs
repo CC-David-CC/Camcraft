@@ -73,7 +73,7 @@ fn shipped_post_cache_uses_the_registry_even_with_a_frame_fixture() {
     with_frame_fixture(|_| {
         let fixture = posting::builtin_post_text(KLARTEXT).expect("fixture script");
         assert_ne!(fixture, real_script);
-        let shipped = crate::posting_files::shipped_posts().expect("shipped post registry");
+        let shipped = posting::shipped_posts().expect("shipped post registry");
         assert!(shipped.contains(&(KLARTEXT, real_script)));
     });
 }
