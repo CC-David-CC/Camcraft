@@ -76,8 +76,8 @@ use flecs_ecs::prelude::World;
 /// What the program in front of one operation contributes: the grid it
 /// leaves standing (`None` when nothing before it has cut, so no mask
 /// is needed) and the digest of everything the mask depends on
-/// (`None` when there are no predecessors at all - the first-operation
-/// case, whose stamp must not churn).
+/// (`None` when no predecessor has cut - the first-operation case and
+/// #6551's uncut ones ahead, whose stamps must not churn).
 pub struct PriorState {
     pub grid: Option<Dexel>,
     pub digest: Option<u64>,
