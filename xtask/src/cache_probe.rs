@@ -277,3 +277,8 @@ pub fn run_gate_cargo(step_name: &str, mut call: CargoCall<'_>) -> Result<CargoO
         );
     })
 }
+
+// The retry tests are their own file: `main.rs` is at its line budget (400-line files).
+#[cfg(test)]
+#[path = "cache_retry_tests.rs"]
+mod cache_retry_tests;
