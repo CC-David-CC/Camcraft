@@ -1,7 +1,7 @@
 //! Provenance: original floor and mouth classification by segment-triangle intersections, for #2601.
 
 use super::cylinder::{coord, hypot, ray_hit, vkey};
-use super::recognize::{set, Found, FIT_TOL, SPAN_MIN};
+use super::recognize::{set, Found, FIT_TOL};
 use crate::geometry::{Point3, Triangle};
 use std::collections::{HashMap, HashSet};
 
@@ -84,17 +84,30 @@ pub(super) fn caps(
             }
         }
         // A drill point is not a planar patch: its facets leave the
-        // end plane and meet inside the bore. An open mouth and a
+        // end plane and stay inside the bore. An open mouth and a
         // countersink that flares outward do not.
         point_closes(tris, (along, u, v), f, end, sign)
     };
     (capped(f.smin, -1.0), capped(f.smax, 1.0))
 }
 
-/// A cone fan from this end's rim to a vertex inside the bore, past
-/// the end plane, and covering most of the compass. The axial limit
-/// is a few radii: a 60° point is under two radii long, and a face
-/// far past the rim is not this bore's point.
+/// Bearings of the cap probes, as fractions of the radius. All sit
+/// half a radius off the axis, where the planar floor probe sits, on
+/// the 3-4-5 bearing and its quarter turns. None is a rational
+/// fraction of the turn, so no probe rides a fan seam.
+const CAP_PROBES: [(f64, f64); 4] = [(0.4, 0.3), (-0.3, 0.4), (-0.4, -0.3), (0.3, -0.4)];
+
+/// One cap rule for a floor that leaves the end plane: a drill
+/// point, a dome, a frustum. It reads the surface, not the mesh. A
+/// probe along the axis from inside the bore meets, past this end, a
+/// facet that lies wholly inside the bore's own cylinder. How the
+/// surface is cut into facets, and which facets touch the rim, does
+/// not change the verdict. One probe that hits is enough: an uneven
+/// or partial cap reads closed, the side that never drills through
+/// it. The axial limit is a few radii: a 60° point is under two
+/// radii long, and a face far past the rim is not this bore's floor.
+/// A facet with a vertex outside the cylinder is a surface that
+/// crosses the bore or flares out of it, as before.
 fn point_closes(
     tris: &[Triangle],
     (along, u, v): (usize, usize, usize),
@@ -102,40 +115,27 @@ fn point_closes(
     end: f64,
     sign: f64,
 ) -> bool {
-    let on_rim = |p: Point3| {
-        (coord(p, along) - end).abs() <= 1e-6
-            && (hypot(coord(p, u) - f.cu, coord(p, v) - f.cv) - f.rad).abs() <= FIT_TOL
-    };
-    let tip = |p: Point3| {
-        let s = coord(p, along);
+    let past = |p: Point3| (coord(p, along) - end) * sign;
+    let in_cap = |p: Point3| {
         let radial = hypot(coord(p, u) - f.cu, coord(p, v) - f.cv);
-        (s - end) * sign > 1e-6 && (s - end).abs() <= f.rad * 4.0 && radial < f.rad - FIT_TOL
+        past(p) >= -1e-6 && past(p) <= f.rad * 4.0 && radial <= f.rad + FIT_TOL
     };
-    let mut angs = Vec::new();
-    for t in tris {
-        let vs = [t.a, t.b, t.c];
-        let mut rim = Vec::new();
-        let mut has_tip = false;
-        for p in vs {
-            if on_rim(p) {
-                rim.push((coord(p, v) - f.cv).atan2(coord(p, u) - f.cu));
-            } else if tip(p) {
-                has_tip = true;
-            }
-        }
-        if has_tip && rim.len() >= 2 {
-            angs.extend(rim);
-        }
-    }
-    if angs.len() < 4 {
-        return false;
-    }
-    angs.sort_by(|a, b| a.total_cmp(b));
-    let mut max_gap = angs[0] + std::f64::consts::TAU - angs[angs.len() - 1];
-    for w in angs.windows(2) {
-        max_gap = max_gap.max(w[1] - w[0]);
-    }
-    std::f64::consts::TAU - max_gap > SPAN_MIN
+    let cap: Vec<&Triangle> = tris
+        .iter()
+        .filter(|t| {
+            let vs = [t.a, t.b, t.c];
+            vs.into_iter().all(in_cap) && vs.into_iter().any(|p| past(p) > 1e-6)
+        })
+        .collect();
+    let mut dir = Point3::new(0.0, 0.0, 0.0);
+    set(&mut dir, along, sign);
+    CAP_PROBES.iter().any(|&(pu, pv)| {
+        let mut o = Point3::new(0.0, 0.0, 0.0);
+        set(&mut o, along, (f.smin + f.smax) * 0.5);
+        set(&mut o, u, f.cu + f.rad * pu);
+        set(&mut o, v, f.cv + f.rad * pv);
+        cap.iter().any(|t| ray_hit(o, dir, t))
+    })
 }
 
 /// Parity ray for the radial through-law: from a point halfway
