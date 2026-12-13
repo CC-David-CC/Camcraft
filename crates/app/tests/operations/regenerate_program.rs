@@ -1,7 +1,7 @@
 //! #6827: whole-program regeneration, using the project's own operation and history fixtures.
 
 use super::*;
-use camcraft_app::commands::{ProgramBatch, RecordGenerationFailure, RegenerateProgram};
+use camcraft_app::commands::{FinishedProgramRound, ProgramBatch, RecordGenerationFailure, RegenerateProgram};
 
 fn add_face(world: &World, history: &mut History, name: &str, tool: &str) {
     let op = CreateOperation::new(world, name, tool, SrcRef::Stock, face_params());
@@ -193,17 +193,26 @@ fn restore_mill(world: &World, history: &mut History) {
     add_tool(world, history, "EM-0400-2FL");
 }
 
-#[test]
-fn a_failure_that_landed_earlier_is_checked_and_never_written_into_the_world() {
+/// Face1 lands; Face2 is refused for a missing tool, so its own reads cannot
+/// change when Face1 does: only the check of the landed round can notice.
+fn landed_then_refused(blade: bool) -> (World, History, ProgramBatch, FinishedProgramRound) {
     let (world, mut history) = face_world();
     add_tool(&world, &mut history, "EM-0600-4FL");
     add_face(&world, &mut history, "Face2", "EM-0600-4FL");
-    swap_for_blade(&world, &mut history);
-
+    history.execute(&world, DeleteEntity::new(&world, "EM-0600-4FL").expect("delete tool"));
+    if blade {
+        swap_for_blade(&world, &mut history);
+    }
     let mut batch = ProgramBatch::new(&world);
     let first = batch.next_round(&world).expect("Face1 round");
     batch.land(&world, first.finish());
     let second = batch.next_round(&world).expect("Face2 round").finish();
+    (world, history, batch, second)
+}
+
+#[test]
+fn a_failure_that_landed_earlier_is_checked_and_never_written_into_the_world() {
+    let (world, mut history, batch, second) = landed_then_refused(true);
     assert!(batch.still_current(&world, &second), "nothing changed yet");
 
     // The user fixes Face1 while the second round runs.
@@ -264,7 +273,15 @@ fn a_recreated_operation_of_the_same_name_is_not_the_one_that_was_staged() {
 }
 
 #[test]
-fn a_deleted_operation_stales_a_staged_path_and_a_landed_one() {
+fn a_deleted_landed_operation_makes_the_batch_stale() {
+    let (world, mut history, batch, second) = landed_then_refused(false);
+    assert!(batch.still_current(&world, &second));
+    history.execute(&world, DeleteEntity::new(&world, "Face1").expect("delete landed op"));
+    assert!(!batch.still_current(&world, &second), "a landed operation is gone");
+}
+
+#[test]
+fn a_deleted_staged_path_operation_makes_the_batch_stale() {
     let (world, mut history) = face_world();
     add_face(&world, &mut history, "Face2", "EM-0400-2FL");
     let mut batch = ProgramBatch::new(&world);
@@ -272,26 +289,16 @@ fn a_deleted_operation_stales_a_staged_path_and_a_landed_one() {
     batch.land(&world, first.finish());
     let second = batch.next_round(&world).expect("Face2").finish();
     assert!(batch.still_current(&world, &second));
-
     history.execute(&world, DeleteEntity::new(&world, "Face2").expect("delete round op"));
     assert!(!batch.still_current(&world, &second), "the round's operation is gone");
     assert!(history.undo(&world));
-    assert!(batch.still_current(&world, &second));
-    history.execute(&world, DeleteEntity::new(&world, "Face1").expect("delete landed op"));
-    assert!(!batch.still_current(&world, &second), "a landed operation is gone");
+    assert!(batch.still_current(&world, &second), "undo put back the same operation");
 }
 
 #[test]
 fn a_landed_round_is_stale_when_only_its_own_inputs_changed() {
-    let (world, mut history) = face_world();
-    add_tool(&world, &mut history, "EM-0600-4FL");
-    add_face(&world, &mut history, "Face2", "EM-0600-4FL");
-    let mut batch = ProgramBatch::new(&world);
-    let first = batch.next_round(&world).expect("Face1");
-    batch.land(&world, first.finish());
-    let second = batch.next_round(&world).expect("Face2").finish();
+    let (world, mut history, batch, second) = landed_then_refused(false);
     assert!(batch.still_current(&world, &second));
-
     // Only Face1 reads this tool; its operation and cache are unchanged.
     let mut tool = catalog_tool("EM-0400-2FL");
     tool.diameter = 5.0;
