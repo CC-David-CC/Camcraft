@@ -28,7 +28,7 @@ fn drill_page() -> Harness<'static, State> {
     for (name, tool) in camcraft_app::tools::catalog() {
         st.history.execute(&st.world, AddTool::new(&st.world, name, tool).expect("tool"));
     }
-    let tool = operation::tool_gate::fitting_tools(&st.world, &KindInfo::ALL[kind("Drill")]).last().cloned().expect("a drill");
+    let tool = operation::tool_gate::fitting_tools(&st.world, &KindInfo::ALL[kind("Drill")]).into_iter().find(|t| t == "DR-0600").expect("DR-0600 fits a drill");
     let mut params = crate::operations::retype(&face(), kind("Drill"));
     if let OpParams::Drill { holes, .. } = &mut params {
         holes.clear();
@@ -75,7 +75,7 @@ fn detect_fills_the_count_and_the_summary_tip_is_the_posted_one() {
     let st = h.state();
     let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
     let OpParams::Drill { holes, .. } = &op.params else { panic!("a drill") };
-    assert!(!holes.is_empty(), "the part has a hole");
+    assert!(!holes.is_empty(), "the part has a hole; status {:?}", st.status);
     assert!(h.query_by_label(&summary::count_text(holes.len())).is_some(), "the count is the list length");
     let (path, _) = operation::generate(&st.world, &op, "Op").expect("the drill generates");
     let note = path.notes.iter().find(|n| n.contains("the deepest to Z")).cloned().expect("the generator says its deepest tip");
