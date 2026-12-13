@@ -379,6 +379,7 @@ impl Workspace {
         let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);
         // #5503: the Issues pill at the lower left, while its card is folded.
+        let _pill_span = crate::frame_cost::span("ui/issues.pill");
         if let Err(why) = issues_fold::pill(ui, engine, state, &mut self.issues_pill, pal) {
             self.note(Err(why));
         }

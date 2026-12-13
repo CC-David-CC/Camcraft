@@ -7,7 +7,7 @@
 //! "failed" stays until the gate passes.
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::{model, operation, program_entry, setup, setup_mount};
+use camcraft_app::{model, program_entry, setup, setup_mount};
 
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
@@ -179,7 +179,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
         }
         Word::Stale => {
-            let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
+            let why = super::stale_reason_cache::reason_of(state, e, &name);
             let count = st.warning_count_text();
             let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
             let facts = format!("{} moves cached, not current{tail}", st.moves);

@@ -44,6 +44,8 @@ mod save_guard;
 pub(crate) mod window;
 #[cfg(test)]
 mod step_source_tests;
+#[cfg(test)]
+mod load_forget_tests;
 
 use crate::commands::History;
 use crate::world;
