@@ -19,6 +19,8 @@
 //! assets/machines/linuxcnc-4axis.mch, camcraft_post::post::engine,
 //! camcraft_post::post::machine.
 
+mod refusals; // one pin per named 4th-axis refusal
+
 use camcraft_post::cl::MoveKind;
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{cnc, engine, machine};
