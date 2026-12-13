@@ -9,8 +9,15 @@
 - One new parameter `size: [X, Y]` (mm, the nominal full size). A size
   of 0 skips its axis, so a web or a slot is probed in one axis. Both 0,
   a negative size, or a pocket with no room for the ball and its
-  back-off on a probed axis are refused by name at generate time (as the
-  bore radius is). The digest covers `size` only in the rectangular
+  back-off on a probed axis are refused by name. One function
+  (`probing::rect_refusal`) holds the rule. The command doors (create,
+  edit, and the tool door for paste, retype and re-tool) call it with the
+  ball diameter of the mounted probe, and generation calls it again. When
+  the tool does not resolve or is not a touch probe, the door judges the
+  pocket room against the back-off alone (no ball) and the tool door
+  names the tool problem. The UI mode switch edits a draft, and only
+  Apply sends the edit command, so the door does not block the switch.
+  The digest covers `size` only in the rectangular
   modes. The project file writes `size` only when it is not `[0, 0]`
   (a size kept after a switch to another mode stays in the file, so a
   switch back keeps it). An older file loads with `[0, 0]`.
@@ -50,9 +57,12 @@ rectangular modes, and every post that reads it reports both.
 - Reuse `radius` and `inset` for the two sizes: this gives no new
   field, but it gives two meanings to one word, and the UI and MCP would
   show the wrong names.
-- Refuse a rectangle with no size at command creation (`is_sane`): this
-  would block the UI mode switch, which edits the mode before the size
-  fields show. The refusal at generate time names the missing size.
+- Refuse a degenerate rectangle at generate time only: the review of
+  `16af2ff0b` showed that the command doors then accepted it into a
+  committed operation, against the rule to validate when the command is
+  created.
+- A second copy of the size and room checks in `is_sane`: it would give
+  two rules that can drift, and `is_sane` gives no name.
 - An `Edge`-only approach-distance law: there is none in the code. The
   stylus laws (`stylus_hits`, `stylus_reach_hits`, `search_advisory`)
   judge each move of each mode, so the rectangle touches get the same
