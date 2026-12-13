@@ -5,7 +5,7 @@
 
 use flecs_ecs::prelude::{ComponentId, World};
 
-use crate::commands::{Command, CommandError};
+use crate::commands::{Command, CommandError, History};
 use crate::model;
 use crate::operation::{self, GenFailure, GenStamp};
 
@@ -89,6 +89,39 @@ impl RecordGenerationFailure {
             return Err(CommandError::Invalid(format!("'{name}' already records this failure")));
         }
         Ok(Self { name: name.to_string(), prev, prev_stamp: op.stamp, next })
+    }
+}
+
+/// The inputs that a refused generation read (#6876).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GenRead {
+    /// The run read the operation's live inputs, here and now.
+    Now,
+    /// A staged run: the stamp taken when it staged, before its worker ran.
+    At(Option<GenStamp>),
+}
+
+/// #6876: the one landing of a refused generation for each surface (the
+/// GUI, MCP, the CLI and scripts). The refusal goes on the operation as
+/// one undo step, so the operation reads `Failed` and the post refuses
+/// its old cache (#4480). No record is written when the operation is
+/// gone, already records this failure, or its inputs changed since `read`
+/// (those new inputs are not tried). The caller still shows the refusal.
+/// Returns true when a record was written.
+pub fn record_refusal(world: &World, history: &mut History, name: &str, err: &CommandError, read: GenRead) -> bool {
+    let record = match read {
+        GenRead::Now => RecordGenerationFailure::new(world, name, err),
+        GenRead::At(stamp) => RecordGenerationFailure::for_inputs(world, name, err, stamp),
+    };
+    match record {
+        Ok(record) => {
+            history.execute(world, record);
+            true
+        }
+        Err(why) => {
+            tracing::debug!(op = %name, "no failure record: {why}");
+            false
+        }
     }
 }
 

@@ -37,7 +37,7 @@ pub use generate::{GenerateOperation, StagedGeneration};
 pub use regenerate::{FinishedRound, RegenerateAll, RegenerateBatch, RegenerateRound};
 pub use geometry::SetOperationGeometry;
 pub(crate) use geometry::valid_pick;
-pub use record_failure::RecordGenerationFailure;
+pub use record_failure::{record_refusal, GenRead, RecordGenerationFailure};
 pub use meta::{MarkOperationReviewed, RenameOperation, ReorderOperation};
 pub use recipe::ApplyCutRecipe;
 pub use setup_order::ReorderSetup;
