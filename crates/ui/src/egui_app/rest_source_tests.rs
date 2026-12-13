@@ -121,7 +121,7 @@ fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
     let mut h = page(state);
     h.run();
     let line = |h: &Harness<'static, State>| {
-        h.query_all_by(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Top ") && l.contains("Max depth per pass")))
+        h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Top ") && l.contains("Max depth per pass")))
             .map(|n| n.accesskit_node().label().unwrap_or_default().to_string())
             .collect::<Vec<_>>()
     };
