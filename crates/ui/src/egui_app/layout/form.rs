@@ -228,7 +228,11 @@ fn group_inner<R>(
     // #5962: a group without a header switch is the kit's section. The kit
     // has no header checkbox yet, so a switched group keeps the drawing
     // below (a gap to propose to SolidCraft).
-    if enabled.is_none() {
+    // Where the kit's semibold face is not bound (a bare test context), the
+    // heading below draws instead: egui panics on a family with no fonts.
+    let semibold = egui::FontFamily::Name(solidcraft_ui_kit::type_face::SEMIBOLD_FAMILY.into());
+    let kit_faces = ui.ctx().fonts(|f| f.definitions().families.get(&semibold).is_some_and(|v| !v.is_empty()));
+    if enabled.is_none() && kit_faces {
         let inner = solidcraft_ui_kit::section_with_key(ui, id, title, default_open, |ui| super::field_ring::in_group(ui, id, add));
         ui.add_space(GROUP_GAP);
         return GroupOut { toggled: false, inner };

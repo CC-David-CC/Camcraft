@@ -98,15 +98,7 @@ fn heights_tab(state: State) -> Harness<'static, State> {
     Harness::builder()
         .with_size(Vec2::new(600.0, 900.0))
         .build_ui_state(
-            {
-                let mut faces = false;
-                move |ui, st: &mut State| {
-                    if crate::egui_app::test_harness::kit_faces_pending(ui, &mut faces) {
-                        return;
-                    }
-                    super::params_page::params_fields(ui, st, super::op_tabs::SEC_HEIGHTS);
-                }
-            },
+            |ui, st: &mut State| super::params_page::params_fields(ui, st, super::op_tabs::SEC_HEIGHTS),
             state,
         )
 }
@@ -189,15 +181,7 @@ fn the_default_bottom_radius_echoes_its_valid_zero() {
     let mut h = Harness::builder()
         .with_size(Vec2::new(620.0, 1400.0))
         .build_ui_state(
-            {
-                let mut faces = false;
-                move |ui, st: &mut State| {
-                    if crate::egui_app::test_harness::kit_faces_pending(ui, &mut faces) {
-                        return;
-                    }
-                    super::pages::properties(ui, st, &super::theme::current());
-                }
-            },
+            |ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()),
             state,
         );
     h.run();

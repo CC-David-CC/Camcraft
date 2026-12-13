@@ -8,18 +8,24 @@ use egui_kittest::kittest::Queryable;
 
 use crate::egui_app::test_harness::Harness;
 
-fn harness(open: bool) -> Harness<'static, ()> {
+fn harness(open: bool) -> Harness<'static, bool> {
     let mut h = Harness::builder().with_size(Vec2::new(480.0, 240.0)).build_ui_state(
-        move |ui, _: &mut ()| {
+        move |ui, installed: &mut bool| {
+            // The kit heading needs its weight families: bind them first.
+            if !std::mem::replace(installed, true) {
+                solidcraft_ui_kit::type_face::install_weight_families(ui.ctx());
+                ui.ctx().request_repaint();
+                return;
+            }
             super::group_open(ui, "Retract Z", None, open, |ui| super::list_row(ui, "Offset 10.0 mm"));
         },
-        (),
+        false,
     );
     h.run();
     h
 }
 
-fn shown(h: &Harness<'_, ()>) -> bool {
+fn shown(h: &Harness<'_, bool>) -> bool {
     h.query_by_label("Offset 10.0 mm").is_some()
 }
 
