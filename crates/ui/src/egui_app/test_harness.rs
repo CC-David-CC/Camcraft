@@ -182,7 +182,7 @@ impl<'a, S> Harness<'a, S> {
 /// fonts). The first frame binds the kit's weight families and draws
 /// nothing; the app (which installs its own faces) does the same through
 /// the theme.
-fn kit_faces_pending(ui: &egui::Ui, done: &mut bool) -> bool {
+pub(crate) fn kit_faces_pending(ui: &egui::Ui, done: &mut bool) -> bool {
     if std::mem::replace(done, true) {
         return false;
     }
