@@ -43,6 +43,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_HEIGHTS {
                 orientation_editor(ui, u, tilt);
+                // #6369: the cut span in one line, whichever row is edited.
+                super::super::heights_row::levels_readout(ui, world, op_ctx.as_deref(), top_z, bottom_z, *stepdown);
                 height_editor(
                     ui,
                     "Clearance Z",

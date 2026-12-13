@@ -216,6 +216,15 @@ pub fn group_tip<R>(
     group_inner(ui, title, enabled, true, Some(switch_tip), add)
 }
 
+/// Whether the group `title` of this ui shows its body now: its fold is
+/// open (the state [`group`] keeps) and, with a header switch, `switch_on`.
+/// A page reads it to put a one-line summary under a closed group (#6369).
+#[must_use]
+pub fn group_body_shown(ui: &Ui, title: &str, switch_on: bool) -> bool {
+    let id = ui.make_persistent_id(("camcraft.group", title));
+    switch_on && egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true).is_open()
+}
+
 fn group_inner<R>(
     ui: &mut Ui,
     title: &str,

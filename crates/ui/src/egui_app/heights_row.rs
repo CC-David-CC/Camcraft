@@ -153,6 +153,41 @@ pub(super) fn summary_z(world: &World, setup: Option<&str>, src: Option<&SrcRef>
     }
 }
 
+/// One line for a pocket's cut span (#6369): the top, the floor and the
+/// largest depth of one pass, side by side, each as the readout of its row
+/// (`summary_z`). A step that is not a positive finite number reads "not
+/// set": the generator refuses it by name on Apply, the line never hides it.
+#[must_use]
+pub(super) fn levels_line(
+    world: &World,
+    setup: Option<&str>,
+    src: Option<&SrcRef>,
+    tilt: Option<Tilt>,
+    top: &Height,
+    floor: &Height,
+    stepdown: f64,
+) -> String {
+    let u = units::of(world);
+    let (t, rt) = summary_z(world, setup, src, tilt, top);
+    let (f, rf) = summary_z(world, setup, src, tilt, floor);
+    let step = if stepdown.is_finite() && stepdown > 0.0 { units::len(stepdown, u, 3) } else { "not set".to_owned() };
+    let tail = if rt == Reading::World || rf == Reading::World {
+        " (world Z)"
+    } else if rt == Reading::Axis || rf == Reading::Axis {
+        " (tool axis)"
+    } else {
+        ""
+    };
+    format!("Top {t} \u{b7} Floor {f} \u{b7} Max depth per pass {step}{tail}")
+}
+
+/// [`levels_line`] as a row of the open page: reads the edited source and
+/// tilt as the height rows do.
+pub(super) fn levels_readout(ui: &mut Ui, world: &World, setup: Option<&str>, top: &Height, floor: &Height, stepdown: f64) {
+    let text = levels_line(world, setup, op_src(ui).as_ref(), op_tilt(ui), top, floor, stepdown);
+    ui.add(egui::Label::new(text).wrap().selectable(false));
+}
+
 #[cfg(test)]
 #[path = "heights_row_tests.rs"]
 mod tests;

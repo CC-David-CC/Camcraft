@@ -79,3 +79,61 @@ fn the_switch_applies_the_same_group_edit_as_mcp() {
     assert_eq!(draft_rest(h.state()), RestEdit::Off.apply(armed, Some(4.0)), "off: the group is cleared");
     assert_eq!(draft_rest(h.state()), None);
 }
+
+fn fold_rest_group(h: &mut Harness<'static, State>) {
+    let title = h
+        .query_all_by_label("Rest machining")
+        .find(|n| n.accesskit_node().role() != Role::CheckBox)
+        .expect("the group title");
+    title.click();
+    h.run_steps(2);
+}
+
+/// #6369: a folded or off group still names its active rest source.
+#[test]
+fn a_closed_rest_group_shows_its_source_for_a_prior_tool_and_for_the_stock() {
+    let tool_line = format!("Rest from entered tool \u{d8} {}", units::len(8.0, Unit::Mm, 3));
+    let mut h = page(opened_pocket(PocketStrategy::Auto, Some(entered())));
+    h.run();
+    assert!(h.query_by_label(&tool_line).is_none(), "an open group draws its rows, not the summary");
+    fold_rest_group(&mut h);
+    assert!(h.query_by_label(&tool_line).is_some(), "folded, the prior tool and its diameter show");
+    assert!(h.query_by_label("Rest stock from").is_none(), "the rows are folded away");
+
+    let stock = RestParams { source: RestSource::PreviousOperations, ..entered() };
+    let mut h = page(opened_pocket(PocketStrategy::Auto, Some(stock)));
+    h.run();
+    fold_rest_group(&mut h);
+    assert!(h.query_by_label("Rest from previous operations").is_some(), "folded, the stock source shows");
+    assert!(h.query_by_label(&tool_line).is_none(), "the entered tool is not read in that mode");
+
+    let mut h = page(opened_pocket(PocketStrategy::Auto, None));
+    h.run();
+    assert!(h.query_by_label("Off: no rest source").is_some(), "an off group says so");
+}
+
+/// #6369: the Heights tab shows top, floor and the step in one line, and
+/// the line follows the draft.
+#[test]
+fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
+    let mut state = opened_pocket(PocketStrategy::Auto, None);
+    state.op_tab = sec_index("Heights");
+    let mut h = page(state);
+    h.run();
+    let line = |h: &Harness<'static, State>| {
+        h.query_all_by(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Top ") && l.contains("Max depth per pass")))
+            .map(|n| n.accesskit_node().label().unwrap_or_default().to_string())
+            .collect::<Vec<_>>()
+    };
+    let len = |v: f64| units::len(v, Unit::Mm, 3);
+    assert_eq!(
+        line(&h),
+        [format!("Top {} \u{b7} Floor {} \u{b7} Max depth per pass {}", len(10.0), len(5.0), len(2.0))],
+        "one line with the three values of the opened pocket"
+    );
+    if let OpParams::Pocket { stepdown, .. } = &mut h.state_mut().op_ui.params {
+        *stepdown = 1.0;
+    }
+    h.run_steps(2);
+    assert!(line(&h)[0].ends_with(&len(1.0)), "the line follows the draft step");
+}
