@@ -3,7 +3,8 @@
 **What was decided.** The end of a bore is closed by a floor that leaves
 the end plane (a drill point, a dome, a frustum) when a probe along the
 axis, from inside the bore, meets past that end a facet that lies wholly
-inside the bore's own cylinder and within four radii of the end. Four
+inside the bore's own cylinder and within four radii of the end
+(rework 4 removes that limit). Four
 probes are used, each half a radius off the axis, on the 3-4-5 bearing
 and its quarter turns. One probe that hits is enough.
 
@@ -84,4 +85,37 @@ toolpath comes from it. The pins of #3555 keep their result.
 
 **Cost to change later.** `rim_spread` and one line of `point_closes`;
 `z_under` in `bottom_note.rs`; the pins in
+`crates/motion/src/drilling/tests_bottom_bore_tilt.rs`.
+
+### Rework 4 - no axial limit on the cap
+
+**What was decided.** `point_closes` has no axial limit. A facet past
+the end that lies wholly inside the bore's cylinder, and that a probe
+meets, closes the end at any distance. The limit of four radii is gone.
+
+**Why.** A probe half a radius off the axis meets a cone of half angle
+`a` at `0.5 * R / tan(a)` past the rim, and the tip is at `R / tan(a)`.
+Under about 28° included, the fan facets reach past four radii. The
+limit excluded them, and a closed 20° point read as a top-entry through
+hole: the drill cut the solid above it (Prime Directive). Each fixed
+limit fails for a point that is narrow enough. A search bound must not
+make an end that it did not examine into an open end.
+
+**The uncertain case.** A through hole whose exit looks onto a part of
+the same body, far away, that is meshed in facets small enough to lie
+inside the bore's cylinder, now reads blind at that end. The drill then
+stops at the wall end without the break-through. That leaves stock; it
+does not cut where it must not. Without the limit the same facet was
+in the drill's line all the time.
+
+**Considered and dropped.**
+- A larger limit, or one from the narrowest point that a drill has.
+  Each limit leaves a narrower point that reads open.
+- A facet that starts inside the limit and goes past it. A point cut
+  in rings has facets wholly past each limit.
+- A refusal when only facets past the limit are hit. It refuses the
+  same bores that this rule reads closed, with no gain.
+
+**Cost to change later.** One line of `point_closes`, and the pin
+`a_long_narrow_bottom_point_is_not_a_through_hole` in
 `crates/motion/src/drilling/tests_bottom_bore_tilt.rs`.

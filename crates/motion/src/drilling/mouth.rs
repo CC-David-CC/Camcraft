@@ -104,8 +104,10 @@ const CAP_PROBES: [(f64, f64); 4] = [(0.4, 0.3), (-0.3, 0.4), (-0.4, -0.3), (0.3
 /// surface is cut into facets, and which facets touch the rim, does
 /// not change the verdict. One probe that hits is enough: an uneven
 /// or partial cap reads closed, the side that never drills through
-/// it. The axial limit is a few radii: a 60° point is under two
-/// radii long, and a face far past the rim is not this bore's floor.
+/// it. There is no axial limit (#6789 rework 4): a point of any
+/// included angle is closed however far its tip lies, and a facet
+/// wholly inside the cylinder far past the end stands in the drill's
+/// path, so closed is the safe verdict for it too.
 /// A facet with a vertex outside the cylinder is a surface that
 /// crosses the bore or flares out of it, as before.
 fn point_closes(
@@ -120,7 +122,7 @@ fn point_closes(
     let back = FIT_TOL + rim_spread(f.smax - f.smin, f.rad);
     let in_cap = |p: Point3| {
         let radial = hypot(coord(p, u) - f.cu, coord(p, v) - f.cv);
-        past(p) >= -back && past(p) <= f.rad * 4.0 && radial <= f.rad + FIT_TOL
+        past(p) >= -back && radial <= f.rad + FIT_TOL
     };
     let cap: Vec<&Triangle> = tris
         .iter()

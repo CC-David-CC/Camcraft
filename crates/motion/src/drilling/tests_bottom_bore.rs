@@ -53,7 +53,7 @@ pub(super) fn point_fan(z_rim: f64, z_tip: f64, r: f64) -> Vec<Triangle> {
 /// The same cone surface as `point_fan`, cut by extra rings. Ring
 /// `t` sits at `rim + t * (tip - rim)`. Each band quad is split on
 /// one diagonal, or on the other when `flip` is set.
-fn ringed_point(z_rim: f64, z_tip: f64, r: f64, rings: &[f64], flip: bool) -> Vec<Triangle> {
+pub(super) fn ringed_point(z_rim: f64, z_tip: f64, r: f64, rings: &[f64], flip: bool) -> Vec<Triangle> {
     let rim = circle(0.0, 0.0, r, N);
     let tip = Point3::new(0.0, 0.0, z_tip);
     let at = |i: usize, t: f64| {

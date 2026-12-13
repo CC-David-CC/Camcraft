@@ -4,7 +4,9 @@
 //! the plate, the bore and the 118° point are ours.
 
 use super::tests::{circle, circle_cw, drill_tool, params, ring_walls};
-use super::tests_bottom_bore::{annulus, point_fan, point_length, rect_plate_bottom_bore, N};
+use super::tests_bottom_bore::{
+    annulus, point_fan, point_length, rect_plate_bottom_bore, ringed_point, N,
+};
 use super::{bottom_opening_note, drill, recognize, recognize_cross};
 use crate::geometry::{Point3, Triangle};
 
@@ -100,6 +102,35 @@ fn a_wide_shallow_bottom_point_on_a_level_part_is_not_a_through_hole() {
     for (r, h, part_z) in [(25.0, 10.0, 40.0), (10.0, 4.0, 20.0), (5.0, 2.0, 20.0)] {
         let what = format!("D{} H{h} level", r * 2.0);
         assert_refused_from_the_top(&shallow_bottom_bore(r, h, part_z), part_z, &what);
+    }
+}
+
+/// Review 4 of #6789. A long, narrow point: its tip lies many radii
+/// past the wall end, and the probes meet it far from the rim. Each
+/// included angle, as one fan and cut by rings either way, still
+/// closes the bore. The plate stands 10 mm over the tip.
+#[test]
+fn a_long_narrow_bottom_point_is_not_a_through_hole() {
+    let (r, h) = (5.0, 10.0);
+    for included in [20.0_f64, 10.0, 5.0, 2.0] {
+        let len = r / (included * 0.5).to_radians().tan();
+        let part_z = h + len + 10.0;
+        let outer = r + 15.0;
+        let mut body = ring_walls(&circle(0.0, 0.0, outer, N), 0.0, part_z);
+        body.extend(ring_walls(&circle_cw(0.0, 0.0, r, N), 0.0, h));
+        body.extend(annulus(r, outer, 0.0, false));
+        body.extend(annulus(0.0, outer, part_z, true));
+        let caps = [
+            ("fan", point_fan(h, h + len, r)),
+            ("rings", ringed_point(h, h + len, r, &[0.1, 0.35, 0.6, 0.85], false)),
+            ("rings flipped", ringed_point(h, h + len, r, &[0.2, 0.5, 0.9], true)),
+        ];
+        for (cut, cap) in caps {
+            let mut mesh = body.clone();
+            mesh.extend(cap);
+            let what = format!("{included} deg point, {cut}, tip {len:.1} mm past the wall");
+            assert_refused_from_the_top(&mesh, part_z, &what);
+        }
     }
 }
 
