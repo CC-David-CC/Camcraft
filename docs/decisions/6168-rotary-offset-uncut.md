@@ -73,6 +73,22 @@
      cited source). Dropped: `expect = "refusal"`, because that removes
      the catalog's only posted A-axis program.
 
+6. *Merge with #4967 (refresh of PR #6381, 2026-12-13).* Main's #4967
+   made the Rotary Offset words name Rotary Offset, not the 3D Pocket
+   ladder, and pinned it with
+   `rotary_offset_allowance::the_skipped_levels_note_names_rotary_offset`:
+   a grooved bar (groove 2 mm wide) in a larger stock cylinder, leave 0,
+   read ok with a note. That case is the case of this issue: every level
+   beside the model is too narrow, and the stock stands beside the
+   groove. The law of #6124 and #6168 wins: the test now expects the
+   refusal. The refusal keeps #4967's naming: its sentence starts
+   "Rotary Offset cut no level beside the model", with the ladder's
+   words after it (the ladder's own note still says "3D Pocket"; only
+   the refusal renames it). `stamp_6168_tests` reads the same words.
+   Dropped: keeping the note-and-cut on main's case (it is the silent
+   "ok" that #6168 forbids); and a new case for the note (a part whose
+   skipped levels leave no stock beside it already reads ok by item 3).
+
 **Why.** A result that leaves the stock cylinder standing at every
 level beside the model must not read ok (Prime Directive). #6156
 refuses that case for 3D Pocket and Multi-Axis Rough and leaves Rotary

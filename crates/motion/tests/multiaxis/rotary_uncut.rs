@@ -146,9 +146,13 @@ fn stock_at(rho: f64) -> Vec<Triangle> {
         .collect()
 }
 
+/// The refusal names Rotary Offset (#4967), then the ladder's words.
 fn refused(err: &GenError) -> bool {
     let msg = err.to_string();
-    msg.contains(NO_LEVEL_ON_MODEL) && msg.contains("stock beside the model stays standing")
+    let tail = NO_LEVEL_ON_MODEL.strip_prefix("3D Pocket").unwrap_or(NO_LEVEL_ON_MODEL);
+    msg.contains(&format!("Rotary Offset{tail}"))
+        && !msg.contains("3D Pocket")
+        && msg.contains("stock beside the model stays standing")
 }
 
 #[test]

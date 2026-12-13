@@ -232,6 +232,8 @@ pub(super) fn exit(
 
 /// Refuse when `uncut` (the stock stands, and the ladder cut no level
 /// beside the model). The note stays on the path when the stock does not.
+/// The refusal names Rotary Offset, not the 3D Pocket ladder under it,
+/// as the skipped-levels note does (#4967).
 pub(super) fn keep(path: Toolpath, uncut: bool) -> Result<Toolpath, GenError> {
     if !uncut {
         return Ok(path);
@@ -242,8 +244,9 @@ pub(super) fn keep(path: Toolpath, uncut: bool) -> Result<Toolpath, GenError> {
         .find(|n| n.starts_with(NO_LEVEL_ON_MODEL))
         .map(String::as_str)
         .unwrap_or(NO_LEVEL_ON_MODEL);
+    let tail = note.strip_prefix("3D Pocket").unwrap_or(note);
     Err(GenError::Invalid(format!(
-        "{note}, so the stock beside the model stays standing - use a smaller tool, or pick the area to clear"
+        "Rotary Offset{tail}, so the stock beside the model stays standing - use a smaller tool, or pick the area to clear"
     ))
     .with_ghost(&path))
 }

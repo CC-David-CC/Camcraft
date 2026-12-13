@@ -140,8 +140,9 @@ fn the_wrapped_catalog_rough_cuts_in_the_groove_and_refuses_with_its_old_levels(
     match err {
         crate::commands::CommandError::MachiningGhost { msg, ghost, .. } => {
             assert!(
-                msg.contains("3D Pocket cut no level beside the model")
-                    && msg.contains("stock beside the model stays standing"),
+                msg.contains("Rotary Offset cut no level beside the model")
+                    && msg.contains("stock beside the model stays standing")
+                    && !msg.contains("3D Pocket"),
                 "{msg}"
             );
             assert!(!ghost.is_empty(), "the refusal ghosts the wrapped path");
