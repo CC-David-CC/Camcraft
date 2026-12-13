@@ -138,7 +138,6 @@ impl Plan {
                     break;
                 }
                 let grid = column(&mut held)?;
-                grid.discard_dormant_cut_receipts();
                 pending.push(kind, key, Ok(Arc::new(grid.clone())));
             }
         }
