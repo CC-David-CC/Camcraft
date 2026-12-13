@@ -245,6 +245,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         .as_ref()
         .and_then(|t| model::tool_of(&state.world, t));
     let tool_diameter = tool.as_ref().map(|t| t.diameter);
+    let tool_name = state.op_ui.tool.clone();
     let draft_src = state.op_ui.src();
     if tab == SEC_PASSES
         && matches!(
@@ -281,7 +282,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         slot_fit: &slot_fit,
         tool_diameter,
         tool: tool.as_ref(),
-        tool_name: &state.op_ui.tool,
+        tool_name: &tool_name,
         op_src: &draft_src,
         picks: &picks,
     };
