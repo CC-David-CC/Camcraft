@@ -15,7 +15,11 @@ use super::rows::{Fix, IssueRow, Level};
 /// "work offset G54" when the post names the offset, else "work offset 1":
 /// a post that names no offsets (datum numbers) never gets the words twice.
 fn phrase(w: &World, setup: Option<&str>, n: u32) -> String {
-    let table = setup_offsets::work_offset_names(w, setup);
+    phrase_in(&setup_offsets::work_offset_names(w, setup), n)
+}
+
+/// [`phrase`] within a table already read.
+pub(crate) fn phrase_in(table: &camcraft_app::post::work_offset::WorkOffsets, n: u32) -> String {
     let named = usize::try_from(n)
         .ok()
         .and_then(|n| n.checked_sub(1))

@@ -89,15 +89,27 @@ fn three_setups_on_one_offset_are_listed_in_one_row() {
 /// A post that names no offsets (a datum-number control) gives "work offset
 /// 1", not "work offset work offset 1".
 #[test]
-fn a_post_that_names_no_offsets_says_the_number_once() {
+fn a_table_that_names_no_offsets_says_the_number_once() {
+    use camcraft_app::post::work_offset::WorkOffsets;
+    use crate::egui_app::issues_card::same_offset::phrase_in;
+    let none = WorkOffsets { indexed: false, max: 6, names: vec![String::new(); 6] };
+    assert_eq!(phrase_in(&none, 1), "work offset 1");
+    let short = WorkOffsets { indexed: false, max: 6, names: Vec::new() };
+    assert_eq!(phrase_in(&short, 3), "work offset 3", "a table shorter than the pick");
+    let named = WorkOffsets { indexed: false, max: 6, names: vec!["G54".into()] };
+    assert_eq!(phrase_in(&named, 1), "work offset G54");
+}
+
+/// The same on the real row, with a post whose words are presets.
+#[test]
+fn a_preset_post_words_the_offset_once() {
     let mut state = State::new();
     run(&mut state, CommandKind::SelectPostNamed("Heidenhain Klartext".into()));
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
-    assert_eq!(camcraft_app::setup_offsets::offset_name(&state.world, Some("Setup1"), 1), "work offset 1", "the post names no offset");
     let found = same_offset(&state);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].cause.starts_with("Setup1 and Setup2 both post work offset 1."), "{}", found[0].cause);
+    assert!(found[0].cause.starts_with("Setup1 and Setup2 both post work offset preset 1."), "{}", found[0].cause);
 }
 
 /// A deleted setup takes its warning with it, and undo brings it back.
