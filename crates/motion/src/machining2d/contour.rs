@@ -96,6 +96,7 @@ pub(super) fn emit_band(
     lead_notes: &mut Vec<String>,
     tally: &mut FilletTally,
 ) -> Result<(), GenError> {
+    let promoted = super::contour_stay_default::promote(p, exit.is_some(), band.loops.len()); let p = promoted.as_ref().unwrap_or(p); // #6548
     let inside = p.side == Side::Inside;
     // The shared motion envelope: dive_link and substituted_dive read
     // their lifts and feeds through it, so the contour's arms speak

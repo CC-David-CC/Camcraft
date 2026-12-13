@@ -126,13 +126,11 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             e.entity_view(world)
                 .try_get::<&crate::schema::Toolpath>(|t| {
                     let cut = !t.path.moves.is_empty();
-                    (cut, t.path_sig(), if cut && with_moves { t.path.moves.clone() } else { Vec::new() })
+                    (cut, t.path_sig(), if cut && with_moves { super::stock_state::copy_moves(&t.path.moves) } else { Vec::new() })
                 })
                 .unwrap_or((false, 0, Vec::new()))
         };
-        let flat_drill = tool.as_ref().is_some_and(|t| {
-            t.kind == crate::tools::ToolKind::Drill && (t.tip_angle - 180.0).abs() <= 1e-9
-        });
+        let flat_drill = tool.as_ref().is_some_and(crate::tools::Tool::is_flat_drill);
         let cone = tool
             .as_ref()
             .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill))

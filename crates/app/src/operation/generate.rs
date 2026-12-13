@@ -752,7 +752,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 if frame.is_none() { stock_aabb.map(|(lo, _)| lo.z) } else { None },
             );
             cp.tab_height += tab_under;
-            let cp = cp;
+            cp.links.approach.tool_flute = tool.flute_len;
             // #5611 review: only a closed loop carries tabs; an open run cuts
             // none (`contour_along_chain`). Each way into this arm says whether
             // its closed loops cut a tab, read from the path it generated
@@ -3007,6 +3007,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 climb: *climb,
                 link_style: *link_style,
                 lateral_shift: *lateral_shift,
+                // #6762: the operation's lead field lands with its plumbing.
+                pass_lead: crate::multiaxis::RotaryLead::None,
             };
             // M13.5 B: the letter is the machine's. The line the
             // kernel will turn the part about - stated (#2772) or
