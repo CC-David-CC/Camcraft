@@ -116,7 +116,8 @@ fn point_closes(
     sign: f64,
 ) -> bool {
     let past = |p: Point3| (coord(p, along) - end) * sign;
-    let back = FIT_TOL.min((f.smax - f.smin) * 0.25);
+    // A cap starts at the rim, and the rim of a leaning bore lies behind `end`.
+    let back = FIT_TOL + rim_spread(f.smax - f.smin, f.rad);
     let in_cap = |p: Point3| {
         let radial = hypot(coord(p, u) - f.cu, coord(p, v) - f.cv);
         past(p) >= -back && past(p) <= f.rad * 4.0 && radial <= f.rad + FIT_TOL
@@ -137,6 +138,26 @@ fn point_closes(
         set(&mut o, v, f.cv + f.rad * pv);
         cap.iter().any(|t| ray_hit(o, dir, t))
     })
+}
+
+/// How far (mm) behind a wall end the end's own rim can lie, for a
+/// wall of axial `span` and radius `rad` that `classify` accepted.
+/// The fit takes a lean of `sin <= 2 * FIT_TOL / H` over a wall of
+/// length `H`. The rim then spreads `s = 2 * rad * sin` along the
+/// axis, and `H = span - s`, so `s * (span - s) <= 4 * FIT_TOL * rad`:
+/// `s` is under the low root, or the wall is thin and `s` is over the
+/// high root. The leaning rim is an ellipse the same fit holds to
+/// `s <= e = 4 * sqrt(FIT_TOL * rad)`, and the high root is under `e`
+/// only while `span <= 1.25 * e`. There the whole span is the answer.
+fn rim_spread(span: f64, rad: f64) -> f64 {
+    let e2 = 16.0 * FIT_TOL * rad;
+    let disc = span * span - e2;
+    let spread = if e2 >= 0.0 && disc.is_finite() && span * span > 1.5625 * e2 {
+        (span - disc.sqrt()) * 0.5
+    } else {
+        span
+    };
+    spread.max(0.0)
 }
 
 /// Parity ray for the radial through-law: from a point halfway

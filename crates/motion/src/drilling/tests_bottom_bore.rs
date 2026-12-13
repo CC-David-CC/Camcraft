@@ -7,19 +7,19 @@ use super::{bottom_opening_note, drill, recognize, recognize_cross, CrossHole};
 use crate::cl::MoveKind;
 use crate::geometry::{Point3, Triangle};
 
-const N: usize = 32;
+pub(super) const N: usize = 32;
 const BORE_R: f64 = 5.0;
 const SHOULDER_Z: f64 = 10.0;
 const PART_Z: f64 = 20.0;
 
 /// Axial length of a 118° drill point for radius `r`: the generator
 /// stands 59° off the axis, so `r / tan(59°)`.
-fn point_length(r: f64) -> f64 {
+pub(super) fn point_length(r: f64) -> f64 {
     r / 59.0_f64.to_radians().tan()
 }
 
 /// Flat annulus `r0..r1` at `z`. `up` is a +Z normal (material below).
-fn annulus(r0: f64, r1: f64, z: f64, up: bool) -> Vec<Triangle> {
+pub(super) fn annulus(r0: f64, r1: f64, z: f64, up: bool) -> Vec<Triangle> {
     let (a, b) = (circle(0.0, 0.0, r0, N), circle(0.0, 0.0, r1, N));
     let at = |p: (f64, f64)| Point3::new(p.0, p.1, z);
     let mut t = Vec::new();
@@ -37,7 +37,7 @@ fn annulus(r0: f64, r1: f64, z: f64, up: bool) -> Vec<Triangle> {
 }
 
 /// Cone from the circle at `z_rim` to a tip at `z_tip`.
-fn point_fan(z_rim: f64, z_tip: f64, r: f64) -> Vec<Triangle> {
+pub(super) fn point_fan(z_rim: f64, z_tip: f64, r: f64) -> Vec<Triangle> {
     let rim = circle(0.0, 0.0, r, N);
     let tip = Point3::new(0.0, 0.0, z_tip);
     let mut t = Vec::new();
@@ -288,7 +288,7 @@ fn a_bottom_opening_118_point_with_sub_fit_tol_tilt_is_not_a_through_hole() {
 /// 4-corner rectangular plate `[-hx..hx] × [-hy..hy] × [0..PART_Z]` with
 /// a D10 bottom-opening 118° bore centered at `(cx, cy)`. The outer
 /// bottom face has only the 4 corner vertices.
-fn rect_plate_bottom_bore(hx: f64, hy: f64, cx: f64, cy: f64) -> Vec<Triangle> {
+pub(super) fn rect_plate_bottom_bore(hx: f64, hy: f64, cx: f64, cy: f64) -> Vec<Triangle> {
     let mut m = Vec::new();
     let corners = [
         (hx, hy),
