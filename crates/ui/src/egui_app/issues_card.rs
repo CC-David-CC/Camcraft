@@ -17,6 +17,7 @@ pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod prefs_reasons;
 pub(crate) mod rows;
+pub(crate) mod same_offset;
 pub(crate) mod setup_refusals;
 pub(crate) mod sim_rows;
 pub(crate) mod stale_lines;
