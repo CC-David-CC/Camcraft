@@ -40,7 +40,7 @@ issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272
 id = "pathkernel-2d-m3"
 name = "2D jobs a user cannot finish"
 goal = "Legal 2D jobs that are refused today generate and post."
-issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987]
+issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987, 6869]
 
 [[area.milestone]]
 id = "pathkernel-2d-m4"
