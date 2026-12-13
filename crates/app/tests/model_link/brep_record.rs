@@ -337,3 +337,15 @@ fn a_model_group_row_with_the_key_is_refused_by_name() {
     let text = err.to_string();
     assert!(text.contains(&group) && text.contains("is a model group"), "refused by name: {text}");
 }
+
+#[test]
+fn a_model_of_unknown_fidelity_lands_no_table() {
+    // Its chord is not known, so no chord can bound the vertex check.
+    let (world, _history) = box_world();
+    let mut doc = saved(&world, "unknown");
+    row(&mut doc, PART)["fidelity_unknown"] = json!(true);
+    let (fresh, notes) = opened_noted(&doc);
+    assert_eq!(facet_count(&fresh, PART), Some(12), "the model opens");
+    assert!(table(&fresh, PART).is_none(), "with no table");
+    assert_eq!(drop_notes(&notes, PART), 1, "and one note says why: {notes:?}");
+}
