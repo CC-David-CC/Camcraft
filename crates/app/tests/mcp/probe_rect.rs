@@ -49,6 +49,26 @@ fn the_rectangular_probe_modes_ride_the_mcp_tools() {
     let edit = c.ok("edit_operation", json!({ "name": name, "params": { "size": [40.0, 0.0] } }));
     assert_eq!(edit["params"]["probe"]["size"], json!([40.0, 0.0]), "{edit}");
     let err = c.refused("edit_operation", json!({ "name": name, "params": { "size": [-1.0, 5.0] } }));
-    assert!(!err.is_empty());
+    assert!(err.contains("a rectangular size must not be negative"), "{err}");
+
+    // The command door refuses a rectangle the cycle cannot probe, by the
+    // cycle's own words, when the operation is edited or added - not first
+    // at generation.
+    let err = c.refused("edit_operation", json!({ "name": name, "params": { "size": [0.0, 0.0] } }));
+    assert!(err.contains("needs a size in X or in Y"), "{err}");
+    // A slot as wide as the 4 mm ball has no room for it and a back-off.
+    let slot = json!({ "mode": "rect_pocket", "size": [20.0, 4.0] });
+    let err = c.refused("edit_operation", json!({ "name": name, "params": slot }));
+    assert!(err.contains("4.000 mm wide in Y") && err.contains("4.000 mm stylus ball"), "{err}");
+    let slot = json!({ "mode": "rect_pocket", "size": [20.0, 4.0], "target": [0.0, 0.0, 15.0] });
+    let err = c.refused("add_operation", json!({ "kind": "Probe", "tool": "PRB-0400", "params": slot }));
+    assert!(err.contains("4.000 mm wide in Y") && err.contains("4.000 mm stylus ball"), "{err}");
+    let bare = json!({ "mode": "rect_boss", "target": [0.0, 0.0, 15.0] });
+    let err = c.refused("add_operation", json!({ "kind": "Probe", "tool": "PRB-0400", "params": bare }));
+    assert!(err.contains("needs a size in X or in Y"), "{err}");
+    // The refused edits changed nothing: the web still stands.
+    let job = c.ok("get_job", json!({}));
+    assert_eq!(job["operations"].as_array().map(Vec::len), Some(1), "{job}");
+    assert_eq!(job["operations"][0]["params"]["probe"]["size"], json!([40.0, 0.0]), "{job}");
     let _ = std::fs::remove_dir_all(&dir);
 }

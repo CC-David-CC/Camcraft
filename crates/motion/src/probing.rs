@@ -179,30 +179,37 @@ impl ProbeParams {
         Ok(())
     }
 
-    /// #6144: a rectangle names a size on one axis at least; a pocket
-    /// leaves room on each probed axis for the ball and its back-off,
-    /// as a bore does.
     fn validate_rect(&self) -> Result<(), GenError> {
-        if self.size.iter().any(|s| *s < 0.0) {
-            return Err(GenError::Invalid("a rectangular size must not be negative".into()));
-        }
-        if self.size.iter().all(|s| *s == 0.0) {
-            return Err(GenError::Invalid(
-                "a rectangular boss or pocket needs a size in X or in Y (0 skips an axis)".into(),
-            ));
-        }
-        if self.mode == ProbeMode::RectPocket {
-            for (s, a) in self.size.iter().zip(["X", "Y"]) {
-                if *s > 0.0 && *s * 0.5 <= self.ball_diameter * 0.5 + self.backoff {
-                    return Err(GenError::Invalid(format!(
-                        "a pocket {s:.3} mm wide in {a} has no room for a {:.3} mm stylus ball and its back-off",
-                        self.ball_diameter
-                    )));
-                }
+        rect_refusal(self.mode, self.size, self.ball_diameter, self.backoff).map_or(Ok(()), |why| Err(GenError::Invalid(why)))
+    }
+}
+
+/// #6144: the refusal of a rectangle no cycle can probe, `None` for a
+/// sound one and for every other mode. A rectangle names a size on one
+/// axis at least; a pocket leaves room on each probed axis for the ball
+/// and its back-off, as a bore does. The one rule of the cycle and of
+/// the command doors, which ask it when the operation is made or edited.
+#[must_use]
+pub fn rect_refusal(mode: ProbeMode, size: [f64; 2], ball_diameter: f64, backoff: f64) -> Option<String> {
+    if !mode.is_rect() {
+        return None;
+    }
+    if size.iter().any(|s| *s < 0.0) {
+        return Some("a rectangular size must not be negative".into());
+    }
+    if size.iter().all(|s| *s == 0.0) {
+        return Some("a rectangular boss or pocket needs a size in X or in Y (0 skips an axis)".into());
+    }
+    if mode == ProbeMode::RectPocket {
+        for (s, a) in size.iter().zip(["X", "Y"]) {
+            if *s > 0.0 && *s * 0.5 <= ball_diameter * 0.5 + backoff {
+                return Some(format!(
+                    "a pocket {s:.3} mm wide in {a} has no room for a {ball_diameter:.3} mm stylus ball and its back-off"
+                ));
             }
         }
-        Ok(())
     }
+    None
 }
 
 /// One touch: the ball contact point on the surface and the travel.

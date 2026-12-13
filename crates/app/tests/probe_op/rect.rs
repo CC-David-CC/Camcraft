@@ -16,7 +16,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, SetStock};
 use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef};
@@ -152,6 +152,47 @@ fn rect_world(size: [f64; 2]) -> (World, History, OpParams) {
     };
     h.execute(&world, CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, params.clone()).expect("create"));
     (world, h, params)
+}
+
+/// `params` as the rectangle `mode` of `size`.
+fn as_rect(params: &OpParams, to: ProbeMode, of: [f64; 2]) -> OpParams {
+    let mut p = params.clone();
+    if let OpParams::Probe { mode, size, .. } = &mut p {
+        (*mode, *size) = (to, of);
+    }
+    p
+}
+
+/// Review of 16af2ff0b: a rectangle the cycle refuses is refused when the
+/// operation is made or edited, in the cycle's own words - with the
+/// mounted 4 mm ball and the 1 mm back-off - and never first at Generate.
+#[test]
+fn the_command_doors_refuse_a_degenerate_rectangle_by_name() {
+    use ProbeMode::{RectBoss, RectPocket};
+    let (world, mut h, params) = rect_world([40.0, 40.0]);
+    let cases = [
+        (RectBoss, [0.0, 0.0], "needs a size in X or in Y"),
+        (RectPocket, [0.0, 0.0], "needs a size in X or in Y"),
+        (RectBoss, [-5.0, 10.0], "a rectangular size must not be negative"),
+        (RectPocket, [20.0, 6.0], "a pocket 6.000 mm wide in Y has no room for a 4.000 mm stylus ball"),
+        (RectPocket, [6.0, 0.0], "a pocket 6.000 mm wide in X has no room for a 4.000 mm stylus ball"),
+    ];
+    for (mode, size, name) in cases {
+        let bad = as_rect(&params, mode, size);
+        let made = CreateOperation::new(&world, "Probe2", "PROBE-4", SrcRef::Stock, bad.clone()).err().map(|e| e.to_string());
+        assert!(made.as_deref().is_some_and(|e| e.contains(name)), "create {mode:?} {size:?}: {made:?}");
+        let edited = EditOperationParams::new(&world, "Probe1", bad).err().map(|e| e.to_string());
+        assert!(edited.as_deref().is_some_and(|e| e.contains(name)), "edit {mode:?} {size:?}: {edited:?}");
+    }
+    // The doors stay open for what the cycle takes: a web of the slot's
+    // width (probed from outside), a slot with room, one axis skipped.
+    for (mode, size) in [(RectBoss, [20.0, 6.0]), (RectPocket, [20.0, 12.0]), (RectPocket, [0.0, 6.5])] {
+        let good = as_rect(&params, mode, size);
+        assert!(CreateOperation::new(&world, "Probe2", "PROBE-4", SrcRef::Stock, good.clone()).is_ok(), "create {mode:?} {size:?}");
+        h.execute(&world, EditOperationParams::new(&world, "Probe1", good.clone()).expect("edit"));
+        let e = model::find_by_name(&world, "Probe1").expect("op");
+        assert_eq!(model::operation_of(&world, &e).expect("op").params, good);
+    }
 }
 
 fn generate(world: &World, h: &mut History) -> Vec<Warning> {
