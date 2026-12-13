@@ -38,7 +38,7 @@ fn the_stock_export_refuses_by_name_and_writes_nothing_without_stock() {
     state.pending.push_back(crate::state::CommandKind::ExportStockFile(path.clone()));
     state.drain_actions();
     assert!(state.status.starts_with("stock export refused"), "{}", *state.status);
-    assert!(state.status_reasons.get("Export").is_some());
+    assert!(state.issues_view.reasons.get("Export").is_some());
     assert!(!path.exists(), "a refusal writes no file");
 }
 

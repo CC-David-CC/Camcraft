@@ -85,7 +85,7 @@ fn a_picked_file_that_cannot_be_used_is_refused_by_name() {
     file_pick::deliver(picked(PickFor::Project, "p.camproj", Err("the browser could not read it".into())));
     state.drain_actions();
     assert_eq!(*state.status, "open failed - see Issues");
-    assert_eq!(state.status_reasons.get("Open"), Some("p.camproj could not be read: the browser could not read it"));
+    assert_eq!(state.issues_view.reasons.get("Open"), Some("p.camproj could not be read: the browser could not read it"));
     assert!(model::find_by_name(&state.world, "big").is_none());
     assert!(!state.history.is_dirty(), "nothing reached the history");
 }
@@ -123,12 +123,12 @@ fn a_picked_project_opens_in_place_of_the_document() {
     file_pick::deliver(picked(PickFor::Project, "x.camproj", Ok(vec![0xff, 0xfe, 0x00])));
     state.drain_actions();
     assert_eq!(*state.status, "open failed - see Issues");
-    assert_eq!(state.status_reasons.get("Open"), Some("x.camproj is not a CamCraft project (not text)"));
+    assert_eq!(state.issues_view.reasons.get("Open"), Some("x.camproj is not a CamCraft project (not text)"));
     assert!(has_model(&state, "cube"), "a non-text file changes nothing");
     file_pick::deliver(picked(PickFor::Project, "y.camproj", Ok(b"{ not json".to_vec())));
     state.drain_actions();
     assert!(state.status.starts_with("open failed"), "{}", *state.status);
-    assert!(state.status_reasons.get("Open").is_some_and(|r| r.starts_with("y.camproj:")), "{:?}", state.status_reasons);
+    assert!(state.issues_view.reasons.get("Open").is_some_and(|r| r.starts_with("y.camproj:")), "{:?}", state.issues_view.reasons);
 }
 
 #[test]
@@ -273,7 +273,7 @@ fn refused_project_keeps_document(from_disk: bool) {
 
         assert_eq!(project::save_text(&state.world).expect("document after refusal"), before);
         assert!(state.status.starts_with("open failed"), "{}", *state.status);
-        assert!(state.status_reasons.get("Open").is_some_and(|r| r.contains(&name)), "{:?}", state.status_reasons);
+        assert!(state.issues_view.reasons.get("Open").is_some_and(|r| r.contains(&name)), "{:?}", state.issues_view.reasons);
         assert_eq!(state.project_path, Some(PathBuf::from("original.camproj")));
         assert_eq!(state.window_title(), title);
         assert_eq!(state.doc_version, version);

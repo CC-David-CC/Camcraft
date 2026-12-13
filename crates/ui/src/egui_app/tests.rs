@@ -799,7 +799,7 @@ fn file_ops_round_trip_through_commands() {
         .state_mut().state.pending
         .push_back(CommandKind::SaveProjectFile(bad_path));
     harness.run();
-    assert!(harness.state().state.status.starts_with("save failed") && harness.state().state.status_reasons.get("Save").is_some());
+    assert!(harness.state().state.status.starts_with("save failed") && harness.state().state.issues_view.reasons.get("Save").is_some());
     assert_eq!(harness.state().state.project_path.as_ref(), Some(&path));
     assert_eq!(harness.state().state.window_title(), saved_title);
 
@@ -4856,7 +4856,7 @@ fn selecting_a_post_script_is_a_command_with_the_pane_labels() {
     ));
     harness.run();
     let st = &harness.state().state;
-    assert!(st.status.contains("post not selected") && st.status_reasons.get("Post file").is_some_and(|r| r.contains("gone.cps")), "{:?}", st.status);
+    assert!(st.status.contains("post not selected") && st.issues_view.reasons.get("Post file").is_some_and(|r| r.contains("gone.cps")), "{:?}", st.status);
 
     let _ = std::fs::remove_dir_all(&dir);
 }
