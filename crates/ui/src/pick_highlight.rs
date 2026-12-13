@@ -328,8 +328,13 @@ fn resolve_cached(
 
 /// Cached resolved world outlines and points for the currently shown selection.
 pub(crate) fn resolved_selected(state: &State) -> Arc<ResolvedHighlights> {
+    resolved_for(state, crate::interact::shown_picks(state))
+}
+
+/// [`resolved_selected`] for picks the caller already read from `shown_picks`.
+pub(crate) fn resolved_for(state: &State, picks: Vec<GeoSel>) -> Arc<ResolvedHighlights> {
     let view = crate::work_turn::play_view(state); // #6290
-    let key = Key { turn: view.map_or(crate::work_turn::NO_TURN, |v| v.bits), ..Key::of(state, crate::interact::shown_picks(state)) };
+    let key = Key { turn: view.map_or(crate::work_turn::NO_TURN, |v| v.bits), ..Key::of(state, picks) };
     resolve_cached(state, key, view, |i| &mut i.selection, |i| &mut i.selection_builds)
 }
 

@@ -113,7 +113,7 @@ fn picks(layers: &[&str]) -> Vec<GeoSel> {
     layers.iter().map(|l| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer((*l).into()) }).collect()
 }
 
-fn chamfer_state(layer: &str) -> State {
+pub(super) fn chamfer_state(layer: &str) -> State {
     state_with(&[layer])
 }
 

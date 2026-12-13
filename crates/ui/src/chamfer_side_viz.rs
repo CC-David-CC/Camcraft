@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use camcraft_app::model;
 use camcraft_app::machining2d::Side;
-use camcraft_app::operation::{self, OpParams};
+use camcraft_app::operation::{self, GeoSel, OpParams, SrcRef};
 use camcraft_app::schema::Operation;
 use flecs_ecs::prelude::*;
 
@@ -42,20 +42,24 @@ pub(crate) struct SideSlot {
     pub(crate) builds: u64,
 }
 
-/// The verdict to draw: the open operation is a 2D Chamfer on Side Auto
-/// and its picks resolve to a side.
-fn verdict(state: &State) -> Option<bool> {
-    if state.op_ui.name.is_empty() {
-        return None;
-    }
-    let OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params else {
-        return None;
-    };
+/// Whether the open operation is a 2D Chamfer on Side Auto.
+fn auto_chamfer(state: &State) -> bool {
+    !state.op_ui.name.is_empty() && matches!(&state.op_ui.params, OpParams::Chamfer2D { side: Side::Auto, .. })
+}
+
+/// The verdict to draw for the rings `drawn`: only when they are the open
+/// Chamfer's own committed picks. Another collector (the Setups face
+/// picker, say) can own the drawn picks while the Chamfer stays open; its
+/// rings carry no side of this operation (#6858 review).
+fn verdict(state: &State, drawn: &[GeoSel]) -> Option<bool> {
     // The committed picks, as the highlight draws them and the note reads
     // them, borrowed in place: no clone of the operation (#6382 review).
     let e = model::find_by_name(&state.world, &state.op_ui.name)?;
     let _s = crate::frame_cost::span("ui/viewport.chamfer_side.verdict");
     e.entity_view(&state.world).try_get::<&Operation>(|op| {
+        if !matches!(&op.src, SrcRef::Selection(items) if items.as_slice() == drawn) {
+            return None;
+        }
         operation::contour_auto_side(&state.world, op.setup.as_deref(), &op.src, &state.op_ui.params)
     })
     .flatten()
@@ -130,8 +134,12 @@ pub(crate) fn strokes(state: &State) -> Arc<Vec<Stroke3>> {
 
 /// The strokes when an Auto Chamfer has a verdict; `None` costs no allocation.
 fn current(state: &State) -> Option<Arc<Vec<Stroke3>>> {
-    let inside = verdict(state)?;
-    let hl = pick_highlight::resolved_selected(state);
+    if !auto_chamfer(state) {
+        return None;
+    }
+    let drawn = crate::interact::shown_picks(state);
+    let inside = verdict(state, &drawn)?;
+    let hl = pick_highlight::resolved_for(state, drawn);
     let mut inner = pick_highlight::lock(state);
     Some(cached(&mut inner.side, &hl, inside))
 }
@@ -158,3 +166,7 @@ pub(crate) fn for_each_mark(state: &State, aspect: f64, mut f: impl FnMut([f32; 
 #[cfg(test)]
 #[path = "chamfer_side_viz_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "chamfer_side_viz_pick_tests.rs"]
+mod pick_tests;
