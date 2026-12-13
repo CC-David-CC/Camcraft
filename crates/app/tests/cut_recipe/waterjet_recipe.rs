@@ -5,7 +5,9 @@
 //! The option keeps through the file DTO, absent when off.
 //! Provenance: our own tests over our own fixtures.
 //!
-//! Gate map (#3047): covers app::operation (waterjet_recipe, job,
+//! The Feeds tab's readout reads the same recipe (#6520).
+//!
+//! Gate map (#3047, #6520): covers app::operation (waterjet_recipe, job,
 //! stamp), app::project (waterjet_dto).
 
 use flecs_ecs::prelude::World;
@@ -159,6 +161,31 @@ fn no_recipe_for_the_material_or_thickness_is_refused_by_name() {
     create(&world, &mut h, params(&op_json(true, 0.0)));
     let err = format!("{:?}", GenerateOperation::new(&world, "Jet1").err().expect("no brass recipe is refused"));
     assert!(err.contains("no recipe") && err.contains("5.000 mm") && err.to_lowercase().contains("brass"), "{err}");
+}
+
+/// #6520: the reader the Feeds page shows answers the feed the toolpath
+/// cuts at - the recipe's 180, not the stated 250 - and the refusal of
+/// generation word for word; with the option off it shows nothing.
+#[test]
+fn the_shown_cut_data_is_the_recipe_the_toolpath_cuts_at() {
+    use camcraft_app::operation::waterjet_recipe::in_use;
+    let shown = |world: &World, bottom: f64, on: bool| {
+        let e = model::find_by_name(world, "Jet1").expect("op");
+        let op = model::operation_of(world, &e).expect("op data");
+        let nozzle = model::find_by_name(world, NOZZLE).and_then(|n| model::tool_of(world, &n)).expect("nozzle");
+        in_use(world, op.setup.as_deref(), &op.src, &params(&op_json(on, bottom)), NOZZLE, &nozzle)
+    };
+    let (world, mut h) = doc(WorkMaterial::MildSteel);
+    create(&world, &mut h, params(&op_json(true, 0.0)));
+    let r = shown(&world, 0.0, true).expect("the option is on").expect("the 5 mm recipe reads");
+    assert_eq!((r.feed, r.kerf, r.pierce_time, r.abrasive_delay), (180.0, Some(1.2), 2.0, 0.5));
+    h.execute(&world, GenerateOperation::new(&world, "Jet1").expect("generates"));
+    let e = model::find_by_name(&world, "Jet1").expect("op");
+    let path = model::toolpath_of(&world, &e).expect("generated").path;
+    assert!(path.moves.iter().filter_map(|m| m.feed).any(|f| f == r.feed), "the shown feed is the cut feed");
+    assert!(shown(&world, 0.0, false).is_none(), "off: the stated numbers cut, nothing else is shown");
+    let why = shown(&world, 1.0, true).expect("on").expect_err("no 4 mm recipe");
+    assert!(why.contains("no recipe") && why.contains("'Nozzle'") && why.contains("4.000 mm"), "{why}");
 }
 
 #[test]
