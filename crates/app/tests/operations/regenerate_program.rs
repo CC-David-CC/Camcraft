@@ -254,7 +254,6 @@ fn an_edit_of_an_operation_with_incomplete_inputs_makes_its_refusal_stale() {
 #[test]
 fn a_recreated_operation_of_the_same_name_is_not_the_one_that_was_staged() {
     let (world, mut history) = face_world();
-    swap_for_blade(&world, &mut history);
     let mut batch = ProgramBatch::new(&world);
     let round = batch.next_round(&world).expect("round").finish();
     assert!(batch.still_current(&world, &round));
@@ -294,10 +293,10 @@ fn a_landed_round_is_stale_when_only_its_own_inputs_changed() {
     assert!(batch.still_current(&world, &second));
 
     // Only Face1 reads this tool; its operation and cache are unchanged.
-    history.execute(&world, DeleteEntity::new(&world, "EM-0400-2FL").expect("delete tool"));
     let mut tool = catalog_tool("EM-0400-2FL");
     tool.diameter = 5.0;
-    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("changed tool"));
+    tool.shank_d = 5.0;
+    history.execute(&world, ChangeTool::new(&world, "EM-0400-2FL", tool).expect("changed tool"));
     assert!(!batch.still_current(&world, &second), "Face1 would be written with the old tool");
 }
 
