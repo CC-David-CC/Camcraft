@@ -159,6 +159,11 @@ impl ChainStore {
         let cache = self.cache.lock().unwrap();
         (cache.entries.len(), cache.bytes)
     }
+
+    #[cfg(test)]
+    pub(super) fn budget_for_test(&self) -> usize {
+        self.budget
+    }
 }
 
 impl Cache {
@@ -185,12 +190,19 @@ impl Cache {
 }
 
 // Each Flecs world registers a destruction callback when its store is
-// first used. The callback releases the world's reference even if staged
-// jobs are still running or an embedding caller uses the world context.
-static WORLDS: Mutex<BTreeMap<usize, Arc<ChainStore>>> = Mutex::new(BTreeMap::new());
+// first used. An empty slot keeps that registration across document
+// resets. A late job can finish with its own store, detached from the world.
+static WORLDS: Mutex<BTreeMap<usize, Option<Arc<ChainStore>>>> = Mutex::new(BTreeMap::new());
 
 fn release(world: WorldRef<'_>) {
     let store = WORLDS.lock().ok().and_then(|mut worlds| worlds.remove(&(world.world_ptr() as usize)));
+    drop(store);
+}
+
+pub(crate) fn reset(world: &World) {
+    let world = world.real_world();
+    let store = WORLDS.lock().ok()
+        .and_then(|mut worlds| worlds.get_mut(&(world.world_ptr() as usize)).and_then(Option::take));
     drop(store);
 }
 
@@ -199,8 +211,19 @@ pub(super) fn of(world: &World) -> Arc<ChainStore> {
     let Ok(mut worlds) = WORLDS.lock() else {
         return Arc::new(ChainStore::new(BYTE_BUDGET));
     };
-    Arc::clone(worlds.entry(world.world_ptr() as usize).or_insert_with(|| {
+    let slot = worlds.entry(world.world_ptr() as usize).or_insert_with(|| {
         world.on_destroyed(release);
-        Arc::new(ChainStore::new(BYTE_BUDGET))
-    }))
+        None
+    });
+    Arc::clone(slot.get_or_insert_with(|| Arc::new(ChainStore::new(BYTE_BUDGET))))
+}
+
+#[cfg(test)]
+pub(super) fn with_budget_for_test(world: &World, budget: usize) -> Arc<ChainStore> {
+    let _ = of(world);
+    let store = Arc::new(ChainStore::new(budget));
+    let world = world.real_world();
+    let mut worlds = WORLDS.lock().unwrap();
+    worlds.insert(world.world_ptr() as usize, Some(Arc::clone(&store)));
+    store
 }

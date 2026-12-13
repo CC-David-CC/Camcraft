@@ -8,11 +8,12 @@ mod lifecycle_tests;
 mod stage;
 mod store;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::sync::Arc;
 
 use camcraft_motion::cancel::check_inner;
+use flecs_ecs::prelude::World;
 
 use crate::cl::Move;
 use crate::stock_sim::carry::Held;
@@ -20,19 +21,65 @@ use crate::stock_sim::{self, Dexel, SimOp, Stock};
 use store::{ChainStore, State};
 
 pub(super) use stage::{load_moves, stage, stage_rest};
+pub(crate) use store::reset;
 
 /// Number of operations swept by this world's column prefix cache.
 #[must_use]
-pub fn op_sweeps(world: &flecs_ecs::prelude::World) -> usize {
+pub fn op_sweeps(world: &World) -> usize {
     store::of(world).op_sweeps()
 }
 
 /// Number of prior reads that needed a sweep beyond the cached prefix.
 #[must_use]
-pub fn chain_misses(world: &flecs_ecs::prelude::World) -> usize {
+pub fn chain_misses(world: &World) -> usize {
     store::of(world).chain_misses()
 }
 
+pub(super) fn copy_moves(moves: &[Move]) -> Vec<Move> {
+    #[cfg(test)]
+    record_move_copies(moves.len());
+    moves.to_vec()
+}
+
+#[cfg(test)]
+thread_local! {
+    static READ_COSTS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+    static PREFIX_CHECKPOINT: std::cell::RefCell<Option<Box<dyn FnMut()>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn read_costs() -> (usize, usize) {
+    READ_COSTS.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+fn record_stage() {
+    READ_COSTS.with(|costs| {
+        let (stages, copies) = costs.get();
+        costs.set((stages + 1, copies));
+    });
+}
+
+#[cfg(test)]
+fn record_move_copies(count: usize) {
+    READ_COSTS.with(|costs| {
+        let (stages, copies) = costs.get();
+        costs.set((stages, copies + count));
+    });
+}
+
+#[cfg(test)]
+fn with_prefix_checkpoint<T>(checkpoint: impl FnMut() + 'static, run: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PREFIX_CHECKPOINT.with(|slot| *slot.borrow_mut() = None);
+        }
+    }
+    let _reset = Reset;
+    PREFIX_CHECKPOINT.with(|slot| *slot.borrow_mut() = Some(Box::new(checkpoint)));
+    run()
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Kind {
@@ -139,6 +186,12 @@ impl Plan {
                 }
                 let grid = column(&mut held)?;
                 pending.push(kind, key, Ok(Arc::new(grid.clone())));
+                #[cfg(test)]
+                PREFIX_CHECKPOINT.with(|slot| {
+                    if let Some(checkpoint) = slot.borrow_mut().as_mut() {
+                        checkpoint();
+                    }
+                });
             }
         }
         let tail = *self.keys.last().ok_or("the stock chain has no cutting predecessor")?;

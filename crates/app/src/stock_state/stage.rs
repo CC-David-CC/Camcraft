@@ -22,6 +22,8 @@ pub(in crate::rest) fn stage_rest(world: &World, setup: Option<&str>, min_r: f64
 }
 
 fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], verify: bool) -> Result<Option<Plan>, String> {
+    #[cfg(test)]
+    super::record_stage();
     if stock_sim::carry_engine() != Backend::Column || ahead.iter().any(|op| op.nose.is_some()) {
         return Ok(None);
     }
@@ -42,6 +44,8 @@ fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], veri
             batch |= cutter.atom(moves).needs_column_batch_validation();
             if let Some(bounds) = bounds.filter(|_| !cutter.drill) {
                 let moves: Vec<_> = moves.iter().filter(|m| Dexel::is_box_strip_candidate(m, bounds)).copied().collect();
+                #[cfg(test)]
+                super::record_move_copies(moves.len());
                 if !moves.is_empty() {
                     cap_runs.push(Run { cutter, moves });
                 }
@@ -85,7 +89,7 @@ fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], veri
 }
 
 fn path_moves(world: &World, entity: Entity) -> Option<Vec<Move>> {
-    entity.entity_view(world).try_get::<&Toolpath>(|path| path.path.moves.clone())
+    entity.entity_view(world).try_get::<&Toolpath>(|path| super::copy_moves(&path.path.moves))
 }
 
 /// Fill the original batch plan when the chain cannot model its input.
