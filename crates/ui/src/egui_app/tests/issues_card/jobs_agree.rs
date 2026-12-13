@@ -36,6 +36,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.clone()),
         Fix::ChooseMachine(_)
         | Fix::ChoosePost(_)
+        | Fix::ChooseOffset(_)
         | Fix::ShowRefusal
         | Fix::ShowFixture(_)
         | Fix::ShowImportFailure
