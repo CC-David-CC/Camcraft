@@ -78,9 +78,10 @@ fn set_side(st: &mut State, side: camcraft_app::machining2d::Side) {
 
 #[test]
 fn the_arrows_follow_the_side_auto_resolved_on_each_ring() {
-    for (layer, centre) in [("bore", [60.0, 40.0]), ("outer", [60.0, 40.0])] {
+    for (layer, centre, want) in [("bore", [60.0, 40.0], true), ("outer", [60.0, 40.0], false)] {
         let st = chamfer_state(layer);
         let side = side_of(&st).unwrap_or_else(|| panic!("{layer}: Auto resolves a side"));
+        assert_eq!(side, want, "{layer}: a bore reads Inside, an outline Outside");
         let strokes = chamfer_side_viz::strokes(&st);
         assert!(!strokes.is_empty(), "{layer}: the picked ring carries arrows");
         assert_eq!(strokes.len() % 3, 0, "{layer}: a shaft and two head strokes each");
