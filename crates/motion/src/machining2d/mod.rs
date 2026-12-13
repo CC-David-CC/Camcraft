@@ -60,6 +60,7 @@ mod contour_avoid_emit;
 mod contour_avoid_open;
 mod contour_avoid_piece;
 mod contour_avoid_whole;
+mod contour_parts;
 mod contour_region;
 mod contour_finish;
 mod contour_auto;
@@ -94,6 +95,8 @@ mod contour_whole_say;
 mod contour_whole_slice;
 mod air_entry;
 mod descent;
+mod edge_trace;
+mod edge_trace_geom;
 mod descent_dive;
 mod descent_helix;
 mod descent_pass_room;
@@ -218,6 +221,7 @@ pub use chamfer_ride::{
     ride_loops_with_note as chamfer_ride_loops_with_note, wall_lean as chamfer_wall_lean,
 };
 pub use circular::{circular, CircularParams};
+pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
@@ -225,6 +229,7 @@ pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
 };
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
+pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
 pub use contour_finish::{
