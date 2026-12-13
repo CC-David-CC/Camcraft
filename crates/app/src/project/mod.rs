@@ -159,6 +159,9 @@ pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPasse
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
+// #6509: the Trace's edge-follow record and its v98 step.
+mod edge_follow_dto;
+pub use edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
 // #108: the Probe operation's file mirror.
 mod probe_dto;
 pub use probe_dto::*;
