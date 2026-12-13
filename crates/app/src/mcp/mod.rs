@@ -39,7 +39,7 @@ mod coolant_tools;
 mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
-mod edit;
+mod edit; mod links_stated;
 // #5619: a stated stepover under a strategy that spaces by load.
 mod stepover_unread;
 // #3812: external stdio MCP servers - their tools' names, and the client.

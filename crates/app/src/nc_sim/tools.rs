@@ -237,7 +237,7 @@ pub(super) fn atom(t: &NcTool) -> Result<Atom, String> {
     };
     let (cone, drill) = match tool.kind {
         ToolKind::Taper => (Some(cone_of("chamfer mill")?), false),
-        ToolKind::Drill if (tool.tip_angle - 180.0).abs() > 1e-9 => (Some(cone_of("drill")?), true),
+        ToolKind::Drill if !tool.is_flat_drill() => (Some(cone_of("drill")?), true),
         _ => (None, false),
     };
     let corner = crate::stock_sim::bull_corner(tool).map_err(|e| format!("T{}: {e}", t.number))?;
