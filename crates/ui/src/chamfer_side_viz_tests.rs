@@ -176,7 +176,7 @@ fn model_state(mirror: bool) -> State {
     st.pending.push_back(CommandKind::CreateOperation {
         name: "Chamfer1".into(),
         tool: TOOL.into(),
-        src: SrcRef::Selection(rim_picks(&st)),
+        src: SrcRef::Selection(rim_picks(&st, if mirror { -CX } else { CX })),
         params,
     });
     st.pending.push_back(CommandKind::Select(Some("Chamfer1".into())));
@@ -186,13 +186,13 @@ fn model_state(mirror: bool) -> State {
 }
 
 /// The closed chain that runs round the bore at the plate's top, as a pick.
-fn rim_picks(st: &State) -> Vec<GeoSel> {
+fn rim_picks(st: &State, cx: f64) -> Vec<GeoSel> {
     let e = model::find_by_name(&st.world, "part").expect("part");
     let f = model::features_of(&st.world, &e).expect("features");
     let mut picks = Vec::new();
     for c in feature::chains(&f) {
         let pts = feature::chain_points(&f, &c);
-        if c.closed && !pts.is_empty() && pts.iter().all(|p| (p[2] - TOP).abs() < 1e-9 && (p[0] - CX).hypot(p[1] - CY) < R + 1e-3) {
+        if c.closed && !pts.is_empty() && pts.iter().all(|p| (p[2] - TOP).abs() < 1e-9 && (p[0] - cx).hypot(p[1] - CY) < R + 1e-3) {
             picks.push(GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) });
         }
     }
