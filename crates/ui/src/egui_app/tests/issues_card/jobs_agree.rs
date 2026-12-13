@@ -42,6 +42,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::ShowChecks
         | Fix::SetSeparation(_)
         | Fix::OpenSettings
+        | Fix::Dismiss(_)
         | Fix::ToolLibrary(_) => None,
     }
 }
