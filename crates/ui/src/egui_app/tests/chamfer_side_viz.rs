@@ -23,6 +23,10 @@ fn dxf() -> &'static str {
 }
 
 fn chamfer_state(layer: &str) -> State {
+    chamfer_shell(layer).state
+}
+
+pub(super) fn chamfer_shell(layer: &str) -> ShellUi {
     let mut sh = ShellUi::blank();
     let st = &mut sh.state;
     st.pending.push_back(CommandKind::SetStock {
@@ -50,7 +54,7 @@ fn chamfer_state(layer: &str) -> State {
     st.pending.push_back(CommandKind::Select(Some("Chamfer1".into())));
     st.drain_actions();
     st.sync_ops_ui();
-    sh.state
+    sh
 }
 
 /// How many arrows point into the ring, and how many out of it, given the
