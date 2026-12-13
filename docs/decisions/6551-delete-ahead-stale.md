@@ -35,5 +35,10 @@ term. That is the safe side (stale, never a silent post).
 **Cost to change.** A saved job with an operation ahead that cut nothing
 (for example a probe ahead of milling ops) has a different stamp for the
 later unposed ops. Those ops read Stale one time after the update and
-need one regeneration. That is the safe direction. To go back, restore
-the two removed branches in `digest_of` and `prior_digest`.
+need one regeneration. That is the safe direction. Two shipped catalog
+projects had such a chain and are restamped in this PR (the stamp line
+only): `edm/sinker` "Side burn +X" (behind the electrode's "Rough burn")
+and `probing/probe-face` "Face1" (behind "Probe1"). A probe load of every
+shipped project on main and on this branch found no other op whose status
+changed. To go back, restore the two removed branches in `digest_of` and
+`prior_digest`, and the two stamps.
