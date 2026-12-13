@@ -226,6 +226,8 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
     }
     h.get_by_label("Turn Z+").scroll_to_me();
     h.run_steps(2);
+    eprintln!("DBG0 {:?}", h.get_by_label("Turn Z+").rect());
+    { let c = h.get_by_label("Turn Z+").rect().center(); h.hover_at(c); h.run_steps(1); eprintln!("DBG1 {:?} {:?}", h.get_by_label("Turn Z+").rect(), h.get_by_label("Add built-in vise…").rect()); h.run_steps(1); eprintln!("DBG2 {:?}", h.get_by_label("Turn Z+").rect()); }
     h.get_by_label("Turn Z+").click();
     h.run_steps(1);
     assert!(
