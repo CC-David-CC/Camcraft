@@ -16,6 +16,7 @@
 //! app::mcp::tool_catalog_tools (#3543).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
+//! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -39,6 +40,9 @@ mod drill_deep;
 // #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
 #[path = "mcp/drill_r_plane.rs"]
 mod drill_r_plane;
+// #5802: add_program_entry, edit_program_entry, and `after` on operations.
+#[path = "mcp/program_entry.rs"]
+mod program_entry;
 #[path = "mcp/finish3d_direction.rs"]
 mod mcp_finish3d_direction;
 #[path = "mcp/finish3d_pass_start.rs"]
@@ -53,6 +57,9 @@ mod hole_pattern;
 // #6098: one picked hole in or out of a hole list.
 #[path = "mcp/hole_pick.rs"]
 mod hole_pick;
+// #6131: group detected holes by diameter and type; one action makes one op per group.
+#[path = "mcp/hole_groups.rs"]
+mod hole_groups;
 // #4565: align_model_to_z_plane over AlignModelToZPlane.
 #[path = "mcp/model_align.rs"]
 mod model_align;
@@ -63,6 +70,9 @@ mod op_type_fields;
 // #4081: the Laser Profile over MCP.
 #[path = "mcp/laser_profile.rs"]
 mod laser_profile;
+// #6462: Rotary Guided over MCP.
+#[path = "mcp/rotary_guided.rs"]
+mod rotary_guided;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
@@ -115,15 +125,28 @@ mod part_in_spindle;
 // #4608: the New setup guide's Finish as one undo step.
 #[path = "mcp/setup_guide.rs"]
 mod setup_guide;
+#[path = "mcp/sheet_report.rs"]
+mod sheet_report;
 // #4303: the 2D Contour finish sequence and finish feed.
 #[path = "mcp/contour_finish.rs"]
 mod contour_finish;
+// #6822: 2D Contour links stay-down ramp and omitted links defaults.
+#[path = "mcp/contour_links.rs"]
+mod contour_links;
 // #3568: the Multi-Axis Deburr's Axis4 reads the machine's tilting rotary.
 #[path = "mcp/multiaxis_deburr_rotary.rs"]
 mod multiaxis_deburr_rotary;
+// #6132: machine setup post mismatch warning, setup-free work offset, missing assets cause.
+#[path = "mcp/machine_setup_post.rs"]
+mod machine_setup_post;
+#[path = "mcp/waterlines.rs"]
+mod waterlines;
 // #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
 #[path = "mcp/multiaxis_deburr_range.rs"]
 mod multiaxis_deburr_range;
+// #4855: the swarf tolerance range listed.
+#[path = "mcp/swarf_tolerance_range.rs"]
+mod swarf_tolerance_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;
@@ -136,6 +159,8 @@ mod set_stock_placement;
 // #6108: get_job carries each operation's estimated time.
 #[path = "mcp/op_time.rs"]
 mod op_time;
+#[path = "mcp/probe_rect.rs"]
+mod probe_rect;
 
 use camcraft_app::mcp::{self, Server};
 
@@ -918,58 +943,5 @@ fn gap_link_rides_the_params_door_and_undoes() {
         json!("jump"),
         "undo restores the jump: {job}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn waterlines_rides_list_add_edit_generate_and_undo() {
-    let dir = tmp_dir("waterlines_mcp");
-    let stl = dir.join("block.stl");
-    write_box_stl(&stl);
-    let mut c = Client::new();
-    c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
-    let kinds = c.ok("list_operation_types", json!({ "kind": "3D Finish" }));
-    let fields = kinds["kinds"][0]["fields"].as_array().expect("fields array");
-    let wf = fields.iter().find(|f| f["name"] == "waterlines").expect("waterlines listed");
-    assert_eq!(wf["type"], json!("boolean"));
-    assert_eq!(wf["default"], json!(true));
-
-    c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
-    c.ok("add_tool", json!({ "catalog": "BN-0600" }));
-    let add = c.ok("add_operation", json!({ "kind": "3D Finish", "tool": "BN-0600" }));
-    let op = add["operation"].as_str().expect("op name").to_string();
-    let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["finish3d"]["waterlines"], json!(true));
-
-    let edit = c.ok("edit_operation", json!({ "name": op, "params": { "waterlines": false } }));
-    assert_eq!(edit["params"]["finish3d"]["waterlines"], json!(false));
-    let bad = c.refused("edit_operation", json!({ "name": op, "params": { "waterlines": "off" } }));
-    assert!(!bad.is_empty());
-
-    let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
-    let notes = generated["generated"][0]["notes"]
-        .as_array()
-        .expect("notes exposed in generate output");
-    assert!(
-        notes.iter().any(|n| n.as_str().is_some_and(|s| s.starts_with(camcraft_app::finishing3d::WATERLINES_OFF_NOTE))),
-        "uncut steep flanks note must surface in generate output: {notes:?}"
-    );
-
-    c.ok("undo", json!({}));
-    c.ok("undo", json!({}));
-    let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["finish3d"]["waterlines"], json!(true));
-
-    let add_off = c.ok("add_operation", json!({
-        "kind": "3D Finish",
-        "name": "FinishOff",
-        "tool": "BN-0600",
-        "params": { "waterlines": false }
-    }));
-    assert_eq!(add_off["operation"], json!("FinishOff"));
-    let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][1]["params"]["finish3d"]["waterlines"], json!(false));
     let _ = std::fs::remove_dir_all(&dir);
 }

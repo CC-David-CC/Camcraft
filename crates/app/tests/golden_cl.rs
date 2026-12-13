@@ -501,6 +501,7 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 
@@ -1123,6 +1124,7 @@ fn waterjet_tabbed_plate_with_holes_matches_golden() {
         model_excess: 0.0,
         voice: camcraft_motion::sheet::Voice::WATERJET,
         finish: Default::default(),
+        leads: Default::default(),
     };
     let path = waterjet_profile(&loops, &[], &part, &p).unwrap();
     assert!(path.notes.iter().any(|n| n.contains("3 hole(s), 2 tab(s)), 5 pierce(s)")), "{:?}", path.notes);

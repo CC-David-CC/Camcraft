@@ -21,6 +21,8 @@ pub(super) struct Cx<'a> {
     pub cycle_note: &'a Option<String>,
     pub engrave: bool,
     pub detect_holes: bool,
+    /// #6099: one hole row's Remove button was clicked (0-based index).
+    pub remove_hole: Option<usize>,
     /// #1171: the Wire Contour sync pick is armed (in), and the page
     /// asks to arm or disarm it (out; applied after the arms ran).
     pub sync_armed: bool,
@@ -36,6 +38,8 @@ pub(super) struct Cx<'a> {
     /// #2528: the selected tool itself - Drill's Break-through from asks
     /// the generator's rule (`drilling::through_tip_run`) if it adds a point.
     pub tool: Option<&'a camcraft_app::tools::Tool>,
+    /// #6520: the selected tool's name, for a refusal that names it.
+    pub tool_name: &'a str,
     /// #1864: current operation source for per-chain sketch overrides.
     pub op_src: &'a SrcRef,
     /// #1888: the op's picked features - the Deburr page moves its
@@ -241,6 +245,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         .as_ref()
         .and_then(|t| model::tool_of(&state.world, t));
     let tool_diameter = tool.as_ref().map(|t| t.diameter);
+    let tool_name = state.op_ui.tool.clone();
     let draft_src = state.op_ui.src();
     if tab == SEC_PASSES
         && matches!(
@@ -249,6 +254,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
                 | OpParams::RotaryParallel { .. }
                 | OpParams::RotaryOffset { .. }
                 | OpParams::RotaryFlow { .. }
+                | OpParams::RotaryGuided { .. }
         )
     {
         let axis = state.frame_cache.rotary_axis.read(
@@ -269,18 +275,30 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         cycle_note: &cycle_note,
         engrave,
         detect_holes: false,
+        remove_hole: None,
         sync_armed: state.wire_sync.armed,
         sync_toggle: false,
         circle_fit: &circle_fit,
         slot_fit: &slot_fit,
         tool_diameter,
         tool: tool.as_ref(),
+        tool_name: &tool_name,
         op_src: &draft_src,
         picks: &picks,
     };
     let world = &state.world;
     let params = &mut state.op_ui.params;
     super::mill2d_page::fields(ui, world, params, &mut cx);
+    if tab == SEC_HEIGHTS
+        && let OpParams::Face { floor_stock, .. }
+            | OpParams::Contour { floor_stock, .. }
+            | OpParams::Pocket { floor_stock, .. } = params
+    {
+        prop_row(ui, "Floor stock", |ui| num(ui, u, floor_stock));
+        if let Some(why) = params.face_floor_stock_refusal() {
+            super::layout::consequence(ui, why);
+        }
+    }
     super::mill2d_more_page::fields(ui, world, params, &mut cx);
     super::vcarve_page::fields(ui, world, params, &mut cx);
     super::holes_page::fields(ui, world, params, &mut cx);
@@ -297,11 +315,13 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     super::multiaxis_page::fields(ui, world, params, &mut cx);
     super::multiaxis_deburr_page::fields(ui, world, params, &mut cx);
     super::rotary_page::fields(ui, world, params, &mut cx);
+    super::rotary_guided_page::fields(ui, world, params, &mut cx);
     super::turning_page::fields(ui, world, params, &mut cx);
     super::turning_more_page::fields(ui, world, params, &mut cx);
     super::hole_pick_row::row(ui, state, tab);
     let sync_toggle = cx.sync_toggle;
     let detect_holes = cx.detect_holes;
+    let remove_hole = cx.remove_hole;
     if tab == super::op_tabs::SEC_HEIGHTS
         && let Some(note) = crate::height_memo::clearance_advice(
             &state.world,
@@ -322,6 +342,9 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     }
     if detect_holes {
         state.detect_holes(&nm);
+    }
+    if let Some(idx) = remove_hole {
+        crate::hole_pick::remove_at(state, &nm, idx);
     }
 }
 

@@ -109,6 +109,10 @@ mod area;
 pub use area::*;
 mod file;
 pub use file::*;
+mod floor_stock_version;
+pub use floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
+mod corner_relief_dto;
+pub use corner_relief_dto::*;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -153,6 +157,9 @@ pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPasse
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
+// #6509: the Trace's edge-follow record and its v98 step.
+mod edge_follow_dto;
+pub use edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
 // #108: the Probe operation's file mirror.
 mod probe_dto;
 pub use probe_dto::*;
@@ -175,6 +182,9 @@ pub use laser_dto::*;
 // #4587: the center punch's file mirror.
 mod punch_dto;
 pub use punch_dto::*;
+// #6462: the Rotary Guided file mirror.
+mod rotary_guided_dto;
+pub use rotary_guided_dto::*;
 mod wire_edm_dto;
 pub use wire_edm_dto::*;
 // #541: the sinker burn's file mirror.

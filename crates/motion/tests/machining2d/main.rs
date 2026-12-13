@@ -2,6 +2,8 @@
 //! Provenance: Cargo's directory-suite layout; each module is a former flat suite and keeps its own
 //! header and coverage paragraph, which the gate reads through this file.
 
+mod arc_floor_sites;
+mod closed_parts;
 mod corner_arc_radius;
 mod corner_blend;
 mod corner_blend_arc;

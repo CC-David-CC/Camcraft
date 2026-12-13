@@ -326,6 +326,17 @@ pub struct ToolPickerRevisions {
     pub(crate) machines: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
+pub(crate) type FirstTraverseSlots =
+    std::sync::Mutex<(u64, std::collections::HashMap<(u64, u64), std::sync::Arc<Vec<crate::verify::Warning>>>)>;
+
+/// Revision-keyed cache of live first-traverse clearance warnings (#5886),
+/// shared across UI frames so unchanged frames do not clone meshes.
+#[derive(Component, Clone, Default)]
+pub struct FirstTraverseCache {
+    pub(crate) rev: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(crate) slots: std::sync::Arc<FirstTraverseSlots>,
+}
+
 /// A tool's modelled body (#368): a holder or assembly mesh (a vendor
 /// STEP, an STL) placed in the tool's frame, and what the judging laws
 /// read off it, derived from those facets at landing and never stored
@@ -452,6 +463,8 @@ pub struct LibraryRef {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct InsertRunning {
     pub tool_material: Option<camcraft_tools::cutting::ToolMaterial>,
+    /// #6120: insert grade (kept separate from the cutter body material).
+    pub insert_grade: Option<String>,
     pub cutting: Vec<camcraft_tools::cutting_rows::CuttingRow>,
 }
 
@@ -562,8 +575,8 @@ pub struct ToolAssembly(pub Vec<AssemblyLink>);
 /// `order` (#3447) is the setup's place in the program: `CreateSetup`
 /// writes the next number, so a setup added later posts later whatever
 /// its name. `None`, every earlier file, sorts first and by name
-/// ([`crate::setup::setups`]). Written only by `CreateSetup` and the
-/// project loader.
+/// ([`crate::setup::setups`]). Written only by `CreateSetup`,
+/// `ReorderSetup` (#3484) and the project loader.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct SetupDef {
     pub stock: String,
@@ -1061,15 +1074,13 @@ pub struct ProgramInfo {
     pub comment: Option<String>,
 }
 
-/// The thread-output choice of [`PostOptions`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ThreadingOutput {
-    /// Every pass as synchronized G32 moves - the stream's own passes.
-    #[default]
-    G32Passes,
-    /// One G76 multi-pass threading cycle per thread record.
-    G76Cycle,
-}
+/// Document work-offset pick when no setup is declared (#6132; 0-based, `None` = offset 1).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DocumentWorkOffset(pub Option<usize>);
+
+#[path = "schema_post_enums.rs"]
+mod post_enums;
+pub use post_enums::ThreadingOutput;
 
 /// Which theme the user wears (M6.1 C), a flecs singleton. Since #877 a
 /// user preference, not a document setting: `app::prefs` keeps it per
@@ -1178,6 +1189,7 @@ pub fn register_schema(world: &World) {
     world.component::<WcsFlip>();
     world.component::<ToolDef>();
     world.component::<ToolPickerRevisions>();
+    world.component::<FirstTraverseCache>();
     world.component::<ToolBody>();
     world.component::<ToolCutter>();
     world.component::<DocumentComponents>();
@@ -1196,9 +1208,9 @@ pub fn register_schema(world: &World) {
     world.component::<crate::post_source::PostSource>();
     world.component::<PostOptions>();
     world.component::<ThemeRef>();
-    world.component::<PostOptions>();
     world.component::<PostScriptOptions>();
     world.component::<ProgramInfo>();
+    world.component::<DocumentWorkOffset>();
     world.component::<ColorVision>();
     world.component::<WorkMaterialDef>();
     world.component::<RibbonPins>();

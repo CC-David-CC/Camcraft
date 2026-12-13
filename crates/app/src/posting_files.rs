@@ -58,9 +58,15 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     ("RichAuto DSP A11", AssetFile("richauto.cps")),
     // #2482: Mach3 Mill, 3-axis - canned cycles with G98, T M6 + G43 H, dwell unit by option.
     ("Mach3", AssetFile("mach3.cps")),
+    // #6316: Centroid CNC12 / Acorn Mill, 3-axis (drafted; not yet verified on a machine).
+    ("Centroid CNC12 Mill", AssetFile("centroid-mill.cps")),
     ("Heidenhain Klartext", AssetFile("heidenhain-klartext.cps")),
     ("Fanuc Lathe", AssetFile("fanuc-lathe.cps")),
+    // #6330: Haas classic and NGC lathe post (drafted; requires air cut report before supported).
+    ("Haas Lathe", AssetFile("haas-lathe.cps")),
     ("Tormach PathPilot Lathe", AssetFile("tormach-lathe.cps")),
+    // #6316: Centroid CNC12 / Acorn Lathe, 2-axis turning (drafted; not yet verified on a machine).
+    ("Centroid CNC12 Lathe", AssetFile("centroid-lathe.cps")),
     // #671: the plasma dialect, from UM10720 §6-7 and the PathPilot
     // post guidelines; it serves plasma tables only (`PLASMA_POSTS`).
     ("Tormach PathPilot Plasma", AssetFile("tormach-plasma.cps")),
@@ -327,13 +333,15 @@ fn cached(cell: &'static Cell, kind: &'static str, file: AssetFile) -> Result<&'
     cell.get_or_init(|| read(kind, file)).as_deref().map_err(Clone::clone)
 }
 
-/// The text of a shipped post script by its registry name, read once. A
-/// name not in the registry, a missing directory or a missing file is a
-/// refusal by name.
+/// Read a shipped post by registry name. Refuse an unknown name or missing asset.
 pub fn builtin_post_text(name: &str) -> Result<&'static str, String> {
-    let i = BUILTINS
-        .iter()
-        .position(|(n, _)| *n == name)
+    #[cfg(test)]
+    if let Some(script) = crate::posting_readback::fixture_builtin_post(name) { return Ok(script); }
+    registered_post_text(name)
+}
+
+fn registered_post_text(name: &str) -> Result<&'static str, String> {
+    let i = BUILTINS.iter().position(|(n, _)| *n == name)
         .ok_or_else(|| format!("built-in post {name} is not in the registry"))?;
     let (cell, (_, file)) = POST_TEXT.get(i).zip(BUILTINS.get(i)).ok_or_else(|| format!("built-in post {name}: no slot"))?;
     cached(cell, "posts", *file).map_err(|why| format!("built-in post {name}: {why}"))
@@ -369,12 +377,10 @@ pub fn default_mch_text() -> Result<String, String> {
     read("machines", DEFAULT_MCH_FILE).map_err(|why| format!("default machine: {why}"))
 }
 
-/// Every shipped post as (registry name, text), in registry order - or
-/// the first that does not read. For tools and tests that walk the
-/// registry; held in static storage, built once.
+/// Cache the shipped posts in registry order. Return the first read error.
 pub fn shipped_posts() -> Result<&'static [(&'static str, &'static str)], String> {
     static ALL: OnceLock<Result<Vec<(&'static str, &'static str)>, String>> = OnceLock::new();
-    ALL.get_or_init(|| BUILTINS.iter().map(|(n, _)| builtin_post_text(n).map(|t| (*n, t))).collect())
+    ALL.get_or_init(|| BUILTINS.iter().map(|(n, _)| registered_post_text(n).map(|t| (*n, t))).collect())
         .as_deref()
         .map_err(Clone::clone)
 }
@@ -409,8 +415,11 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "mach4.cps") => Some(include_str!("../../../assets/posts/mach4.cps")),
         ("posts", "richauto.cps") => Some(include_str!("../../../assets/posts/richauto.cps")),
         ("posts", "mach3.cps") => Some(include_str!("../../../assets/posts/mach3.cps")),
+        ("posts", "centroid-mill.cps") => Some(include_str!("../../../assets/posts/centroid-mill.cps")),
         ("posts", "fanuc-lathe.cps") => Some(include_str!("../../../assets/posts/fanuc-lathe.cps")),
+        ("posts", "haas-lathe.cps") => Some(include_str!("../../../assets/posts/haas-lathe.cps")),
         ("posts", "tormach-lathe.cps") => Some(include_str!("../../../assets/posts/tormach-lathe.cps")),
+        ("posts", "centroid-lathe.cps") => Some(include_str!("../../../assets/posts/centroid-lathe.cps")),
         ("posts", "tormach-plasma.cps") => Some(include_str!("../../../assets/posts/tormach-plasma.cps")),
         ("posts", "wire-iso.cps") => Some(include_str!("../../../assets/posts/wire-iso.cps")),
         ("posts", "agie-native.cps") => Some(include_str!("../../../assets/posts/agie-native.cps")),
