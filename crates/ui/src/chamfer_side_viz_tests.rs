@@ -185,19 +185,9 @@ fn a_clockwise_ring_points_the_same_way_in_space() {
     }
 }
 
-/// The importer's own clockwise square, through the whole path.
-#[test]
-fn a_picked_clockwise_sketch_ring_gets_arrows_on_its_true_side() {
-    let st = chamfer_state("cwbox");
-    let hl = pick_highlight::resolved_selected(&st);
-    let pts = &hl.polylines[0].pts;
-    let area: f64 = (0..pts.len()).map(|i| pts[i][0] * pts[(i + 1) % pts.len()][1] - pts[(i + 1) % pts.len()][0] * pts[i][1]).sum();
-    assert!(area < 0.0, "the square keeps its clockwise sense ({area})");
-    assert_eq!(side_of(&st), Some(false), "an outline reads Outside");
-    let (into, out) = into_and_out(&strokes(&st), [165.0, 115.0]);
-    assert!(out > 0 && into == 0, "Outside points out of the clockwise ring ({into} in, {out} out)");
-}
-
+/// The importer turns a drawn clockwise polyline counter-clockwise, so a
+/// clockwise ring reaches `build` only from a model edge: the arm is pinned
+/// on `build` itself above.
 #[test]
 fn an_open_run_a_tilted_ring_and_a_degenerate_ring_draw_nothing() {
     assert!(build(&ring_hl(1, &SQUARE_CCW, false), true).is_empty(), "an open chain");
@@ -254,17 +244,20 @@ fn a_still_frame_of_the_draw_path_builds_nothing_and_clones_no_operation() {
     assert!(marks > 0, "the arrows project to the screen");
     let builds = pick_highlight::lock(&st).side.builds;
     let walks = operation::selection_walks();
-    // The one memo hit that the properties note makes each frame is the floor.
+    // The floor: the one memo hit the properties note makes each frame, and
+    // the selection outline's own per-frame key read. More than that is a
+    // clone of the operation.
     let op = model::find_by_name(&st.world, "Chamfer1").and_then(|e| model::operation_of(&st.world, &e)).expect("op");
     let floor = allocs(|| {
         let _ = operation::contour_auto_side(&st.world, op.setup.as_deref(), &op.src, &st.op_ui.params);
+        let _ = pick_highlight::resolved_selected(&st);
     });
     let frame = allocs(|| {
         for_each_mark(&st, 1.5, |_, _, _| {});
     });
     assert_eq!(pick_highlight::lock(&st).side.builds, builds, "a still frame builds no arrows");
     assert_eq!(operation::selection_walks(), walks, "a still frame walks no selection");
-    assert!(frame <= floor, "the draw path allocates {frame}, the bare memo hit {floor}: it clones more than the memo");
+    assert!(frame <= floor, "the draw path allocates {frame}, the memo hit and the outline read {floor}: it clones more");
 }
 
 #[test]

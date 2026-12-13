@@ -122,12 +122,15 @@ fn cached(slot: &mut SideSlot, hl: &ResolvedHighlights, inside: bool) -> Arc<Vec
 
 /// The cached strokes for this frame (empty when nothing draws).
 pub(crate) fn strokes(state: &State) -> Arc<Vec<Stroke3>> {
-    let Some(inside) = verdict(state) else {
-        return Arc::default();
-    };
+    current(state).unwrap_or_default()
+}
+
+/// The strokes when an Auto Chamfer has a verdict; `None` costs no allocation.
+fn current(state: &State) -> Option<Arc<Vec<Stroke3>>> {
+    let inside = verdict(state)?;
     let hl = pick_highlight::resolved_selected(state);
     let mut inner = pick_highlight::lock(state);
-    cached(&mut inner.side, &hl, inside)
+    Some(cached(&mut inner.side, &hl, inside))
 }
 
 /// Calls `f(a, b, rgb)` for each arrow stroke, in viewport uv: the same
@@ -135,10 +138,9 @@ pub(crate) fn strokes(state: &State) -> Arc<Vec<Stroke3>> {
 /// no arrows and clones no operation; the verdict is the selection memo's
 /// hit, the same one the properties note reads each frame.
 pub(crate) fn for_each_mark(state: &State, aspect: f64, mut f: impl FnMut([f32; 2], [f32; 2], [f32; 3])) {
-    let strokes = strokes(state);
-    if strokes.is_empty() {
+    let Some(strokes) = current(state).filter(|s| !s.is_empty()) else {
         return;
-    }
+    };
     let rgb = palette_of(&state.world).bound_include;
     let mvp = state.cam.mvp(aspect);
     for (a, b) in strokes.iter() {
