@@ -213,6 +213,10 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
     h.run_steps(2);
     h.run_steps(6);
     let rect = pane(&h);
+    // The pane shows its scroll bar once the pointer is over it, which
+    // narrows the rows: settle in that state before a rect is read.
+    h.hover_at(rect.center());
+    h.run_steps(4);
     assert_inside(&h, rect, "Quarter-turns about world axes");
     for label in TURN_BUTTONS {
         let node = h.get_by_label(label);
@@ -222,7 +226,6 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
     }
     h.get_by_label("Turn Z+").scroll_to_me();
     h.run_steps(2);
-    for n in h.query_all_by_role(egui::accesskit::Role::Button) { eprintln!("DBG {:?} {:?}", n.accesskit_node().label(), n.rect()); }
     h.get_by_label("Turn Z+").click();
     h.run_steps(1);
     assert!(
