@@ -11,5 +11,9 @@
 - **What was considered and dropped:**
   - Retrying any non-zero exit when `sccache` is active was dropped because it would mask/slow real compiler errors and Clippy failures.
   - Appending the retry into the same `.log` without rotating was dropped because `error: could not compile` from the first attempt would poison `select::log_failed`.
+- **Rework 1 (review of #6850):**
+  - *Chosen:* `transport_reason` now needs a real sccache client failure: a `sccache: error:` line and the transport phrase on a line that, trimmed, starts with `sccache: ` (the client prints `sccache: error: ...` then `sccache: caused by: ...`). It returns `None` when the log shows that a test harness ran (`running N tests`, `test result:`, cargo's `Running unittests ...`/`Running tests/...` but not a verbose ``Running `rustc ...` `` line, `Doc-tests `, nextest's `Starting N tests`, or a `test <name> ... ok|FAILED|ignored` line), or when it carries a rustc/Clippy diagnostic (an `error[E` line or a `--> ` span line).
+  - *Why:* the first version searched the whole log, so a failed test that printed captured client lines was retried and a green retry turned the red step green. Cargo builds every target before it runs any test, so a wrapper failure stops before the harness; rustc and Clippy diagnostics carry spans and sccache client errors do not. A mixed log stays red without a retry: a lost retry costs one rerun, a wrong retry hides a failure.
+  - *Dropped:* rejecting on cargo's `error: could not compile` (cargo prints it after a wrapper failure too); matching only `error[E` without the span line (Clippy lints have no `E` code); parsing the JSON message stream instead of the text log (the text log is what every step has).
 - **Cost to change later:**
   - Low; localized to `xtask/src/cache_probe.rs`, `xtask/src/exec.rs`, and `xtask/src/shard_run.rs`.

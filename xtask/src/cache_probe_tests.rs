@@ -274,10 +274,10 @@ mod unix {
             &fake_cargo_body(
                 &count,
                 "echo 'sccache: error: failed to execute compile' >&2\n\
-                 echo 'The server looks like it shut down unexpectedly' >&2\n\
+                 echo 'sccache: caused by: The server looks like it shut down unexpectedly' >&2\n\
                  exit 101",
                 "echo 'sccache: error: failed to execute compile' >&2\n\
-                 echo 'The server looks like it shut down unexpectedly' >&2\n\
+                 echo 'sccache: caused by: The server looks like it shut down unexpectedly' >&2\n\
                  echo 'error: could not compile `camcraft-geometry`' >&2\n\
                  exit 101",
             ),
@@ -310,6 +310,25 @@ mod unix {
     }
 
     #[test]
+    fn a_failed_test_quoting_the_client_error_stays_red_without_a_retry() {
+        let fx = TempDir::new("failed-test-quotes-client");
+        let count = fx.0.join("calls");
+        let quoted = fx.0.join("test-output.txt");
+        std::fs::write(&quoted, super::FAILED_TEST_QUOTING_CLIENT).expect("write test output");
+        let cargo_bin = fx.write_exe(
+            "cargo",
+            &fake_cargo_body(&count, &format!("cat \"{}\" >&2\nexit 101", quoted.display()), "exit 0"),
+        );
+        let env = vec![("RUSTC_WRAPPER", "/bin/sccache".into())];
+        let (out, retries, log) = run_fake_cargo(&fx, &cargo_bin, env, true, false, None);
+        assert_eq!((out.code, out.stalled), (101, false), "{}", out.log);
+        assert!(retries.is_empty(), "{retries:?}");
+        assert_eq!(std::fs::read_to_string(&count).unwrap_or_default().lines().count(), 1);
+        assert!(!cache_probe::failed_log_path(&log).exists());
+        assert!(out.log.contains("test result: FAILED"), "{}", out.log);
+    }
+
+    #[test]
     fn known_fail_step_is_not_retried() {
         let fx = TempDir::new("expect-fail");
         let count = fx.0.join("calls");
@@ -318,7 +337,7 @@ mod unix {
             &fake_cargo_body(
                 &count,
                 "echo 'sccache: error: failed to execute compile' >&2\n\
-                 echo 'Failed to read response header' >&2\n\
+                 echo 'sccache: caused by: Failed to read response header' >&2\n\
                  exit 101",
                 "exit 0",
             ),
@@ -340,7 +359,7 @@ mod unix {
             &fake_cargo_body(
                 &count,
                 "echo 'sccache: error: failed to execute compile' >&2\n\
-                 echo 'Connection reset by peer (os error 104)' >&2\n\
+                 echo 'sccache: caused by: Connection reset by peer (os error 104)' >&2\n\
                  exit 101",
                 "printf '{\"reason\":\"build-finished\",\"success\":true}\\n'\nexit 0",
             ),
@@ -379,6 +398,74 @@ fn transport_failure_requires_sccache_error_and_transport_phrase() {
     assert_eq!(cache_probe::transport_reason("error: clippy::too_many_arguments"), None);
     // Test failure quoting the message without an sccache client error line must not trigger a retry.
     assert_eq!(cache_probe::transport_reason("panicked at 'Failed to read response header'"), None);
+}
+
+/// The reviewer's probe log (#6850): a failed test that prints captured sccache client lines.
+const FAILED_TEST_QUOTING_CLIENT: &str = "running 1 test\n\
+     test probe::quotes_client ... FAILED\n\
+     \n\
+     failures:\n\
+     ---- probe::quotes_client stdout ----\n\
+     thread 'probe::quotes_client' panicked at src/probe.rs:3:5:\n\
+     sccache: error: failed to execute compile\n\
+     sccache: caused by: Failed to read response header\n\
+     \n\
+     test result: FAILED. 0 passed; 1 failed; 0 ignored\n\
+     error: test failed, to rerun pass `--lib`";
+
+#[test]
+fn a_failed_test_quoting_the_client_error_is_not_a_transport_failure() {
+    assert_eq!(cache_probe::transport_reason(FAILED_TEST_QUOTING_CLIENT), None);
+    // Cargo's `Running` header alone (harness started, its output cut) also means no wrapper failure.
+    let running = "     Running unittests src/lib.rs (target/debug/deps/x-1)\n\
+                   sccache: error: failed to execute compile\n\
+                   sccache: caused by: Failed to read response header";
+    assert_eq!(cache_probe::transport_reason(running), None);
+    let doc = "   Doc-tests x\nsccache: error: failed to execute compile\nsccache: caused by: Broken pipe";
+    assert_eq!(cache_probe::transport_reason(doc), None);
+}
+
+#[test]
+fn a_client_error_mixed_with_a_rustc_diagnostic_is_not_retried() {
+    let log = "sccache: error: failed to execute compile\n\
+               sccache: caused by: Failed to read response header\n\
+               error[E0308]: mismatched types\n\
+               \x20--> src/x.rs:1:1\n\
+               error: could not compile `x`";
+    assert_eq!(cache_probe::transport_reason(log), None);
+}
+
+#[test]
+fn a_clippy_diagnostic_quoting_client_lines_is_not_retried() {
+    let log = "error: this function has too many arguments (8/7)\n\
+               \x20 --> src/lib.rs:4:1\n\
+               \x20  |\n\
+               \x20  = help: sccache: error: failed to execute compile\n\
+               sccache: error: failed to execute compile\n\
+               sccache: caused by: Connection reset by peer (os error 104)\n\
+               error: could not compile `x` (lib) due to 1 previous error";
+    assert_eq!(cache_probe::transport_reason(log), None);
+}
+
+#[test]
+fn a_transport_phrase_outside_a_client_line_is_not_retried() {
+    let log = "sccache: error: failed to execute compile\n\
+               note: Failed to read response header\n\
+               Connection reset by peer (os error 104)\n\
+               error: could not compile `x`";
+    assert_eq!(cache_probe::transport_reason(log), None);
+}
+
+#[test]
+fn a_real_client_failure_with_could_not_compile_is_retried() {
+    let log = "   Compiling camcraft-ui v0.1.0\n\
+               sccache: error: failed to execute compile\n\
+               sccache: caused by: Failed to read response header\n\
+               error: could not compile `camcraft-ui` (lib)";
+    assert_eq!(cache_probe::transport_reason(log), Some("Failed to read response header"));
+    // A verbose cargo `Running `rustc ...`` line is a build line, not a test harness.
+    let verbose = format!("     Running `/usr/bin/sccache rustc --crate-name x`\n{log}");
+    assert_eq!(cache_probe::transport_reason(&verbose), Some("Failed to read response header"));
 }
 
 #[test]

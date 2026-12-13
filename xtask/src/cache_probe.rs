@@ -139,14 +139,43 @@ const TRANSPORT_SIGNS: [&str; 10] = [
     "The pipe is being closed",
 ];
 
-/// Returns the matching sccache transport phrase when `log` has a client error line (`sccache: error:`)
-/// together with a server/transport failure. Returns `None` for compiler errors, Clippy diagnostics, and
-/// test output that mentions a transport phrase without `sccache: error:`.
+/// Returns the matching sccache transport phrase when `log` shows a real sccache client failure: a line
+/// starting `sccache: error:` and a transport phrase on a line starting `sccache: ` (the client prints
+/// `sccache: error: ...` then `sccache: caused by: ...`). Returns `None` when the log shows that a test
+/// harness ran ([`test_harness_ran`]; cargo builds every target before it runs a test, so a wrapper
+/// failure stops before any test) or carries a rustc/Clippy diagnostic ([`has_diagnostic`]), even when
+/// that output quotes the client lines. Cargo's own `error: could not compile` does not count: cargo
+/// prints it after a wrapper failure too.
 pub fn transport_reason(log: &str) -> Option<&'static str> {
-    if !log.lines().any(|l| l.trim_start().starts_with("sccache: error:")) {
+    let client: Vec<&str> = log.lines().map(str::trim).filter(|l| l.starts_with("sccache: ")).collect();
+    if !client.iter().any(|l| l.starts_with("sccache: error:")) || test_harness_ran(log) || has_diagnostic(log) {
         return None;
     }
-    TRANSPORT_SIGNS.into_iter().find(|sign| log.contains(sign))
+    TRANSPORT_SIGNS.into_iter().find(|sign| client.iter().any(|l| l.contains(sign)))
+}
+
+/// True when `log` has output of a test harness: `running N tests`, `test result:`, cargo's
+/// `Running unittests ...`/`Running tests/...` (not a verbose ``Running `rustc ...` `` line),
+/// `Doc-tests `, nextest's `Starting N tests`, or a `test <name> ... ok|FAILED|ignored` line.
+fn test_harness_ran(log: &str) -> bool {
+    let counted = |rest: Option<&str>| {
+        rest.is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()) && r.contains(" test"))
+    };
+    log.lines().map(str::trim).any(|l| {
+        counted(l.strip_prefix("running "))
+            || counted(l.strip_prefix("Starting "))
+            || l.starts_with("test result:")
+            || l.starts_with("Doc-tests ")
+            || l.strip_prefix("Running ").is_some_and(|r| !r.starts_with('`'))
+            || (l.starts_with("test ")
+                && [" ... ok", " ... FAILED", " ... ignored"].iter().any(|s| l.contains(s)))
+    })
+}
+
+/// True when `log` has a rustc or Clippy diagnostic: an `error[E....]` code line or a `--> file:line:col`
+/// span line (rustc and Clippy diagnostics carry spans; sccache client errors do not).
+fn has_diagnostic(log: &str) -> bool {
+    log.lines().map(str::trim).any(|l| l.starts_with("error[E") || l.starts_with("--> "))
 }
 
 /// True when `env` (plus `inherited` `RUSTC_WRAPPER` when `env` does not set `RUSTC_WRAPPER`) runs rustc
