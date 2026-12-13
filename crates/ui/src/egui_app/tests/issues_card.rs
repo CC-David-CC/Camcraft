@@ -27,6 +27,7 @@ mod post_mismatch;
 pub(super) mod pill;
 // #6185: state words and setup refusals, reasons in the card.
 mod state_words;
+mod same_offset;
 mod setup_refusals;
 
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
