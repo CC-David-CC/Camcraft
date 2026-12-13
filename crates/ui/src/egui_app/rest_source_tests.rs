@@ -60,3 +60,22 @@ fn the_previous_operations_mode_applies_without_a_previous_tool() {
     click_apply(&mut h);
     assert_eq!(live_rest(h.state()), Some(RestParams { allowance: 0.2, ..stored }));
 }
+
+/// #5857: the switch is the group edit that MCP's `rest` applies: on
+/// starts from the same defaults (`"rest": {}`), off clears the group
+/// (`"rest": null`).
+#[test]
+fn the_switch_applies_the_same_group_edit_as_mcp() {
+    use camcraft_app::operation::rest_op::edit::RestEdit;
+    let mut h = page(opened_pocket(PocketStrategy::Auto, None));
+    h.run();
+    on_row(&h, "Rest machining", Role::CheckBox).click();
+    h.run();
+    let armed = RestEdit::arm().apply(None, Some(4.0));
+    assert_eq!(draft_rest(h.state()), armed, "on: the defaults for the mounted 4 mm tool");
+    assert_eq!(armed.map(|r| (r.source, r.previous_tool_diameter)), Some((RestSource::EnteredTool, 8.0)));
+    on_row(&h, "Rest machining", Role::CheckBox).click();
+    h.run();
+    assert_eq!(draft_rest(h.state()), RestEdit::Off.apply(armed, Some(4.0)), "off: the group is cleared");
+    assert_eq!(draft_rest(h.state()), None);
+}

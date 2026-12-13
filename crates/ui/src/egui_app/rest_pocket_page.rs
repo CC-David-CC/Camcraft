@@ -7,25 +7,12 @@ use egui::Ui;
 
 use camcraft_app::links::Approach;
 use camcraft_app::machining2d::{GenError, PocketStrategy, RestParams, RestSource, rest_strategy};
+use camcraft_app::operation::rest_op::edit::RestEdit;
 use camcraft_app::operation::{POCKET_ADAPTIVE_RETIRED, REST_PREDRILLED};
 use camcraft_app::units::Unit;
 
 use super::fields::{combo, num_row};
 use super::layout::{consequence, group, prop_row_hint};
-
-fn seed_rest(tool_diameter: Option<f64>) -> RestParams {
-    let previous_tool_diameter = match tool_diameter {
-        Some(d) if d.is_finite() && d > 0.0 => (d * 2.0).max(1.0),
-        _ => 12.0,
-    };
-    RestParams {
-        source: RestSource::EnteredTool,
-        previous_tool_diameter,
-        previous_corner_radius: 0.0,
-        previous_stock_to_leave: 0.0,
-        allowance: 0.0,
-    }
-}
 
 /// Draws the optional "Rest machining" group inside 2D Pocket's `Passes` tab.
 /// Edits ride the page draft and commit via `EditOperationParams` on Apply.
@@ -95,6 +82,9 @@ pub(super) fn rest_group(
         }
     });
     if g.toggled {
-        *rest = if armed { Some(seed_rest(tool_diameter)) } else { None };
+        // #5857: the switch is the same group edit as MCP's `rest`: on
+        // starts from the defaults, off clears the group.
+        let edit = if armed { RestEdit::arm() } else { RestEdit::Off };
+        *rest = edit.apply(*rest, tool_diameter);
     }
 }
