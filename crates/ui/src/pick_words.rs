@@ -37,8 +37,11 @@ pub fn selected(picks: &[GeoSel]) -> String {
 /// say so at once, and offer the face pick.
 #[must_use]
 pub fn body_only(entity: &str, noun: &str) -> String {
-    let offer = if noun == "face" { "" } else { " - or switch the pick to Faces" };
-    format!("the click took only the body of '{entity}', no {noun} - click on a face of '{entity}', or beside this point{offer}")
+    if noun == "face" {
+        format!("the click found only the body of '{entity}', no face - click on a face of '{entity}' to pick it")
+    } else {
+        format!("the click found only the body of '{entity}', no {noun} - click exactly on the {noun}, or switch the pick to Faces")
+    }
 }
 
 /// "1 point", "3 points".

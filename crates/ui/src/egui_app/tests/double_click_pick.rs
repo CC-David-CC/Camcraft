@@ -333,8 +333,35 @@ fn a_cancelled_start_point_pick_keeps_the_draft() {
     assert_eq!(h.state().state.op_ui.params, before, "an arm and a cancel change nothing in the draft");
 }
 
+/// `disarm` runs every frame off the pick tab: unarmed, it must keep the
+/// live pointer highlight.
+#[test]
+fn a_disarm_while_unarmed_keeps_the_live_hover() {
+    let (mut h, _) = harness();
+    click(&mut h, top(), Mods::default());
+    let st = &mut h.state_mut().state;
+    assert!(st.op_ui.start_exit_pick.is_none() && st.hover.is_some(), "unarmed, with the click lit");
+    crate::start_exit_pick::disarm(st);
+    assert!(st.hover.is_some(), "a disarm with nothing armed keeps the hover");
+}
+
+/// The click's no-feature arm: no real facet of a fixture lacks a name
+/// (only a degenerate one does, and no ray hits it), so the arm is called
+/// with the `None` that such a hit gives.
 #[test]
 fn a_body_only_pick_says_so_and_offers_the_face_pick() {
+    let (mut h, name) = harness();
+    click(&mut h, top(), Mods::default());
+    let before = picks(&h, &name);
+    let face = before.first().map(|g| g.feature.clone()).expect("the top face");
+    let st = &mut h.state_mut().state;
+    assert!(crate::feature_click::named_or_body_only(st, "plate", None, "edge").is_none(), "no feature to pick");
+    assert_eq!(st.status.as_str(), crate::pick_words::body_only("plate", "edge"), "the body-only words, at once");
+    *st.status = "before".into();
+    let named = crate::feature_click::named_or_body_only(st, "plate", Some(face.clone()), "face");
+    assert_eq!(named, Some(face), "a named pick passes");
+    assert_eq!(st.status.as_str(), "before", "a named pick leaves the status alone");
+    assert_eq!(picks(&h, &name), before, "the arm adds nothing to the list");
     let face = crate::pick_words::body_only("plate", "face");
     assert!(face.contains("only the body of 'plate'") && face.contains("click on a face of 'plate'"), "{face}");
     let edge = crate::pick_words::body_only("plate", "edge");

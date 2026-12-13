@@ -3434,7 +3434,7 @@ impl State {
         self.op_synced = (String::new(), self.doc_version);
         self.boundary_pick = None;
         self.boundary_view.shown = false;
-        self.op_ui.start_exit_pick = None;
+        crate::start_exit_pick::disarm(self);
         self.op_ui.hole_pick = false;
         self.rename_draft = None;
         self.close_model_group_editors();
