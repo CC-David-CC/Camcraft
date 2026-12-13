@@ -1,8 +1,9 @@
 //! DXF and SVG profiles from the UI (#1863, #5148): the Stock page's "Add
 //! DXF profile…" door and a viewport drop place a drawing on the active
 //! setup's stock through one undoable `ImportDxf`, or `ImportSvg` for a
-//! `.svg` file; a DXF drawing that states no unit opens the units prompt
-//! and lands only on the user's answer; a placement edit is one
+//! `.svg` file; a drawing that states no unit (a DXF without `$INSUNITS`,
+//! an SVG without a physical size) opens the units prompt and lands only
+//! on the user's answer; a placement edit is one
 //! `MoveSketch`. Nothing here guesses a unit or writes the world outside
 //! the history.
 //!
@@ -186,8 +187,8 @@ impl State {
     }
 
     /// Place `source` on the active setup's stock: one `ImportDxf`, or one
-    /// `ImportSvg` for a `.svg` file (#5148). A DXF drawing with no unit
-    /// and no `units` opens the units prompt.
+    /// `ImportSvg` for a `.svg` file (#5148). A drawing with no unit and
+    /// no `units` opens the units prompt.
     pub fn import_dxf(&mut self, source: DxfSource, units: Option<Unit>) {
         let setup = camcraft_app::setup::active(&self.world);
         self.import_dxf_in(source, setup, units);
@@ -221,7 +222,7 @@ impl State {
                 let warning = off_stock_warning(&self.world, self.units(), &name);
                 *self.status = super::locate_ui::with_warning(line, warning);
             }
-            Err(CommandError::DxfUnitsMissing { width, height }) => {
+            Err(CommandError::DxfUnitsMissing { width, height } | CommandError::SvgUnitsMissing { width, height }) => {
                 *self.status = format!("{}: the drawing states no units - choose Millimeters or Inches", source.label());
                 self.dxf_units_prompt = Some(DxfUnitsPrompt { source, setup, width, height });
             }

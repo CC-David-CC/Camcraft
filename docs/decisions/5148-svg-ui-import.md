@@ -52,3 +52,25 @@ them would add churn that #5146 (the drawing-types move) is meant to do.
 
 **Dropped:** sniffing the file content (it duplicates the readers), and
 renaming the types in this PR.
+
+### V4: a new `CommandError::SvgUnitsMissing`, not a shared variant
+
+**Decided:** `ImportSvg` reports a missing physical size as the new typed
+`CommandError::SvgUnitsMissing { width, height }`, with the same text as
+before. The UI opens the same Millimeters/Inches prompt for it as for
+`DxfUnitsMissing`, titled "SVG units" for a `.svg`. This replaces the V3
+refusal.
+
+**Why:** the issue allows either a shared `DrawingUnitsMissing` or a
+typed path that both commands use. A separate variant keeps each refusal
+text exactly as it was. The MCP and script surfaces show the error
+through `to_string()`, and `crates/app/tests/mcp/svg.rs` pins that text,
+so MCP output does not change. The DXF variant, its text and its callers
+are untouched.
+
+**Dropped:** renaming `DxfUnitsMissing` to `DrawingUnitsMissing`. That
+would change every DXF caller and either merge the two texts or need a
+format field. #5146 (the drawing-types move) is a better place for it.
+
+**Cost to change:** small. Merging the two variants later touches one
+match arm in the UI and the two `map_err` lines.
