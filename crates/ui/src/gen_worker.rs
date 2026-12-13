@@ -61,7 +61,8 @@ pub struct GenJobs {
     /// #5504: the document version and the `ended` revision at which
     /// `ended` last dropped the ends of deleted operations.
     ended_seen: (u64, u64),
-    /// "Regenerate all stale" on the worker (`crate::gen_batch`).
+    pub(crate) counts: crate::gen_batch::GenerationCounts,
+    /// Stale or whole-program regeneration on the worker (`crate::gen_batch`).
     pub(crate) batch: Option<crate::gen_batch::BatchRun>,
 }
 

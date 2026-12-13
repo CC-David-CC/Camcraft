@@ -1,0 +1,156 @@
+//! Rebuild a whole program as one command, following CamCraft's staged generation and history model (#6827).
+
+use flecs_ecs::prelude::World;
+
+use crate::commands::{Command, CommandError, GenerateOperation, RecordGenerationFailure, StagedGeneration};
+use crate::{model, operation, setup};
+
+/// All successful paths and recordable failures form a single history entry.
+#[derive(Default)]
+pub struct RegenerateProgram {
+    paths: Vec<GenerateOperation>,
+    failures: Vec<RecordGenerationFailure>,
+    refusals: Vec<(String, String)>,
+}
+
+impl RegenerateProgram {
+    /// Synchronous equivalent of the ribbon's background rounds.
+    #[must_use]
+    pub fn new(world: &World) -> Self {
+        let mut batch = ProgramBatch::new(world);
+        while let Some(round) = batch.next_round(world) {
+            batch.land(world, round.finish());
+        }
+        batch.finish()
+    }
+
+    pub fn regenerated(&self) -> usize {
+        self.paths.len()
+    }
+
+    pub fn refusals(&self) -> &[(String, String)] {
+        &self.refusals
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty() && self.failures.is_empty()
+    }
+}
+
+impl Command for RegenerateProgram {
+    fn apply(&self, world: &World) {
+        for path in &self.paths {
+            path.apply(world);
+        }
+        for failure in &self.failures {
+            failure.apply(world);
+        }
+    }
+
+    fn invert(&self, world: &World) {
+        for failure in self.failures.iter().rev() {
+            failure.invert(world);
+        }
+        for path in self.paths.iter().rev() {
+            path.invert(world);
+        }
+    }
+}
+
+/// Consume the program once, irrespective of freshness. Stage one operation
+/// per round so even a setup that inherits material from another setup
+/// sees every earlier result. No intermediate result survives cancellation.
+pub struct ProgramBatch {
+    remaining: std::vec::IntoIter<String>,
+    command: RegenerateProgram,
+}
+
+pub struct ProgramRound {
+    name: String,
+    inputs: Option<operation::GenStamp>,
+    staged: Result<StagedGeneration, CommandError>,
+}
+
+pub struct FinishedProgramRound {
+    name: String,
+    inputs: Option<operation::GenStamp>,
+    result: Result<GenerateOperation, CommandError>,
+}
+
+impl ProgramRound {
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.name.as_str())
+    }
+
+    #[must_use]
+    pub fn finish(self) -> FinishedProgramRound {
+        FinishedProgramRound {
+            name: self.name,
+            inputs: self.inputs,
+            result: self.staged.and_then(StagedGeneration::finish),
+        }
+    }
+}
+
+fn inputs(world: &World, name: &str) -> Option<operation::GenStamp> {
+    let entity = model::find_by_name(world, name)?;
+    let op = model::operation_of(world, &entity)?;
+    operation::op_stamp(world, &op, name)
+}
+
+impl ProgramBatch {
+    #[must_use]
+    pub fn new(world: &World) -> Self {
+        let names: Vec<_> = setup::operation_order(world).into_iter().map(|(name, _)| name).collect();
+        Self { remaining: names.into_iter(), command: RegenerateProgram::default() }
+    }
+
+    pub fn next_round(&mut self, world: &World) -> Option<ProgramRound> {
+        let name = self.remaining.next()?;
+        self.command.apply(world);
+        let staged = StagedGeneration::new(world, &name);
+        let inputs = match &staged {
+            Ok(job) => job.inputs_stamp(),
+            Err(_) => inputs(world, &name),
+        };
+        self.command.invert(world);
+        Some(ProgramRound { name, inputs, staged })
+    }
+
+    /// Check the same world the round read, including the earlier paths.
+    /// The caller also discards a batch if the document changed between rounds.
+    #[must_use]
+    pub fn still_current(&self, world: &World, round: &FinishedProgramRound) -> bool {
+        if !self.command.paths.iter().all(|p| p.still_current(world)) {
+            return false;
+        }
+        self.command.apply(world);
+        let current = inputs(world, &round.name) == round.inputs
+            && round.result.as_ref().map_or(true, |p| p.still_current(world));
+        self.command.invert(world);
+        current
+    }
+
+    pub fn land(&mut self, world: &World, round: FinishedProgramRound) {
+        let FinishedProgramRound { name, inputs, result } = round;
+        match result {
+            Ok(path) => self.command.paths.push(path),
+            Err(err) => {
+                // Invalidate a previously clean result. Keep the text even for
+                // incomplete inputs and failures already recorded in the world.
+                self.command.apply(world);
+                let record = RecordGenerationFailure::for_inputs(world, &name, &err, inputs);
+                self.command.invert(world);
+                if let Ok(record) = record {
+                    self.command.failures.push(record);
+                }
+                self.command.refusals.push((name, err.to_string()));
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn finish(self) -> RegenerateProgram {
+        self.command
+    }
+}

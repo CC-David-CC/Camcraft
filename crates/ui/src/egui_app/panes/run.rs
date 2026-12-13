@@ -31,6 +31,8 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::Undo => actions::undo(state),
         Cmd::Redo => actions::redo(state),
         Cmd::Run => actions::generate_selected(state),
+        Cmd::RegenerateStale => state.pending.push_back(crate::state::CommandKind::RegenerateAll),
+        Cmd::RegenerateAll => state.regenerate_program(),
         Cmd::Delete => actions::delete_selected(state),
         Cmd::Frame => actions::frame_all(state),
         Cmd::Paths => state.toggle_all_toolpaths(),
