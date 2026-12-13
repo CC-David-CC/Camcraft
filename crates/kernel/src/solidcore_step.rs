@@ -59,7 +59,7 @@ pub struct StepSolid {
     /// Surface area (mm^2), the port's estimate at [`crate::solidcore_impl::VOLUME_ACCURACY`].
     pub area: f64,
     /// Largest vertex-to-edge-end distance left in the solid (mm), always
-    /// at or under the file's [`VertexGapLimit`] (#5119).
+    /// at or under the solid's [`VertexGapLimit`] (#5119, #6655).
     pub vertex_gap: f64,
     /// What the reader repaired or noted on this solid.
     pub notes: Vec<String>,
@@ -266,9 +266,6 @@ fn read_guarded(
     // are made by the kernel, each checked by its lift (#917), each edge
     // held to the cap that the file's stated tolerance sets (#2976).
     let cap = EdgeGapCap::read(&ex);
-    // #5119: a vertex may sit off its edge ends by the tolerance the file
-    // states, inside the bounds of VertexGapLimit.
-    let vertex_limit = VertexGapLimit::from_stated(cap.stated_mm);
     let t_read = std::time::Instant::now();
     let (read, measured) = {
         let trims = KernelTrims::with_cap(&mut k.k, cap);
@@ -344,6 +341,19 @@ fn read_guarded(
             out.sheets.push(StepSheet { item, name: s.name, record: s.brep, notes: s.notes });
             continue;
         }
+        // #5119: a vertex may sit off its edge ends by the tolerance the
+        // file states, inside the bounds of VertexGapLimit. #6655: the
+        // tolerance of the item's own contexts, the least when more than
+        // one representation lists it; a writer that states one context
+        // for each accuracy (SolidCraft) holds no body to a finer body's
+        // tolerance, and no context lends a body a looser one.
+        let own = units
+            .contexts(item)
+            .iter()
+            .filter_map(|&c| solidcore_step::units::context(&ex, c).uncertainty)
+            .filter(|u| u.is_finite() && *u > 0.0)
+            .reduce(f64::min);
+        let vertex_limit = VertexGapLimit::for_item(own, cap.stated_mm);
         match build_record(k, RecordSource::Step(item), s.name, s.brep, s.notes, vertex_limit) {
             Ok(solid) => {
                 tracing::debug!(stage = "build", ms = t_solid.elapsed().as_millis() as u64, "solid #{item} '{}' built, faces={}", solid.name, solid.record.faces.len());

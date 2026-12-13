@@ -12,7 +12,7 @@ use params::{fields_of, merged_key_context};
 
 use super::nested_keys::lost;
 use super::tools::{opt_str, req_str};
-use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, EditOperationParams, HolderPick};
+use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, HolderPick};
 use crate::model;
 use crate::operation::{self, KindInfo, OpParams, SrcRef};
 use crate::project;
@@ -68,6 +68,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     let mut patch_owned = patch.clone();
     project::migrate_legacy_patch(&key, &mut patch_owned);
     let patch = &patch_owned;
+    params::prepare_links_patch(base, patch, &mut fields)?;
     if patch.contains_key("pass_start") {
         let reason = match base {
             OpParams::Face { .. } => Some("Face has no pass order: its rows run edge to edge across the face, so there is no inside or outside to start from"),
@@ -85,6 +86,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
             fields.remove(k);
         }
     }
+    params::finalize_links_fields(base, patch, &mut fields)?;
     let mut tagged = Map::new();
     tagged.insert(key.clone(), Value::Object(fields));
     let tagged = Value::Object(tagged);
@@ -106,6 +108,10 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     // checking the patch so an explicit return to vertical is accepted.
     if let OpParams::WireContour(wire) = &next {
         back.insert("taper_deg".into(), json!(wire.taper_deg));
+    }
+    // #6144: so is a probe's zero size - the command door names it.
+    if let OpParams::Probe { size, .. } = &next {
+        back.insert("size".into(), json!(size));
     }
     params::restore_override_defaults(&next, &mut back);
     // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at
@@ -337,29 +343,7 @@ pub(super) fn clearance_warning(env: &Env, key: &str, out: &mut Value) {
     }
 }
 
-/// The app's Detect holes button over MCP (#312): the operation's
-/// source read for holes now (`operation::detect_holes`, the button's
-/// own rule) and stored as one undoable parameter edit. Answers with
-/// how many axial and radial holes went in, and (#1556) a sentence per
-/// hole left out because the op cannot make it.
-pub(super) fn detect_holes(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let key = find_op(env, req_str(a, "name")?)?;
-    let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
-    let operation::DetectedHoles { params: next, skipped, undersize, counterbores } =
-        operation::detect_holes(&env.world, &key, &op.params, op.setup.as_deref(), &op.src)?;
-    let (holes, radial) = match &next {
-        OpParams::Drill { holes, cross, .. } => (holes.len(), cross.len()),
-        OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => (holes.len(), 0),
-        _ => (0, 0),
-    };
-    let cmd = EditOperationParams::new(&env.world, &key, next).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
-    // #1556: each hole the op's kind could not take, named - the GUI's
-    // status line reads the same sentences. #2496: each hole kept but
-    // drilled undersize (wider than the drill), named the same way.
-    Ok(json!({ "operation": key, "holes": holes, "radial_holes": radial, "skipped": skipped, "undersize": undersize, "counterbores": counterbores, "status": "stale" }))
-}
+// The app's Detect holes button over MCP (#312) moved to `hole_groups.rs` (#6131).
 
 pub(super) fn delete_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;

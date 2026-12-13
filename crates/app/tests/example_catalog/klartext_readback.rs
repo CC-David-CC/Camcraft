@@ -23,7 +23,6 @@ const MAX_RPM: f64 = 9000.0;
 /// is visible and by name; a case that posts must not be listed.
 const REFUSED: &[(&str, &str)] = &[
     ("probing/probe-face", "unsupported tool kind touch probe"),
-    ("2d/hole-work", "unsupported tool kind thread mill"),
     // The case's own subject: its drilling feed is above the tool's rated feed (refused for every post).
     ("2d/drill-overfeed", "above the 115 mm/min that tool DR-0600 states"),
 ];
@@ -32,8 +31,8 @@ fn reads_back_as_klartext(case: &CatalogCase) {
     sweep(case, false);
 }
 
-/// The case without its thread-mill operations, which the Klartext post refuses by tool kind:
-/// its drilling and tapping operations then post as cycles 200 and 206/207.
+/// The case without its thread-mill operations (#6567: the post now accepts them): its drilling
+/// and tapping operations alone post as cycles 200 and 206/207.
 fn reads_back_without_thread_mills(case: &CatalogCase) {
     sweep(case, true);
 }

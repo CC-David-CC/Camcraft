@@ -96,7 +96,7 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
         .with_size(Vec2::new(1366.0, 768.0))
         .build_ui_state(frame, ShellUi::seeded());
     h.run();
-    for tab in ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"] {
+    for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
     }
     h.get_by_role_and_label(Role::Tab, "Simulate").click();
@@ -205,7 +205,8 @@ fn at_600_points_every_milling_tab_is_reachable() {
 #[test]
 fn at_600_points_every_mill_turning_tab_is_reachable() {
     use camcraft_app::machine::Kind;
-    assert_eq!(tabs_for(Kind::MillTurn).len(), 8);
+    // #6648: the Probe tab joined the mill-turn's row (8 -> 9).
+    assert_eq!(tabs_for(Kind::MillTurn).len(), 9);
     every_tab_is_reachable(Kind::MillTurn, 600.0);
     assert!(every_tab_is_reachable(Kind::MillTurn, 360.0) > 0, "some tab moved into the overflow list");
 }

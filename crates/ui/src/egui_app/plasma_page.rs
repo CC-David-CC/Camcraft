@@ -80,7 +80,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Lead-out length", |ui| num(ui, u, lead_out));
         hint(ui, "arcs on the scrap side; under G41/G42 straight leads, each longer than half the kerf");
         super::plasma_rules_page::lead_rows(ui, rules);
-        super::sheet_leads_page::lead_plan_rows(ui, u, "plasma", leads, *lead_in, *lead_out);
+        super::sheet_leads_page::lead_plan_rows(ui, u, "plasma", leads, *lead_in, *lead_out, super::sheet_leads_page::EDGE_TORCH);
     }
     if tab == SEC_FEEDS {
         auto_opt(ui, "Cut feed", "AutoFS", feed, "the material table's", 2500.0, |ui, v| num_feed(ui, u, v));

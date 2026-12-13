@@ -3,7 +3,8 @@
 //! retract cylinder the flow kernel retracts to by feed - the
 //! stretch wider than the travel, the broken chain, the non-finite
 //! point, all refused by name; #6323 the closing exit feed at rest
-//! and its mirror, a closing cut feed inside the rapid radius. Our
+//! and its mirror, a closing cut feed inside the rapid radius; #6703
+//! a pass of span S fits every start only on a travel of S + 360. Our
 //! own fixtures; no vendor material.
 
 use super::*;
@@ -260,4 +261,67 @@ fn a_broken_chain_refuses_by_name() {
     }
     let e = unwind_c(&t, [0.0, 0.0], (-360.0, 360.0), 0.01, false).err().unwrap_or_default();
     assert!(e.contains("move 5 does not start where move 4 ended"), "{e}");
+}
+
+/// A short cut at azimuth 0, a clear link over z 5 round to azimuth
+/// `phase` (deg), then one pass winding `span` deg at r 10 and a rapid
+/// up: the pass is one stretch between clear links (#6703).
+fn one_pass(phase: f64, span: f64) -> Toolpath {
+    let at = |deg: f64, z: f64| {
+        let th = deg.to_radians();
+        Point3::new(10.0 * th.cos(), 10.0 * th.sin(), z)
+    };
+    let radial = |p: Point3| {
+        let r = p.x.hypot(p.y);
+        [p.x / r, p.y / r, 0.0]
+    };
+    let mut moves = vec![Move::new(MoveKind::Feed, at(-5.0, 0.0), at(0.0, 0.0), Some(400.0)).with_axis(radial(at(0.0, 0.0)))];
+    moves.push(Move::new(MoveKind::Rapid, at(0.0, 0.0), at(0.0, 5.0), None).with_axis(radial(at(0.0, 5.0))));
+    let hops = (phase / 10.0).ceil().max(1.0) as usize;
+    for k in 1..=hops {
+        let (a, b) = (phase * (k - 1) as f64 / hops as f64, phase * k as f64 / hops as f64);
+        moves.push(Move::new(MoveKind::Rapid, at(a, 5.0), at(b, 5.0), None).with_axis(radial(at(b, 5.0))));
+    }
+    moves.push(Move::new(MoveKind::Plunge, at(phase, 5.0), at(phase, 0.0), Some(100.0)).with_axis(radial(at(phase, 0.0))));
+    let steps = (span / 10.0).ceil() as usize;
+    for k in 1..=steps {
+        let (a, b) = (phase + span * (k - 1) as f64 / steps as f64, phase + span * k as f64 / steps as f64);
+        moves.push(Move::new(MoveKind::Feed, at(a, 0.0), at(b, 0.0), Some(400.0)).with_axis(radial(at(b, 0.0))));
+    }
+    let end = phase + span;
+    moves.push(Move::new(MoveKind::Rapid, at(end, 0.0), at(end, 5.0), None).with_axis(radial(at(end, 5.0))));
+    stamp_c(&Toolpath::new(moves), [0.0, 0.0], 0.01).unwrap_or_else(|e| panic!("stamps: {e}"))
+}
+
+/// #6703: a whole-turn rewind fits a pass of C span S at every start
+/// angle only on a travel of at least S + 360. Below it, the passes
+/// whose start lands outside the window are refused by name; a start
+/// inside the window still fits.
+#[test]
+fn a_pass_fits_every_start_angle_only_on_a_travel_of_its_span_plus_a_turn() {
+    let span = 440.0;
+    let fits = |phase: f64, half: f64| {
+        let raw = one_pass(phase, span);
+        match unwind_c(&raw, [0.0, 0.0], (-half, half), 0.01, false) {
+            Ok(t) => {
+                let (l, h) = c_range(&t);
+                assert!(l >= -half - 1e-9 && h <= half + 1e-9, "phase {phase}: every C inside the travel: {l}..{h}");
+                true
+            }
+            Err(e) => {
+                assert!(e.contains("no clear link stands inside it"), "phase {phase}: refused by name: {e}");
+                false
+            }
+        }
+    };
+    let phases: Vec<f64> = (0..1440).map(|k| k as f64 * 0.25).collect();
+    // S + 360 = 800: every start fits.
+    assert!(phases.iter().all(|&p| fits(p, 400.0)), "an 800-degree travel holds a 440-degree pass at every start");
+    // 720: a 280-degree window of starts fits, the rest refuse.
+    let held = phases.iter().filter(|&&p| fits(p, 360.0)).count();
+    assert!(held > 0 && held < phases.len(), "720 holds some starts, not all: {held} of {}", phases.len());
+    let share = held as f64 / phases.len() as f64;
+    assert!((share - 280.0 / 360.0).abs() < 0.01, "the window is 720 - 440 = 280 degrees of start: {share}");
+    // Just under S + 360, a sliver of starts still refuses.
+    assert!(phases.iter().any(|&p| !fits(p, 399.5)), "799 deg refuses some start");
 }

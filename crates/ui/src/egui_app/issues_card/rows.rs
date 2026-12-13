@@ -49,6 +49,8 @@ pub(crate) enum Fix {
     Open(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
+    /// Open the setup's Post page (`""`: the implicit setup, #6132).
+    ChoosePost(String),
     /// Open the "Post refused" details notice.
     ShowRefusal,
     /// The tool library window, where the cause is (#6300): the site's key.
@@ -59,6 +61,9 @@ pub(crate) enum Fix {
     ShowImportFailure,
     /// #6238: open the Checks tab, where the stock-sim verdict is.
     ShowChecks,
+    /// #6303: open the Settings window, where a pick or Apply retries the
+    /// preferences write.
+    OpenSettings,
 }
 
 impl Fix {
@@ -69,11 +74,13 @@ impl Fix {
             Fix::ChooseTool(_) => "Choose tool",
             Fix::Open(_) => "Show warnings",
             Fix::ChooseMachine(_) => "Choose machine",
+            Fix::ChoosePost(_) => "Choose post",
             Fix::ShowRefusal => "Show refusal",
             Fix::ToolLibrary(_) => "Open tool library",
             Fix::ShowFixture(_) => "Show fixture",
             Fix::ShowImportFailure => "Show details",
             Fix::ShowChecks => "Show checks",
+            Fix::OpenSettings => "Open settings",
         }
     }
 }
@@ -96,10 +103,12 @@ impl IssueRow {
         self.op.as_deref().or(match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
             Fix::ChooseMachine(_)
+            | Fix::ChoosePost(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
+            | Fix::OpenSettings
             | Fix::ToolLibrary(_) => None,
         })
     }
@@ -110,12 +119,13 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::ShowChecks => Some("Post"),
+            Fix::OpenSettings => Some("Preferences"),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
     }
@@ -198,7 +208,8 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
     })
 }
 
-/// The rows of the setups: a setup without a machine.
+/// The rows of the setups: a setup without a machine, or a setup whose
+/// built-in post differs from its mounted machine's named post (#6132).
 fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     let w = &state.world;
     let names = setup::names(w);
@@ -207,15 +218,23 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     let many = contexts.len() > 1;
     for ctx in contexts {
         let (path, machine) = setup_mount::machine_of(w, ctx);
-        if machine.is_some() || !path.is_empty() {
+        if machine.is_none() && path.is_empty() {
+            let which = match ctx {
+                Some(n) if many => format!(" for {n}"),
+                _ => String::new(),
+            };
+            let cause = format!("No machine{which}: travel and fixture checks did not run. They are not passed.");
+            out.push(row(Level::Note, cause, Fix::ChooseMachine(ctx.unwrap_or_default().to_owned())));
             continue;
         }
-        let which = match ctx {
-            Some(n) if many => format!(" for {n}"),
-            _ => String::new(),
-        };
-        let cause = format!("No machine{which}: travel and fixture checks did not run. They are not passed.");
-        out.push(row(Level::Note, cause, Fix::ChooseMachine(ctx.unwrap_or_default().to_owned())));
+        let post = setup_mount::post_of(w, ctx);
+        if let Some(msg) = camcraft_app::posting::post_mismatch_warning(&machine, Some(&post), "") {
+            let cause = match ctx {
+                Some(n) if many => format!("{n}: {msg}"),
+                _ => msg,
+            };
+            out.push(row(Level::Note, cause, Fix::ChoosePost(ctx.unwrap_or_default().to_owned())));
+        }
     }
 }
 
@@ -275,6 +294,8 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::sim_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
+    // #6303: the failed preferences write stands as one row until it lands.
+    out.extend(super::prefs_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }

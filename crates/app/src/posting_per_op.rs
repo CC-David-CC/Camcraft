@@ -234,11 +234,13 @@ fn post_per_op_with(
     let mut files = Vec::with_capacity(streams.len());
     for (k, ((name, records), (setup, cps))) in streams.iter().zip(resolved).enumerate() {
         let index = k + 1;
-        let id = super::document_program_id(world, index)?;
+        let setups = [setup.clone().unwrap_or_default()];
+        let id = super::document_program_id_for_setups(world, index, &setups)?;
         let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;
         let ext = sanitise(&ext, "nc");
         // #2319: a missing or malformed default machine file refuses by name.
-        let mch = posted_machine_for(&crate::machine::of_setup(world, setup.as_deref()))
+        let mount_machine = crate::machine::of_setup(world, setup.as_deref());
+        let mch = posted_machine_for(&mount_machine)
             .map_err(|why| format!("{name}: {why}"))?;
         let post_ref = match script_post {
             ScriptPost::Setup => Some(post_of_setup(world, setup.as_deref())),
@@ -261,11 +263,21 @@ fn post_per_op_with(
             ));
         }
         let line_pos = viewer_map(records, &out);
+        let mut warnings: Vec<String> = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps)
+            .into_iter()
+            .collect();
+        warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
+            world,
+            &setups,
+            post_ref.as_ref(),
+            Some(&cps),
+        ));
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),
             posted: Posted {
                 bundle_files: Vec::new(),
+                readback_source: Err("a standalone operation has no whole-program read-back".into()),
                 controller_review: None,
                 ops: 1,
                 lines: out.program.lines().count(),
@@ -273,6 +285,7 @@ fn post_per_op_with(
                 line_pos,
                 blocks: out.blocks,
                 not_judged: report.not_judged.clone(),
+                warnings,
             },
         });
     }
