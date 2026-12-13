@@ -93,7 +93,7 @@ fn detect_fills_the_count_and_the_summary_tip_is_the_posted_one() {
 #[test]
 fn the_summary_is_refused_where_no_through_depth_is_known() {
     use camcraft_app::drilling::{BreakThroughFrom, CycleChoice, Hole};
-    let (_, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| n == "DR-0600").expect("DR-0600");
+    let (_, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").expect("DR-0600");
     let hole = |through: bool, floor: f64| Hole { xy: camcraft_app::geo2d::Point2::new(0.0, 0.0), radius: 3.0, entry_z: 0.0, floor_z: floor, through, stepped: false };
     let from = BreakThroughFrom::FullDiameter;
     let go = |holes: &[Hole], bottom: bool, lathe: bool, t: Option<&camcraft_app::tools::Tool>, run: Option<f64>, f| summary::tip_summary(holes, bottom, lathe, CycleChoice::Auto, t, run, f);
