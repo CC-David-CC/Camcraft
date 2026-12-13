@@ -120,6 +120,8 @@ pub(crate) struct HighlightInner {
     selection: Option<(Key, Arc<ResolvedHighlights>)>,
     hover: Option<(Key, Arc<ResolvedHighlights>)>,
     row_hover: Option<(Key, Arc<ResolvedHighlights>)>,
+    /// #6382: the Chamfer side arrows, keyed on the selection's cache id.
+    pub(crate) side: crate::chamfer_side_viz::SideSlot,
     pub(crate) selected_mesh: crate::pick_highlight_mesh::MeshSlot,
     pub(crate) hover_mesh: crate::pick_highlight_mesh::MeshSlot,
     pub(crate) row_hover_mesh: crate::pick_highlight_mesh::MeshSlot,

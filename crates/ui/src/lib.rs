@@ -55,6 +55,7 @@ mod state_geometry_pick;
 mod pick_overlap;
 pub mod browser_files;
 pub mod boundary_viz;
+pub(crate) mod chamfer_side_viz;
 pub mod slot_manual_viz;
 pub mod plate_viz;
 pub mod boundary_summary;
