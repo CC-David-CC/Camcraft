@@ -113,7 +113,7 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     }
     match camcraft_app::stock_sim::simulate_document(&state.world) {
         Ok(sim) => {
-            let u = state.units();
+            let u = state.units(); state.clear_reason("Deviate");
             *state.status = deviate_readout(&sim.dev, u);
             // The machine's vote joins the verdict when a machine is
             // mounted (stage C) - the clause law lives in `machine_vote`.

@@ -53,6 +53,7 @@ impl State {
         match parse(text) {
             Ok(n) => {
                 self.step_budget = StepBudgetUi { value: n, draft: n.to_string(), error: None, explicit: true };
+                self.clear_reason("STEP import");
                 *self.status = format!("{}: {n} facets for the next STEP import", step_budget::NAME);
                 Ok(n)
             }

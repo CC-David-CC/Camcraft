@@ -94,3 +94,55 @@ fn a_refused_drop_and_a_refused_command_line_open_are_rows() {
     let row = row_of(&state, "Open").expect("the reason is a row of the card");
     assert!(row.cause.contains("notes.txt is not a model or project file"), "{}", row.cause);
 }
+
+#[test]
+fn a_good_save_after_a_failed_one_removes_the_row() {
+    let mut state = State::new();
+    let bad = std::env::temp_dir().join("camcraft-6300-no-folder-2").join("a").join("out.camproj");
+    run(&mut state, CommandKind::SaveProjectFile(bad));
+    assert!(state.area_reason_off_bar("Save"));
+    let good = std::env::temp_dir().join(format!("camcraft-6300-save-{}.camproj", std::process::id()));
+    run(&mut state, CommandKind::SaveProjectFile(good.clone()));
+    assert!(row_of(&state, "Save").is_none(), "{}", *state.status);
+    // An opened project replaces the failed open of before.
+    run(&mut state, CommandKind::OpenProjectFile(PathBuf::from("no-such-folder-6300/gone.camproj")));
+    assert!(row_of(&state, "Open").is_some());
+    run(&mut state, CommandKind::OpenProjectFile(good.clone()));
+    assert!(row_of(&state, "Open").is_none(), "an opened project clears the failed open: {}", *state.status);
+    let _ = std::fs::remove_file(&good);
+}
+
+#[test]
+fn a_good_export_after_a_failed_one_removes_the_row() {
+    let mut state = State::new();
+    let bad = std::env::temp_dir().join("camcraft-6300-no-folder-3").join("a").join("sheet.txt");
+    run(&mut state, CommandKind::SetupSheetFile(bad));
+    assert!(state.area_reason_off_bar("Export"), "{}", *state.status);
+    let good = std::env::temp_dir().join(format!("camcraft-6300-sheet-{}.txt", std::process::id()));
+    run(&mut state, CommandKind::SetupSheetFile(good.clone()));
+    assert!(row_of(&state, "Export").is_none(), "{}", *state.status);
+    let _ = std::fs::remove_file(&good);
+}
+
+#[test]
+fn a_new_document_keeps_the_reasons_of_the_window_and_the_user() {
+    let mut state = State::new();
+    state.fail("MCP server", "MCP server not started", "127.0.0.1:1: in use");
+    state.fail("Panel setup", "panel setup not written", "disk full");
+    state.fail("Open", "open failed", "gone");
+    run(&mut state, CommandKind::NewDocument);
+    assert!(row_of(&state, "MCP server").is_some(), "the window's reason stays");
+    assert!(row_of(&state, "Panel setup").is_some(), "the user's reason stays");
+    assert!(row_of(&state, "Open").is_none(), "the old document's reason goes");
+}
+
+#[test]
+fn the_same_area_working_again_removes_its_row() {
+    let mut state = State::new();
+    state.fail("STEP import", "STEP facet budget refused", "too big");
+    assert!(state.set_step_budget("100000").is_ok());
+    assert!(row_of(&state, "STEP import").is_none());
+    state.fail("Panel setup", "panel setup not written", "disk full");
+    state.remember_setup("Wide");
+    assert!(row_of(&state, "Panel setup").is_none(), "a write without a store has nothing to fail");
+}

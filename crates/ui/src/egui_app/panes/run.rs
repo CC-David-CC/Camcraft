@@ -138,6 +138,7 @@ pub(in crate::egui_app) fn toggle_pin(state: &mut State, i: usize) {
     match camcraft_app::commands::SetRibbonPins::new(&state.world, &pins) {
         Ok(command) => {
             state.history.execute(&state.world, command);
+            state.clear_reason("Ribbon");
             *state.status = format!("{verb} {} on the ribbon", k.caption);
         }
         // Unreachable from the toggle (it always changes the list), but a

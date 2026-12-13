@@ -35,6 +35,7 @@ pub(super) fn take(ui: &Ui, state: &mut State) -> bool {
     if !files.iter().any(|f| file_pick::is_setup_file(&name_of(f.path()))) {
         return false;
     }
+    state.clear_reason("Drop");
     #[cfg(not(target_arch = "wasm32"))]
     if files.iter().all(|f| f.path().is_file()) {
         let [one] = files.as_slice() else {

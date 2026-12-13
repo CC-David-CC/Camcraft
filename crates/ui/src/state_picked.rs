@@ -113,12 +113,16 @@ impl State {
             PickFor::Machine => match add_setup_file(&name, &data, &["mch"]) {
                 Ok(()) => {
                     self.machines_pane.list = None;
+                    self.clear_reason("Machine file");
                     self.load_machine_path(PathBuf::from(&name));
                 },
                 Err(why) => self.fail("Machine file", "machine not loaded", why.to_string()),
             },
             PickFor::Post | PickFor::Folder => match add_setup_file(&name, &data, &["cps"]) {
-                Ok(()) => self.select_post(PostRef::File(name)),
+                Ok(()) => {
+                    self.clear_reason("Post file");
+                    self.select_post(PostRef::File(name));
+                }
                 Err(why) => self.fail("Post file", "post not selected", why.to_string()),
             },
         }
@@ -189,11 +193,12 @@ impl State {
             }
         }
         let plural = if added == 1 { "" } else { "s" };
-        *self.status = if refused.is_empty() {
-            format!("added {added} file{plural} to the machine and post lists")
+        *self.status = format!("added {added} file{plural} to the machine and post lists");
+        if refused.is_empty() {
+            self.clear_reason("Drop");
         } else {
-            format!("added {added} file{plural} to the machine and post lists; refused: {}", refused.join("; "))
-        };
+            self.fail("Drop", &format!("added {added} file{plural}, {} refused", refused.len()), refused.join("; "));
+        }
     }
 
     /// The bytes twin of `import_path`: parsed here, on this thread (a

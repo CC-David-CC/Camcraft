@@ -283,8 +283,11 @@ fn help_result_id() -> Id {
 
 /// The browser worker's answer for Help, as Donate reports its own.
 fn poll_help(ctx: &egui::Context, state: &mut State) {
-    if let Some(Err(error)) = browser_open::take_result(ctx, help_result_id()) {
+    let Some(result) = browser_open::take_result(ctx, help_result_id()) else { return };
+    if let Err(error) = result {
         state.fail("Browser", "Help: could not open the browser", format!("{error}. Open {HELP_URL}"));
+    } else {
+        state.clear_reason("Browser");
     }
 }
 

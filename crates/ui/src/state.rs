@@ -3803,7 +3803,7 @@ impl State {
                     match DeleteEntity::new(&self.world, &name) {
                         Ok(command) => {
                             self.history.execute(&self.world, command);
-                            done += 1;
+                            done += 1; self.clear_reason("Delete");
                         }
                         Err(err) => self.fail("Delete", "delete failed", err.to_string()),
                     }

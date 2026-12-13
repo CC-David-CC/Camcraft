@@ -67,6 +67,7 @@ impl State {
             self.fail("Open", "open refused", entry.refusal(kind));
             return;
         }
+        self.clear_reason("Open");
         match kind {
             RecentKind::Project => self.open_project_path(path),
             RecentKind::Model => self.import_path(path),

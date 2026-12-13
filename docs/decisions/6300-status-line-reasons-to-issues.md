@@ -16,6 +16,18 @@ Issue: #6300 (slice A of the UI audit #6292). Taken unattended.
   user dismisses it, and when a new or opened document replaces the old one.
 - The import refusal already had a row (#5955); only its status line changed.
 
+- A row goes at the next attempt or success of its own area (Open, Drop,
+  Delete, Deviate, STEP import, Machine file, Post file, Panel setup,
+  Panel layout, Ribbon, Browser, Save, Export, Post warning). A new or opened
+  document clears only the document areas (Open, Save, Export, Drop, Delete,
+  Deviate, Post warning, STEP import); the window and user areas (MCP server,
+  CLI link, panel setup and layout, ribbon, browser, machine and post files)
+  stay until Dismiss or their own success. MCP server and CLI link start once,
+  so only Dismiss clears them.
+- One reason for each area: a later failure of the same area replaces the
+  earlier one. Dismiss is a deliberate exception to "an issue goes only when
+  its cause is fixed": these rows are reports of one failed action.
+
 ## Dropped
 
 - A separate field for each area: more State fields in a file over 400 lines.

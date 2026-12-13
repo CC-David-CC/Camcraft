@@ -30,8 +30,15 @@ impl StatusReasons {
         self.by_area.get(area).map(String::as_str)
     }
 
-    pub(crate) fn clear(&mut self) {
-        self.by_area.clear();
+    /// The areas that belong to the open document; they go with it. The
+    /// others (MCP server, CLI link, panel setup, panel layout, ribbon,
+    /// browser, machine and post files) belong to the window or the user:
+    /// a new or opened document does not hide them.
+    const DOCUMENT_AREAS: [&'static str; 8] =
+        ["Open", "Save", "Export", "Drop", "Delete", "Deviate", "Post warning", "STEP import"];
+
+    pub(crate) fn clear_document(&mut self) {
+        self.by_area.retain(|area, _| !Self::DOCUMENT_AREAS.contains(area));
     }
 }
 
@@ -58,7 +65,7 @@ impl State {
 
     /// A new or opened document starts without the failures of the old one.
     pub(crate) fn clear_reasons(&mut self) {
-        self.issues_view.reasons.clear();
+        self.issues_view.reasons.clear_document();
     }
 
     /// The user dismissed the row of `area` (Issues card).
@@ -92,15 +99,25 @@ impl State {
 }
 
 #[cfg(test)]
+impl StatusReasons {
+    /// Every stored reason, joined: tests read the reasons of the Issues
+    /// card here, never from the status line.
+    pub(crate) fn text(&self) -> String {
+        self.by_area.values().cloned().collect::<Vec<_>>().join(" | ")
+    }
+}
+
+#[cfg(test)]
 impl State {
-    /// What the shell says about a failure: the status line, then every
-    /// reason of the Issues card (tests that name a file in a refusal).
-    pub(crate) fn said(&self) -> String {
-        let mut out = self.status.to_string();
-        for (_, reason) in self.issues_view.reasons.iter() {
-            out.push_str(" | ");
-            out.push_str(reason);
-        }
-        out
+    /// True when the area has a stored reason that the status line does not
+    /// repeat: the line has the state word only.
+    pub(crate) fn area_reason_off_bar(&self, area: &str) -> bool {
+        self.issues_view.reasons.get(area).is_some_and(|r| !r.is_empty() && !self.status.contains(r))
+    }
+
+    /// True when `part` is in a stored reason (the Issues row) and the
+    /// status line does not repeat it.
+    pub(crate) fn reason_only_in_card(&self, part: &str) -> bool {
+        self.issues_view.reasons.text().contains(part) && !self.status.contains(part)
     }
 }

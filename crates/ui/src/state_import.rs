@@ -32,6 +32,8 @@ impl State {
             Ok(mut command) => {
                 // #5955: a landed import ends the row of an earlier failure.
                 self.import_failure = None;
+                self.clear_reason("Open");
+                self.clear_reason("Drop");
                 let changed = if command.notes.is_empty() {
                     String::new()
                 } else {
