@@ -92,7 +92,7 @@ fn fold_rest_group(h: &mut Harness<'static, State>) {
 /// #6369: a folded or off group still names its active rest source.
 #[test]
 fn a_closed_rest_group_shows_its_source_for_a_prior_tool_and_for_the_stock() {
-    let tool_line = format!("Rest from entered tool \u{d8} {}", units::len(8.0, Unit::Mm, 3));
+    let tool_line = format!("Rest from entered tool \u{d8} {}", units::len(8.0, Unit::Millimeters, 3));
     let mut h = page(opened_pocket(PocketStrategy::Auto, Some(entered())));
     h.run();
     assert!(h.query_by_label(&tool_line).is_none(), "an open group draws its rows, not the summary");
@@ -125,7 +125,7 @@ fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
             .map(|n| n.accesskit_node().label().unwrap_or_default().to_string())
             .collect::<Vec<_>>()
     };
-    let len = |v: f64| units::len(v, Unit::Mm, 3);
+    let len = |v: f64| units::len(v, Unit::Millimeters, 3);
     assert_eq!(
         line(&h),
         [format!("Top {} \u{b7} Floor {} \u{b7} Max depth per pass {}", len(10.0), len(5.0), len(2.0))],
