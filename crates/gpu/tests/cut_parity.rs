@@ -1,7 +1,7 @@
 //! Parity of the stock removal kernel (#2627) with the f32 cut twin of
 //! camcraft-sim (#2626) and with the f64 field cut, read from the
 //! fixtures that camcraft-sim records (`fixtures/cut_twin_*_2627.txt`,
-//! written by `stock_cut_twin::the_gpu_kernel_fixtures_match_the_twin`).
+//! written by `stock_cut_twin::gpu_fixtures::the_gpu_kernel_fixtures_match_the_twin`).
 //! The CPU law always runs; the GPU path runs when the machine has an
 //! adapter with compute, and the test prints which path ran.
 //! The `*_arc_2628` fixtures are XY arcs cut as chords (#2628): their
