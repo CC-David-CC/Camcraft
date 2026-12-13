@@ -183,9 +183,11 @@ fn setups_declare_activate_and_post_their_own_word() {
     let mut c = Client::new();
     c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }));
     c.ok("set_wcs", json!({ "origin": [1.0, 2.0, 3.0] }));
-    // No setup declared: the word is not ours to pick yet.
-    let e = c.refused("set_work_offset", json!({ "word": "G55" }));
-    assert!(e.contains("add_setup"), "{e}");
+    // #6132: without a declared setup, set_work_offset sets the document's work offset (undoable).
+    let doc_off = c.ok("set_work_offset", json!({ "word": "G55" }));
+    assert_eq!(doc_off["setup"], Value::Null, "{doc_off}");
+    assert_eq!(doc_off["word"], json!("G55"), "{doc_off}");
+    c.ok("undo", json!({}));
 
     let first = c.ok("add_setup", json!({}));
     assert_eq!(first["setup"], json!("Setup1"));
@@ -495,80 +497,8 @@ fn set_raw_stock_only_reports_inherited_deficits_only_when_asked() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #1233: a setup's own post through the undoable command: set, read
-/// back in get_job, undo/redo, clear, and the refusals by name.
-#[test]
-fn set_setup_post_sets_clears_undoes_and_refuses() {
-    let mut c = Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }));
-    let e = c.refused("set_setup_post", json!({ "post": "Haas" }));
-    assert!(e.contains("add_setup"), "{e}");
-    c.ok("add_setup", json!({}));
-    c.ok("add_setup", json!({}));
-    let own = |c: &mut Client, i: usize| c.ok("get_job", json!({}))["setups"][i]["post"].clone();
-    assert_eq!(own(&mut c, 0), Value::Null);
+#[path = "setups/mcp_setup_post.rs"]
+mod mcp_setup_post;
 
-    let r = c.ok("set_setup_post", json!({ "setup": "Setup1", "post": "Haas" }));
-    assert_eq!(r["own_post"], json!(true), "{r}");
-    assert!(r["post"].as_str().unwrap_or_default().contains("Haas"), "{r}");
-    assert!(own(&mut c, 0).as_str().unwrap_or_default().contains("Haas"));
-    assert_eq!(own(&mut c, 1), Value::Null, "the other setup is untouched");
-
-    c.ok("undo", json!({}));
-    assert_eq!(own(&mut c, 0), Value::Null);
-    c.ok("redo", json!({}));
-    assert!(own(&mut c, 0).as_str().unwrap_or_default().contains("Haas"));
-
-    let cleared = c.ok("set_setup_post", json!({ "setup": "Setup1", "post": null }));
-    assert_eq!(cleared["own_post"], json!(false), "{cleared}");
-    assert_eq!(own(&mut c, 0), Value::Null);
-    c.ok("undo", json!({}));
-    assert!(own(&mut c, 0).as_str().unwrap_or_default().contains("Haas"), "undo restores the cleared post");
-
-    let e = c.refused("set_setup_post", json!({ "setup": "Setup1", "post": "No Such Post" }));
-    assert!(e.contains("No Such Post"), "{e}");
-    let e = c.refused("set_setup_post", json!({ "setup": "Nope", "post": "Haas" }));
-    assert!(e.contains("Nope"), "{e}");
-    let e = c.refused("set_setup_post", json!({ "setup": "Setup1" }));
-    assert!(e.contains("post"), "{e}");
-    let e = c.refused("set_setup_post", json!({ "setup": "Setup1", "post": 3 }));
-    assert!(e.contains("string or null"), "{e}");
-}
-
-#[test]
-fn set_setup_stock_source_sets_undoes_refuses_and_reports_in_job_and_add_setup() {
-    let mut c = Client::new();
-    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 40.0, "dz": 20.0 } }));
-    let s1 = c.ok("add_setup", json!({ "name": "S1" }));
-    assert_eq!(s1["stock_source"], Value::Null, "{s1}");
-    assert_eq!(s1["stock_source_description"], Value::Null, "{s1}");
-
-    let s2 = c.ok("add_setup", json!({ "name": "S2", "datum_from": "S1" }));
-    assert_eq!(s2["stock_source"], json!("own"), "{s2}");
-    assert_eq!(s2["stock_source_description"], json!("Its own stock"), "{s2}");
-
-    let job = c.ok("get_job", json!({}));
-    assert_eq!(job["setups"][0]["stock_source"], Value::Null);
-    assert_eq!(job["setups"][1]["stock_source"], json!("own"));
-    assert_eq!(job["setups"][1]["stock_source_description"], json!("Its own stock"));
-
-    let r = c.ok("set_setup_stock_source", json!({ "setup": "S2", "source": "from_previous" }));
-    assert_eq!(r["setup"], json!("S2"));
-    assert_eq!(r["stock_source"], json!("from_previous"));
-    assert_eq!(r["stock_source_description"], json!("What S1 leaves behind"));
-    assert_eq!(c.ok("get_job", json!({}))["setups"][1]["stock_source"], json!("from_previous"));
-
-    c.ok("undo", json!({}));
-    assert_eq!(c.ok("get_job", json!({}))["setups"][1]["stock_source"], json!("own"));
-    c.ok("redo", json!({}));
-    assert_eq!(c.ok("get_job", json!({}))["setups"][1]["stock_source"], json!("from_previous"));
-
-    let e = c.refused("set_setup_stock_source", json!({ "setup": "S1", "source": "from_previous" }));
-    assert!(e.contains("first setup"), "{e}");
-    let e = c.refused("set_setup_stock_source", json!({ "setup": "S2", "source": "from_previous" }));
-    assert!(e.contains("already uses"), "{e}");
-    let e = c.refused("set_setup_stock_source", json!({ "setup": "Nope", "source": "own" }));
-    assert!(e.contains("Nope"), "{e}");
-    let e = c.refused("set_setup_stock_source", json!({ "setup": "S2", "source": "bad" }));
-    assert!(e.contains("own") && e.contains("from_previous"), "{e}");
-}
+#[path = "setups/mcp_setup_stock_source.rs"]
+mod mcp_setup_stock_source;

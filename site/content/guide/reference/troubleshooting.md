@@ -305,16 +305,31 @@ It is a "not judged" line, not a pass.
 that states them, and verify again. Until then, check the clearance between
 the spindle housing and the workholding at the machine.
 
-### `bull-nose rest unmeasured from move <n>`
+### `flat or bull-nose rest unmeasured from move <n>`
 
-**Means.** The Envelope verifier checked straight, upright bull-nose cutting
-moves against the model solid for gouges (arc or tilted moves fail closed as
-gouges), but it does not measure remaining stock for bull-nose cutters. MCP
+**Means.** The Envelope verifier checked straight, upright flat end mill or
+bull-nose cutting moves against the model solid for gouges (arc or tilted
+moves fail closed as gouges), but it did not measure remaining stock for
+those cutters. It measures it for a 3D Finish Waterline at its stated
+Stepdown; you still see this warning there when the model has more faces
+than the check samples, or a face looking down inside the levels. MCP
 `verify` reports this as kind `rest_unjudged`.
 
 **Fix.** Because unmeasured remaining stock is never treated as zero, this
 warning holds the post. Use a ball-nose cutter for Envelope finishing
 operations, or check the operation mode and tool kind before posting.
+
+### `<mm> mm left near move <n> where the flat or bull-nose cannot form the model (a corner tighter than the cutter)`
+
+**Means.** A 3D Finish Waterline with a flat end mill or bull-nose leaves
+stock the cutter cannot reach: posed to touch the model there, it would
+cut into a neighbouring face. The usual cause is an inside corner with a
+smaller radius than the tool. The number is the worst stock left, measured
+from this operation's cuts. MCP `verify` reports this as kind
+`rest_unformed`.
+
+**Fix.** The warning holds the post, even when a later operation would take
+the corner. Use a tool whose radius is no larger than the corner's.
 
 ## Machine limits
 

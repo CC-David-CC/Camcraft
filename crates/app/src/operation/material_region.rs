@@ -151,6 +151,8 @@ fn region_turn_core(
                 // guide chains (#2826): the picks bound nothing.
                 | OpParams::MultiAxisContour { .. }
                 | OpParams::RotaryFlow { .. }
+                // #6462: the guides steer only.
+                | OpParams::RotaryGuided { .. }
         )
     {
         return controlled(selection_region(world, op.setup.as_deref(), items, &op.params, &op.area).ok()).map(|(r, t)| (r, t, None));
@@ -256,6 +258,7 @@ pub fn chains_of(world: &World, op: &Operation) -> Vec<Vec<Point2>> {
 pub(super) fn drive_chains_of(world: &World, op: &Operation) -> Result<Vec<Vec<Point3>>, GenError> {
     let kind = match &op.params {
         OpParams::RotaryFlow { .. } => "Rotary Flow",
+        OpParams::RotaryGuided { .. } => "Rotary Guided",
         _ => "Multi-Axis Contour",
     };
     match &op.src {
@@ -264,7 +267,8 @@ pub(super) fn drive_chains_of(world: &World, op: &Operation) -> Result<Vec<Vec<P
         // per side (Side A, Side B), so the kernel receives the two
         // band boundaries, not one chain per segment. Every other
         // kind keeps the one-chain-per-pick shape.
-        SrcRef::Selection(items) if matches!(op.params, OpParams::RotaryFlow { .. }) => {
+        // #6462: a guide is one such joined chain too.
+        SrcRef::Selection(items) if matches!(op.params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }) => {
             super::side_chains::side_chains(world, op.setup.as_deref(), items, kind)
         }
         SrcRef::Selection(items) => drive_chains(world, op.setup.as_deref(), items, kind),
@@ -337,6 +341,7 @@ pub(crate) fn selection_drives_region(params: &OpParams) -> bool {
             // the model's own skin, never a pick's bound.
             | OpParams::MultiAxisContour { .. }
             | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. }
             // The facing ladder's limit is the turned profile's own
             // silhouette at every station: the meridian projection
             // authors it from the mesh, and a pick could only

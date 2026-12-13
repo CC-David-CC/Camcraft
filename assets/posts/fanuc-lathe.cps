@@ -508,7 +508,13 @@ function onOpen() {
     gcodeDead = true;
     return;
   }
-  block([inch ? "G20" : "G21", "G18", "G40", "G80", "G99"]);   // unit, ZX plane, no nose comp, feed/rev
+  // #4351: the unit word alone on its block, as the mill post's #901
+  // unitBlock. The rule, as the #4130 post audit read it (relayed in
+  // #4351; the manual was not re-read here): FANUC 0i-F operator's
+  // manual B-64604EN-1/01 (lathe system), inch/metric conversion: G20 /
+  // G21 alone in a block at the program's start.
+  block([inch ? "G20" : "G21"]);
+  block(["G18", "G40", "G80", "G99"]);   // ZX plane, no nose comp, no cycle, feed/rev
 }
 
 // Cutter compensation in the control (M13.11): on a lathe G41/G42 is

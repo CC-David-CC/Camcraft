@@ -514,7 +514,15 @@ pub(super) fn selection_geometry_in(
         // THE RINGS' OWN LEVEL - a blind bore's floor fills the XY
         // silhouette, never the section at the mouth. The loop count and
         // winding are untouched either way (M1.5.4 issue 2).
-        auto = super::contour_auto_pick::auto_side_of_picks(world, setup, items, &loops, &stitched, frame, matches!(params, OpParams::Chamfer2D { .. }))?;
+        auto = super::contour_auto_pick::auto_side_of_picks(
+            world,
+            setup,
+            items,
+            &loops,
+            &stitched,
+            frame,
+            matches!(params, OpParams::Chamfer2D { .. } | OpParams::Contour { .. }),
+        )?;
         if let (machining2d::AutoSide::Inside, Some(n), OpParams::Contour { .. }) = (&auto, &mut notes, params) {
             n.push("machining inside the ring - the selection bounds air".into());
         }

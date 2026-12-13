@@ -86,7 +86,7 @@ fn same_probe_reloads_after_probe_result_check() {
     let probe = include_str!("../recorded/inputs/probe_t99_bore_none.cnc");
     let program = post(&format!("{probe}{probe}"));
     assert!(
-        program.contains("(MSG, CHECK PROBE RESULT #190..)\nM0\n"),
+        program.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"),
         "{program}"
     );
     assert_reload_after_stop(&program, "M0", "T99 M6", true);

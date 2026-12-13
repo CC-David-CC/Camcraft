@@ -101,6 +101,8 @@ pub(crate) fn hop_height(draft: &OpParams) -> Option<Height> {
         // and the links are the kernel's own radial law. "Hop at
         // clearance, say nothing extra" is the honest answer.
         | operation::OpParams::RotaryFlow { .. }
+        // #6462: the guided passes' links ride the same radius.
+        | operation::OpParams::RotaryGuided { .. }
         // The probe travels at its clearance plane only (#108), and
         // so does the torch between contours (#670).
         | operation::OpParams::Probe { .. }
