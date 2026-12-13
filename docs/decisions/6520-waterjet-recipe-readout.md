@@ -10,6 +10,15 @@ generation word for word. The row comes from
 generation (`apply`), so the page never guesses. The stated numbers stay
 editable and stored; they apply again when the option is off.
 
+The line wraps in its column: the pane is narrow, and one long line hid
+the kerf and both delays and moved the next group's controls out of view.
+
+The sheet job report (`app::sheet_report`) reads the pierce delay through
+the same reader. It counted the stated pierce time and abrasive delay for
+each pierce, so its cycle time did not agree with a job that cuts at the
+recipe. If the recipe cannot be read, the operation generates no path and
+the row keeps the stated delay.
+
 **Why.** The posted program was already correct (#3047). The wrong number
 was on the screen: the Feeds tab showed the stated "Cut feed" (for example
 250) while the job cut at the recipe's feed (for example 180).

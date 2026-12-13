@@ -124,7 +124,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             match recipe {
                 Some(Ok(r)) => {
                     prop_row(ui, "Cuts at (recipe)", |ui| {
-                        list_row(ui, recipe_readout(&r, u));
+                        super::layout::list_row_wrapped(ui, recipe_readout(&r, u));
                     });
                 }
                 Some(Err(why)) => {

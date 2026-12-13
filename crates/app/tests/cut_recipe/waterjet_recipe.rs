@@ -5,10 +5,11 @@
 //! The option keeps through the file DTO, absent when off.
 //! Provenance: our own tests over our own fixtures.
 //!
-//! The Feeds tab's readout reads the same recipe (#6520).
+//! The Feeds tab's readout and the sheet job report read the same
+//! recipe (#6520).
 //!
 //! Gate map (#3047, #6520): covers app::operation (waterjet_recipe, job,
-//! stamp), app::project (waterjet_dto).
+//! stamp), app::project (waterjet_dto), app::sheet_report.
 
 use flecs_ecs::prelude::World;
 use serde_json::{json, Value};
@@ -186,6 +187,21 @@ fn the_shown_cut_data_is_the_recipe_the_toolpath_cuts_at() {
     assert!(shown(&world, 0.0, false).is_none(), "off: the stated numbers cut, nothing else is shown");
     let why = shown(&world, 1.0, true).expect("on").expect_err("no 4 mm recipe");
     assert!(why.contains("no recipe") && why.contains("'Nozzle'") && why.contains("4.000 mm"), "{why}");
+}
+
+/// #6520: the sheet job report's pierce delay is the one the job waits at
+/// each pierce - the recipe's 2.0 + 0.5 s, not the stated 1.5 + 0.5 s.
+#[test]
+fn the_sheet_report_counts_the_recipes_pierce_delay() {
+    for (on, want) in [(true, 2.5), (false, 2.0)] {
+        let (world, mut h) = doc(WorkMaterial::MildSteel);
+        create(&world, &mut h, params(&op_json(on, 0.0)));
+        h.execute(&world, GenerateOperation::new(&world, "Jet1").expect("generates"));
+        let report = camcraft_app::sheet_report::for_setup(&world, None);
+        let [row] = report.ops.as_slice() else { panic!("one row: {:?}", report.ops) };
+        assert!(row.generated && row.pierces > 0, "{row:?}");
+        assert!((row.pierce_s - want).abs() < 1e-12, "recipe {on}: {row:?}");
+    }
 }
 
 #[test]
