@@ -116,10 +116,11 @@ fn a_closed_rest_group_shows_its_source_for_a_prior_tool_and_for_the_stock() {
 /// the line follows the draft.
 #[test]
 fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
-    let mut state = opened_pocket(PocketStrategy::Auto, None);
-    state.op_tab = sec_index("Heights");
-    let mut h = page(state);
+    let mut h = page(opened_pocket(PocketStrategy::Auto, None));
     h.run();
+    h.state_mut().op_tab = sec_index("Heights");
+    h.run();
+    assert!(h.query_by_label("Top Z").is_some(), "the Heights tab is open");
     let line = |h: &Harness<'static, State>| {
         h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Top ") && l.contains("Max depth per pass")))
             .map(|n| n.accesskit_node().label().unwrap_or_default().to_string())
