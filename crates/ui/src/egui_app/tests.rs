@@ -415,7 +415,6 @@ mod highlight_perf;
 // #1517: 2D Pocket drops Adaptive; migrated un-carriable params carry needs_review.
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
-mod chamfer_side_viz;
 mod contour_dxf_sketch;
 // #6771: Bake-mode warning on WCS page and Post dialog for Z-turned WCS.
 mod wcs_bake_warning;

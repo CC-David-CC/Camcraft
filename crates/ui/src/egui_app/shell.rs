@@ -809,21 +809,7 @@ fn viewport_panel(
         }
         // The Boundary group's marks (M11.5 UX): role-coloured picked
         // edges, the edge a click would take, chain ends, machined side.
-        for m in crate::frame_cost::time("ui/viewport.boundary_marks", || crate::boundary_viz::boundary_marks(state, aspect)) {
-            ui.painter().line_segment(
-                [
-                    egui::pos2(rx0 + m.a[0] * rw, ry0 + m.a[1] * rh),
-                    egui::pos2(rx0 + m.b[0] * rw, ry0 + m.b[1] * rh),
-                ],
-                egui::Stroke::new(m.width, super::colorvision::ink(m.rgb)),
-            );
-        }
-        // #6382: the side a 2D Chamfer's Auto resolved, on the picked rings.
-        crate::frame_cost::time("ui/viewport.chamfer_side", || {
-            crate::chamfer_side_viz::for_each_mark(state, aspect, |a, b, rgb| {
-                ui.painter().line_segment([to_px(a), to_px(b)], egui::Stroke::new(2.0, super::colorvision::ink(rgb)));
-            });
-        });
+        crate::boundary_viz::paint(ui.painter(), state, aspect, &to_px);
         // #1732: a Slot's hand-typed A and B, following the page draft.
         for m in crate::frame_cost::time("ui/viewport.slot_marks", || crate::slot_manual_viz::slot_marks(state, aspect)) {
             ui.painter().line_segment(

@@ -25,6 +25,9 @@ use crate::state::State;
 /// Arrows on one ring, at most.
 const PER_RING: usize = 4;
 
+/// How far (mm) a ring's points may differ in Z and still count as horizontal.
+const FLAT_EPS: f64 = 1e-4;
+
 /// One world-space stroke of an arrow.
 pub(crate) type Stroke3 = ([f64; 3], [f64; 3]);
 
@@ -46,18 +49,27 @@ fn verdict(state: &State) -> Option<bool> {
     let OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params else {
         return None;
     };
-    // The committed picks, as the highlight draws them and the note reads them.
-    let op = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e))?;
+    // The committed picks, as the highlight draws them and the note reads
+    // them, borrowed in place: no clone of the operation (#6382 review).
+    let e = model::find_by_name(&state.world, &state.op_ui.name)?;
     let _s = crate::frame_cost::span("ui/viewport.chamfer_side.verdict");
-    operation::contour_auto_side(&state.world, op.setup.as_deref(), &op.src, &state.op_ui.params)
+    model::with_operation(&state.world, &e, |op| {
+        operation::contour_auto_side(&state.world, op.setup.as_deref(), &op.src, &state.op_ui.params)
+    })
+    .flatten()
 }
 
 /// The arrows of every closed ring of `hl`: the shaft and two head
 /// strokes each, `inside` = into the ring.
-fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
+pub(crate) fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
     let mut out = Vec::new();
     for poly in hl.polylines.iter().filter(|p| p.closed && p.pts.len() >= 3) {
         let pts = &poly.pts;
+        // A side mark that cannot be told from its XY shadow is worse than
+        // none: only a horizontal ring draws (a tilted one draws nothing).
+        if pts.iter().any(|p| !((p[2] - pts[0][2]).abs() <= FLAT_EPS)) {
+            continue;
+        }
         let n = pts.len();
         let area: f64 = (0..n)
             .map(|i| {
@@ -96,25 +108,32 @@ fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
     out
 }
 
+/// The slot's strokes for `(hl, inside)`: the held ones when the key is
+/// unchanged, else a rebuild stored under the new key.
+fn cached(slot: &mut SideSlot, hl: &ResolvedHighlights, inside: bool) -> Arc<Vec<Stroke3>> {
+    let key = (hl.id, inside);
+    if slot.key == Some(key) {
+        return Arc::clone(&slot.strokes);
+    }
+    let built = Arc::new(build(hl, inside));
+    *slot = SideSlot { key: Some(key), strokes: Arc::clone(&built), builds: slot.builds.saturating_add(1) };
+    built
+}
+
 /// The cached strokes for this frame (empty when nothing draws).
 pub(crate) fn strokes(state: &State) -> Arc<Vec<Stroke3>> {
     let Some(inside) = verdict(state) else {
         return Arc::default();
     };
     let hl = pick_highlight::resolved_selected(state);
-    let key = (hl.id, inside);
     let mut inner = pick_highlight::lock(state);
-    if inner.side.key == Some(key) {
-        return Arc::clone(&inner.side.strokes);
-    }
-    let built = Arc::new(build(&hl, inside));
-    inner.side = SideSlot { key: Some(key), strokes: Arc::clone(&built), builds: inner.side.builds.saturating_add(1) };
-    built
+    cached(&mut inner.side, &hl, inside)
 }
 
 /// Calls `f(a, b, rgb)` for each arrow stroke, in viewport uv: the same
-/// ink as the Boundary group's machined-side arrows. Allocates nothing on
-/// a still frame.
+/// ink as the Boundary group's machined-side arrows. A still frame builds
+/// no arrows and clones no operation; the verdict is the selection memo's
+/// hit, the same one the properties note reads each frame.
 pub(crate) fn for_each_mark(state: &State, aspect: f64, mut f: impl FnMut([f32; 2], [f32; 2], [f32; 3])) {
     let strokes = strokes(state);
     if strokes.is_empty() {
@@ -130,3 +149,7 @@ pub(crate) fn for_each_mark(state: &State, aspect: f64, mut f: impl FnMut([f32; 
         }
     }
 }
+
+#[cfg(test)]
+#[path = "chamfer_side_viz_tests.rs"]
+mod tests;

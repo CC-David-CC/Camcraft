@@ -305,6 +305,12 @@ pub fn operation_of(world: &World, entity: &Entity) -> Option<Operation> {
     entity.entity_view(world).try_get::<&Operation>(|o| o.clone())
 }
 
+/// Reads the operation definition in place: `f` borrows it, nothing is
+/// cloned (for a per-frame display read).
+pub fn with_operation<R>(world: &World, entity: &Entity, f: impl FnOnce(&Operation) -> R) -> Option<R> {
+    entity.entity_view(world).try_get::<&Operation>(|o| f(o))
+}
+
 /// The entity's name, if it wears one. The cheap inverse of
 /// `find_by_name`, for code holding an entity that needs to speak of
 /// it the way commands do.
