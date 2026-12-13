@@ -145,6 +145,8 @@ pub struct GenJob {
     /// #1603: the setup's parts a pocket-family op on the stock must
     /// keep (`keep_law::parts_in_stock`); empty for every other job.
     pub(super) keep_parts: Vec<Triangle>,
+    /// #6853: the facet range of each part in `keep_parts`, in order.
+    pub(super) keep_bodies: Vec<std::ops::Range<usize>>,
     /// #1621: the setup's other parts a part-source op must keep with
     /// the plain solid law (`keep_law::neighbour_parts`); empty for a
     /// stock source and a one-part document.
@@ -588,6 +590,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     });
 
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
+    let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     Ok(GenJob {
         op_name: op_name.to_owned(),
         params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
@@ -638,7 +641,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         rotary_axis,
         part_solid,
         around_part,
-        keep_parts: super::keep_law::parts_in_stock(world, setup, &op.params, part_solid),
+        keep_parts,
+        keep_bodies,
         neighbour_parts: super::keep_law::neighbour_parts(world, setup, &op.params, &op.src, part_solid),
         area,
         avoid,

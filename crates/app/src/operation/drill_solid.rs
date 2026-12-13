@@ -45,8 +45,8 @@ pub(super) fn stored_holes_in_air(
     solid: &[Triangle],
     bodies: &[std::ops::Range<usize>],
 ) -> Result<(), GenError> {
-    let whole = [0..solid.len()];
-    let ranges = if bodies.is_empty() { &whole[..] } else { bodies };
+    let whole = 0..solid.len();
+    let ranges = if bodies.is_empty() { std::slice::from_ref(&whole) } else { bodies };
     for (i, h) in holes.iter().enumerate() {
         let run = ranges.iter().filter_map(|r| solid.get(r.clone())).find_map(|body| solid_on_axis(h, body));
         if let Some((lo, hi)) = run {
@@ -92,13 +92,14 @@ fn solid_on_axis(h: &Hole, solid: &[Triangle]) -> Option<(f64, f64)> {
 /// open mesh, no verdict).
 fn column_solid_above(solid: &[Triangle], x: f64, y: f64, floor: f64) -> Option<(f64, f64)> {
     let mut zs: Vec<f64> = solid.iter().filter_map(|t| cross_z(t, x, y)).collect();
-    if zs.len() % 2 != 0 {
+    if !zs.len().is_multiple_of(2) {
         return None;
     }
     zs.sort_by(f64::total_cmp);
-    zs.chunks_exact(2).find_map(|p| {
-        let lo = p[0].max(floor);
-        (p[1] - lo > SOLID_RUN).then_some((lo, p[1]))
+    let (pairs, _) = zs.as_chunks::<2>();
+    pairs.iter().find_map(|&[z0, z1]| {
+        let lo = z0.max(floor);
+        (z1 - lo > SOLID_RUN).then_some((lo, z1))
     })
 }
 
