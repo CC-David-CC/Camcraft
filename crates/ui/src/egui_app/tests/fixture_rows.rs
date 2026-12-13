@@ -211,6 +211,7 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
     let mut h = fixtures_page();
     h.get_by_label("Place…").click();
     h.run_steps(2);
+    h.run_steps(6);
     let rect = pane(&h);
     assert_inside(&h, rect, "Quarter-turns about world axes");
     for label in TURN_BUTTONS {

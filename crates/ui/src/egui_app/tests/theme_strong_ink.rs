@@ -62,14 +62,10 @@ fn group_titles_paint_readable_on_the_panel_in_both_themes() {
         h.run_steps(2);
         let (_, _, ink) = texts(&h)
             .into_iter()
-            .find(|(s, _, _)| s == "SELECTION")
+            .find(|(s, _, _)| s == "Selection")
             .unwrap_or_else(|| panic!("{name}: the group title is painted"));
-        // #5962 slice 3: the kit section paints its caption in capitals and
-        // in its dim form ink; it reads on the panel at the 3:1 tier of a
-        // large or semibold caption.
-        let panel = h.ctx.global_style().visuals.panel_fill;
-        let r = contrast::ratio(ink, panel);
-        assert!(r >= 3.0, "{name}: the group title reads {r:.2}:1 on the panel ({ink:?} on {panel:?})");
+        let r = contrast::ratio(ink, t.ink);
+        assert!(r >= contrast::BODY, "{name}: the group title reads {r:.2}:1 on the panel ({ink:?})");
     }
 }
 
