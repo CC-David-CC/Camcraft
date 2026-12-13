@@ -75,6 +75,24 @@ contact. Then the result: with **Set G54..G59** the found position is
 written into that work offset; with **Report and stop** nothing is set.
 Either way, a found position further than **Tolerance** from the model
 stops the program with a message, and a touch that finds nothing alarms.
+
+**The values a Tormach (PathPilot) program reports.** All values are in
+the program's unit (inch in a G20 program, mm in a G21 program). Each
+value has a `DEBUG` line in the status display that names the unit; the
+program does not stop for it.
+
+| Parameter | Find | Value |
+|---|---|---|
+| `#190`, `#191` | every mode | the deviation of each found axis, in the order X, Y, Z: the found position minus the expected position. A bore or boss gives the centre error in X (`#190`) and in Y (`#191`) |
+| `#192` | Bore centre, Boss centre | the X diameter error: the measured diameter across the X touches minus twice the **Radius** |
+| `#193` | Bore centre, Boss centre | the Y diameter error, the same across the Y touches |
+
+A positive diameter error is a bore or a boss that is larger than its
+nominal size. The diameter is the distance between the two opposite trips
+plus the stylus ball diameter (bore) or minus it (boss). The ball diameter
+is the diameter of the probe tool. The diameter error is reported only: no
+tolerance applies to it, and it never changes a work offset.
+
 The Fanuc, Haas, Sinumerik, Mazak, Doosan DNM and Tormach posts write
 probing. The Heidenhain and Carvera posts refuse probing. A post script
 that cannot write a probing move is refused by name
