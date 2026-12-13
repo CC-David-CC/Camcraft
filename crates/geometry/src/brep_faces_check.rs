@@ -308,8 +308,13 @@ mod tests {
         let mut t = two();
         t.faces[1].edges = vec![1, 0];
         cases.push(("face edges out of order", t));
+        // Repeats keep every `binary_search` of the two-way check true, so
+        // only the rising rule catches them.
         let mut t = two();
-        t.edges[0].faces = vec![1, 1];
+        t.faces[1].edges = vec![0, 0, 1];
+        cases.push(("face edges repeated", t));
+        let mut t = two();
+        t.edges[0].faces = vec![0, 0, 1];
         cases.push(("edge faces repeated", t));
         let mut t = two();
         t.edges[0].faces = vec![1];
