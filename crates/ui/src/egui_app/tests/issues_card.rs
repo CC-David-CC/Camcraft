@@ -28,6 +28,8 @@ pub(super) mod pill;
 mod state_words;
 mod same_offset;
 mod setup_refusals;
+mod stale_reason_frame_cost;
+mod stale_reason_lifecycle;
 
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
     rows::collect(&h.state().state)
