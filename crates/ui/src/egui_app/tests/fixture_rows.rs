@@ -222,6 +222,7 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
     }
     h.get_by_label("Turn Z+").scroll_to_me();
     h.run_steps(2);
+    for n in h.query_all_by_role(egui::accesskit::Role::Button) { eprintln!("DBG {:?} {:?}", n.accesskit_node().label(), n.rect()); }
     h.get_by_label("Turn Z+").click();
     h.run_steps(1);
     assert!(
