@@ -19,6 +19,9 @@ pub(super) fn keep_reachable(world: &World, setup: Option<&str>, radial: Vec<Cro
 
 /// The `skipped` sentence for one radial hole on a mill.
 fn skip_sentence(h: &CrossHole) -> String {
+    if let Some(note) = crate::drilling::bottom_opening_note(h) {
+        return note;
+    }
     format!(
         "the {:.3} mm radial hole at ({:.3}, {:.3}, {:.3}) along ({:.3}, {:.3}, {:.3}) was skipped: \
          the machine is a mill with no turret - drill it in a setup that faces it",
@@ -63,5 +66,24 @@ mod tests {
         assert!(s.ends_with("drill it in a setup that faces it"), "{s}");
         assert!(!s.contains("only from the side"), "{s}");
         assert!(!s.contains("hole list by hand"), "{s}");
+    }
+
+    /// #6780: a bore that opens on the bottom is not a side hole, and
+    /// the sentence must not tell the user to raise the R plane.
+    #[test]
+    fn skip_sentence_names_a_bottom_opening_bore() {
+        let h = CrossHole {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: Point3::new(0.0, 0.0, 1.0),
+            radius: 5.0,
+            entry_d: 0.0,
+            floor_d: -10.0,
+            through: false,
+        };
+        let s = skip_sentence(&h);
+        assert!(s.contains("opens on the bottom"), "{s}");
+        assert!(s.contains("cut solid"), "{s}");
+        assert!(!s.contains("raise"), "{s}");
+        assert!(!s.contains("mill with no turret"), "{s}");
     }
 }

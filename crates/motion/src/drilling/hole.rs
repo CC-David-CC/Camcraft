@@ -1,6 +1,5 @@
 //! Split from `drilling.rs` by M5.0.1; structure only.
 
-
 use crate::cl::CycleKind;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -119,7 +118,10 @@ pub enum CycleChoice {
     /// required part of the choice, in micrometres along the X and Y of
     /// the hole list - there is no default. Make it with
     /// [`CycleChoice::fine_bore`]; never automatic.
-    FineBore { shift_x_um: i32, shift_y_um: i32 },
+    FineBore {
+        shift_x_um: i32,
+        shift_y_um: i32,
+    },
 }
 
 /// Which reference point on a twist drill the through-hole `break_through`
@@ -229,7 +231,11 @@ pub fn through_tip_run(
     through_clear: f64,
     from: BreakThroughFrom,
 ) -> Result<f64, crate::machining2d::GenError> {
-    let clear = if through_clear.is_finite() { through_clear.max(0.0) } else { 0.0 };
+    let clear = if through_clear.is_finite() {
+        through_clear.max(0.0)
+    } else {
+        0.0
+    };
     let non_drill_cycle = matches!(
         choice,
         CycleChoice::Spot | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Ream
@@ -303,4 +309,22 @@ pub fn auto_kind(tool_kind: ToolKind, depth: f64, diameter: f64) -> CycleKind {
     }
 }
 
-// ---------------------------------------------------------------- recognition
+/// A bore recognized along +Z that is closed inside the part.
+/// Its mouth is the bottom face, so a cycle from the top would cut
+/// the solid above it. A radial hole and a through hole are not this.
+#[must_use]
+pub fn bottom_opening_note(h: &CrossHole) -> Option<String> {
+    let plus_z = h.dir.z > 0.5 && h.dir.x.abs() <= 0.5 && h.dir.y.abs() <= 0.5;
+    if !plus_z || h.through {
+        return None;
+    }
+    let tidy = |v: f64| if v.abs() < 5e-4 { 0.0 } else { v };
+    Some(format!(
+        "the {:.3} mm bore at ({:.3}, {:.3}, {:.3}) opens on the bottom and ends inside the part; \
+         a cycle from the top would cut solid above it; it is not a through hole from the top",
+        h.radius * 2.0,
+        tidy(h.origin.x),
+        tidy(h.origin.y),
+        tidy(h.origin.z),
+    ))
+}
