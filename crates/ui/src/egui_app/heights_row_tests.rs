@@ -146,7 +146,7 @@ fn a_tilted_operation_reads_the_same_along_the_tool_axis_in_the_summary_and_the_
 fn the_levels_line_names_top_floor_and_step_and_refuses_a_bad_step_by_word() {
     let state = wcs_at(0.0, 0.0);
     let u = units::of(&state.world);
-    let line = |step: f64| super::levels_line(&state.world, None, None, None, &fixed(10.0), &fixed(5.0), step);
+    let line = |step: f64| super::levels_line(&state.world, None, None, None, &fixed(10.0), &fixed(5.0), 0.0, step);
     let len = |v: f64| units::len(v, u, 3);
     assert_eq!(line(2.0), format!("Top {} \u{b7} Floor {} \u{b7} Max depth per pass {}", len(10.0), len(5.0), len(2.0)));
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
@@ -158,6 +158,26 @@ fn the_levels_line_names_top_floor_and_step_and_refuses_a_bad_step_by_word() {
 fn the_levels_line_reads_world_z_where_no_work_offset_may_be_claimed() {
     let mut state = wcs_at(0.0, 0.0);
     run(&mut state, CommandKind::SetWcsFlip { flip: [false, false, true] });
-    let line = super::levels_line(&state.world, None, None, None, &fixed(10.0), &fixed(5.0), 2.0);
+    let line = super::levels_line(&state.world, None, None, None, &fixed(10.0), &fixed(5.0), 0.0, 2.0);
     assert!(line.ends_with("(world Z)"), "{line}");
+}
+
+#[test]
+fn the_levels_line_reads_the_tool_axis_for_a_tilted_operation() {
+    let state = wcs_at(0.0, 0.0);
+    let tilt = Some(camcraft_app::operation::Tilt { basis_version: 1, a_deg: 30.0, b_deg: 0.0, origin: [0.0, 0.0, 2.0] });
+    let tilted = super::levels_line(&state.world, None, None, tilt, &fixed(10.0), &fixed(5.0), 0.0, 2.0);
+    assert!(tilted.ends_with("(tool axis)"), "{tilted}");
+    let upright = super::levels_line(&state.world, None, None, None, &fixed(10.0), &fixed(5.0), 0.0, 2.0);
+    assert!(!upright.contains("(tool axis)"), "{upright}");
+}
+
+#[test]
+fn the_levels_line_names_the_floor_allowance_the_path_cuts_to() {
+    let state = wcs_at(0.0, 0.0);
+    let u = units::of(&state.world);
+    let line = |stock: f64| super::levels_line(&state.world, None, None, None, &fixed(10.0), &fixed(5.0), stock, 2.0);
+    assert!(line(0.25).contains(&format!("Floor {} ({} floor stock)", units::len(5.0, u, 3), units::len_signed(0.25, u, 3))), "{}", line(0.25));
+    assert!(!line(0.0).contains("floor stock"), "no allowance, no note");
+    assert!(line(f64::NAN).contains("floor stock not finite"), "{}", line(f64::NAN));
 }

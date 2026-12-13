@@ -100,8 +100,8 @@ pub(super) fn rest_group(
     });
     // #6369: a closed group (off or folded) still says which rest source is
     // active, so the choice is not hidden behind the fold.
-    if !group_body_shown(ui, REST_GROUP, armed) {
-        consequence_wide(ui, &rest_summary(rest.as_ref(), u));
+    if !group_body_shown(ui, REST_GROUP, armed, true) {
+        consequence_wide(ui, &rest_summary(rest.as_ref().filter(|_| armed), u));
     }
     if g.toggled {
         // #5857: the switch is the same group edit as MCP's `rest`: on
