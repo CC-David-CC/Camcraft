@@ -219,7 +219,7 @@ impl PriorPlan {
     pub fn simulate(&self) -> Result<Dexel, String> {
         let mut held = match &self.source {
             stock_state::Source::Chain(plan) => return plan.simulate(stock_state::Kind::Left, true),
-            stock_state::Source::Batch(held) => held.clone(),
+            stock_state::Source::Batch(held) => held.as_ref().clone(),
         };
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
@@ -235,16 +235,15 @@ impl PriorPlan {
         Ok(dex)
     }
 
-    /// #6224: the grid the plan's operations SURELY cut, each column an
-    /// upper bound of its whole cell ([`stock_sim::simulate_sure`]) - what
-    /// Verify's traverse law reads. Only a same-setup plan on the column
-    /// engine has one: a carried body read on a turned lattice bounds
-    /// nothing between its centres, so it is refused (the raw stock).
+    /// #6224: the sure grid bounds the material in every whole cell.
+    /// The traverse law reads it, and refuses a carried or non-column grid.
     pub fn simulate_sure(&self) -> Result<Dexel, String> {
         let block = match &self.source {
             stock_state::Source::Chain(plan) => return plan.simulate(stock_state::Kind::Sure, true),
-            stock_state::Source::Batch(Held::Plain(stock_sim::Stock::Column(block))) => block,
-            _ => return Err("only a same-setup column stock has a sure grid".into()),
+            stock_state::Source::Batch(held) => match held.as_ref() {
+                Held::Plain(stock_sim::Stock::Column(block)) => block,
+                _ => return Err("only a same-setup column stock has a sure grid".into()),
+            },
         };
         if !self.carried.is_empty() {
             return Err("a carried prior stock has no sure grid".into());
@@ -359,7 +358,7 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
         for (_, ops) in &mut carried { stock_state::load_moves(world, ops); }
         let held = if crosses { Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?) }
             else { stock_sim::carry::first_held(world, setup, min_r)? };
-        stock_state::Source::Batch(held)
+        stock_state::Source::Batch(Box::new(held))
     };
     Ok(Some(PriorPlan { source, ahead: first, carried, box_xy }))
 }

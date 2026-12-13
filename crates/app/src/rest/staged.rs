@@ -106,7 +106,7 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
         Source::Chain(Box::new(plan))
     } else {
         stock_state::load_moves(world, &mut ahead);
-        Source::Batch(carry::first_held(world, setup, min_r).map_err(refused)?)
+        Source::Batch(Box::new(carry::first_held(world, setup, min_r).map_err(refused)?))
     };
     Ok(StagedPrior { ready: None, ahead: Some((source, ahead, digest)), keep_grid: true })
 }

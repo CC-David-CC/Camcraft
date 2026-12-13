@@ -41,7 +41,7 @@ pub(super) enum Kind {
 }
 
 pub(super) enum Source {
-    Batch(Held),
+    Batch(Box<Held>),
     Chain(Box<Plan>),
 }
 
