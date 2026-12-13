@@ -45,6 +45,8 @@ pub(super) struct LevelWalk<'a> {
 pub(super) struct LinkState {
     pub tally: LinkTally,
     level: Vec<Vec<Point2>>,
+    /// A fed lift the level just left held back (#6797): fed first if the next level link lifts.
+    pub feed_up: Option<(f64, f64)>,
 }
 
 impl LinkState {
@@ -181,7 +183,9 @@ pub(super) fn level_link(
 ) {
     let cur = b.at();
     let at = Point2::new(cur.x, cur.y);
+    let up = st.feed_up.take();
     let lift = |b: &mut PathBuilder, to: f64| {
+        crate::fed_retract::feed_up(b, up, to);
         crate::fed_retract::lift_approach(b, to, lv.lift_mat_top, m.hop_z, &m.links.approach);
     };
     let dove = match (m.links.level, cert) {

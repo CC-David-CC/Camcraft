@@ -174,3 +174,22 @@ fn a_lead_out_circular_cannot_ride_is_refused_by_name() {
     let e = circular(&region(), &params(20.0, Some(Lead::Perpendicular { length: 0.0 }))).expect_err("a length");
     assert!(format!("{e:?}").contains("positive length"), "{e:?}");
 }
+
+#[test]
+fn levels_linked_at_depth_that_cannot_stay_down_still_feed_up_from_a_ring_with_no_room() {
+    // #6797: the level link asks to stay down, but the stay-down limit is too short, so it lifts after each
+    // level. From a ring with no room for the lead that lift is fed straight up, never a rapid out of the cut.
+    let mut p = params(12.6, Some(Lead::Perpendicular { length: 1.0 }));
+    p.links.level = Link::KeepDown;
+    p.links.max_stay_down = 0.05;
+    let t = path(&p);
+    assert!(lifts(&t, 0.3).is_empty(), "no rapid climbs from inside the hole: {:?}", lifts(&t, 0.3));
+    let ups: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.to.z > m.from.z + 1e-9).collect();
+    assert_eq!(ups.len(), 3, "one fed lift a level: two before the links that lift, one after the last level");
+    for m in &ups {
+        assert!((m.from.x - m.to.x).abs() < 1e-12 && (m.from.y - m.to.y).abs() < 1e-12, "straight up: {m:?}");
+        assert!((off_centre(m.from.x, m.from.y) - 0.3).abs() < 1e-6, "from the last ring: {m:?}");
+        assert_eq!(m.feed, Some(150.0), "at the plunge feed");
+        assert!(m.to.z >= -1e-9, "out of the cut: {}", m.to.z);
+    }
+}
