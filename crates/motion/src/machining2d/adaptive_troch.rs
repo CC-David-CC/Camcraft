@@ -369,7 +369,15 @@ pub(super) fn confined(path: &Toolpath, center: &Region) -> Result<Option<Point3
     let grown = center.offset(CONFINE_TOL)?;
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         for (a, b) in m.segments3(0.01) {
-            for q in [a, b] {
+            let len = (b.x - a.x).hypot(b.y - a.y);
+            let steps = (len / 0.25).ceil().max(1.0) as usize;
+            for i in 0..=steps {
+                let t = i as f64 / steps as f64;
+                let q = Point3::new(
+                    a.x + (b.x - a.x) * t,
+                    a.y + (b.y - a.y) * t,
+                    a.z + (b.z - a.z) * t,
+                );
                 if !grown.contains(Point2::new(q.x, q.y)) {
                     return Ok(Some(q));
                 }
