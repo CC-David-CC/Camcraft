@@ -107,6 +107,10 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     if let OpParams::WireContour(wire) = &next {
         back.insert("taper_deg".into(), json!(wire.taper_deg));
     }
+    // #6144: so is a probe's zero size - the command door names it.
+    if let OpParams::Probe { size, .. } = &next {
+        back.insert("size".into(), json!(size));
+    }
     params::restore_override_defaults(&next, &mut back);
     // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at
     // their false/zero default, but a literal patch of that default is

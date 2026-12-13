@@ -271,6 +271,8 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
             operation::Section::Mill2D => Icon::Pocket,
             operation::Section::Mill3D => Icon::Finish3D,
             operation::Section::Drilling => Icon::Drill,
+            // #6648: the probe's own glyph (a stylus, never a spindle).
+            operation::Section::Probing => Icon::Probe,
             operation::Section::MultiAxis => Icon::MultiAxisRough,
             // #661: turning has glyphs of its own now - the facing cut.
             operation::Section::Turning => Icon::Facing,
