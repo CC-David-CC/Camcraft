@@ -156,6 +156,8 @@ mod set_stock_placement;
 // #6108: get_job carries each operation's estimated time.
 #[path = "mcp/op_time.rs"]
 mod op_time;
+#[path = "mcp/probe_rect.rs"]
+mod probe_rect;
 
 use camcraft_app::mcp::{self, Server};
 
