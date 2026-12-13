@@ -128,7 +128,7 @@ pub(crate) fn toggle_deviate(state: &mut State) {
         }
         Err(err) => {
             state.program_sim = None;
-            *state.status = format!("deviate refused: {err}");
+            state.fail("Deviate", "deviate refused", err.to_string());
         }
     }
 }

@@ -114,11 +114,11 @@ impl State {
                     self.machines_pane.list = None;
                     self.load_machine_path(PathBuf::from(&name));
                 },
-                Err(why) => *self.status = format!("machine not loaded: {why}"),
+                Err(why) => self.fail("Machine file", "machine not loaded", why.to_string()),
             },
             PickFor::Post | PickFor::Folder => match add_setup_file(&name, &data, &["cps"]) {
                 Ok(()) => self.select_post(PostRef::File(name)),
-                Err(why) => *self.status = format!("post not selected: {why}"),
+                Err(why) => self.fail("Post file", "post not selected", why.to_string()),
             },
         }
     }
@@ -213,7 +213,7 @@ impl State {
     /// afterwards (a browser file has none), so Save asks where.
     fn open_project_bytes(&mut self, name: &str, data: &[u8]) {
         let Ok(text) = std::str::from_utf8(data) else {
-            *self.status = format!("open failed: {name} is not a CamCraft project (not text)");
+            self.fail("Open", "open failed", format!("{name} is not a CamCraft project (not text)"));
             return;
         };
         let loaded = camcraft_app::world::new_world();
@@ -228,7 +228,7 @@ impl State {
                     format!("opened {name} - {}", notes.join("; "))
                 };
             }
-            Err(err) => *self.status = format!("open failed: {name}: {err}"),
+            Err(err) => self.fail("Open", "open failed", format!("{name}: {err}")),
         }
     }
 }

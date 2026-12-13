@@ -142,6 +142,6 @@ pub(in crate::egui_app) fn toggle_pin(state: &mut State, i: usize) {
         }
         // Unreachable from the toggle (it always changes the list), but a
         // refusal is named, never swallowed.
-        Err(err) => *state.status = format!("ribbon pin not changed: {err}"),
+        Err(err) => state.fail("Ribbon", "ribbon pin not changed", err.to_string()),
     }
 }

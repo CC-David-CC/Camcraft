@@ -38,8 +38,8 @@ pub(super) fn take(ui: &Ui, state: &mut State) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     if files.iter().all(|f| f.path().is_file()) {
         let [one] = files.as_slice() else {
-            state.refuse_drop(format!(
-                "drop refused: {} files were dropped; on the desktop drop one machine or post file at a time",
+            state.fail("Drop", "drop refused", format!(
+                "{} files were dropped; on the desktop drop one machine or post file at a time",
                 files.len()
             ));
             return true;

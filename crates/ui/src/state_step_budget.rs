@@ -58,7 +58,7 @@ impl State {
             }
             Err(err) => {
                 self.step_budget.error = Some(err.clone());
-                *self.status = format!("refused: {err}");
+                self.fail("STEP import", "STEP facet budget refused", err.clone());
                 Err(err)
             }
         }

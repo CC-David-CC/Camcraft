@@ -2161,6 +2161,10 @@ pub struct State {
     /// until a write lands. Its row stands in the Issues card; the status
     /// line names the refusal at the pick and at Apply.
     pub prefs_save_failure: Option<String>,
+    /// #6300 slice A: the reasons of failed actions (open, save, export,
+    /// ...), one for each area. Their rows stand in the Issues card; the
+    /// status line says only a state word.
+    pub status_reasons: crate::status_reasons::StatusReasons,
     /// #889: the Tool library page's "Import tool holders" - a per-user
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
@@ -2714,6 +2718,7 @@ impl State {
             view_store: None,
             prefs_store: None,
             prefs_save_failure: None,
+            status_reasons: Default::default(),
             import_tool_holders: true,
             check_for_updates: true,
             regenerate_linked: false,
@@ -3761,6 +3766,7 @@ impl State {
                 self.save_guard = crate::save_guard::SaveGuard::default();
                 self.forget_closed_document();
                 self.doc_version += 1;
+                self.status_reasons.clear();
                 *self.status = String::from("new document");
             }
             CommandKind::OpenProjectDialog => self.open_project_dialog(),
@@ -3805,7 +3811,7 @@ impl State {
                             self.history.execute(&self.world, command);
                             done += 1;
                         }
-                        Err(err) => *self.status = format!("delete failed: {err}"),
+                        Err(err) => self.fail("Delete", "delete failed", err.to_string()),
                     }
                 }
                 if done > 0 {
@@ -4810,13 +4816,15 @@ impl State {
                     format!("opened {} - {}", path.display(), notes.join("; "))
                 };
             }
-            Err(err) => *self.status = format!("open failed: {}: {err}", path.display()),
+            Err(err) => self.fail("Open", "open failed", format!("{}: {err}", path.display())),
         }
     }
 
     /// Install a fully loaded replacement (disk or browser bytes, #1613).
     /// User preferences belong to the window, not to either document.
     fn reset_for_open(&mut self, loaded: World) {
+        // #6300: a new document starts without the failures of the old one.
+        self.status_reasons.clear();
         self.guided_tool = None;
         use camcraft_app::commands::{color_vision_of, color_vision_set, theme_set};
         theme_set(&loaded, &theme_of(&self.world));
@@ -4887,6 +4895,7 @@ impl State {
                     .and_then(|s| s.to_str())
                     .map(str::to_owned);
                 self.post_refusal = None;
+                self.clear_reason("Post warning");
                 self.show_posted_mounts(files);
             }
             Ok(files) => {
@@ -4903,6 +4912,7 @@ impl State {
                 // A program went out: an earlier refusal no longer
                 // describes the document's post (#265).
                 self.post_refusal = None;
+                self.clear_reason("Post warning");
                 if !posted.bundle_files.is_empty() {
                     self.post_view = None;
                     *self.status = format!(
@@ -4913,7 +4923,7 @@ impl State {
                         self.status.push_str(&format!(" — {review}"));
                     }
                     if let Some(note) = posted.not_judged {
-                        self.status.push_str(&format!(" — {note}"));
+                        self.warn_post(&note);
                     }
                     return;
                 }
@@ -4928,7 +4938,7 @@ impl State {
                 // only on its generator-time verdicts - and says so on
                 // the status line, never silently.
                 if let Some(line) = &posted.not_judged {
-                    *self.status = format!("{} - WARNING: {line}", self.status);
+                    self.warn_post(line);
                 }
                 self.append_post_warnings(posted.warnings.iter().map(String::as_str));
                 // The viewer shows what the gate just wrote - text and
