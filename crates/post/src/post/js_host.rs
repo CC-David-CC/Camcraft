@@ -168,8 +168,6 @@ pub const HOOKS: &[&str] = &[
     "onProbeRetreat",
     "onProbeGuard",
     "onProbeResult",
-    // #6144: a rectangular boss or pocket's sizes, before its result.
-    "onProbeSize",
     // #671: the plasma header and the torch spans.
     "onPlasma",
     "onTorchOn",

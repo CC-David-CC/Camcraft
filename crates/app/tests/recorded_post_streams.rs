@@ -76,7 +76,7 @@ fn probe() -> String {
         clearance_z: 50.0,
         retract_z: 50.0,
         wcs: 1,
-        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: Some(1), tol_mm: 0.5, sizes: false }),
+        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: Some(1), tol_mm: 0.5 }),
         ..Dump::default()
     };
     let recs = post::dump(&t, &d);
@@ -250,7 +250,7 @@ fn probe_stream_sized(p: &Probe, size: [f64; 2]) -> String {
         retract_z: 50.0,
         wcs: 1,
         origin: p.origin,
-        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: p.set_wcs, tol_mm: 0.5, sizes: p.mode.is_rect() }),
+        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: p.set_wcs, tol_mm: 0.5 }),
         ..Dump::default()
     };
     let recs = post::dump(&t, &d);

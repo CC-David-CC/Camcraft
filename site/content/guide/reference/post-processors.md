@@ -115,7 +115,6 @@ The table describes events, rather than a requirement to call every row.
 | Part handling | `onPartLoading()`, `onPartUnloading()`, `onPartTransfer()`. |
 | Measurement request | `onProbe()`. This is separate from probing motion. |
 | Probing motion and result | `onProbeMove()`, `onProbeRetreat()`, `onProbeGuard()`, `onProbeResult()`. |
-| Probed size | `onProbeSize()`: before `onProbeResult()` of a rectangular boss or pocket. `properties.Sizes` has one entry for each probed axis: `Axis`, `Hi` and `Lo` (the measurements with the higher and the lower nominal trip) and `Span` (their nominal distance, mm). The size deviation is the trip distance less `Span`. The engine refuses a rectangular probe operation when the script has no `onProbeSize`. |
 | Plasma header and torch | `onPlasma()`, `onTorchOn()`, `onTorchOff()`. |
 | Mark | `onMark()`: one mark at the point where the last motion record ended, under a `PLASMA` header that states `MARK<ms>`. `properties.MarkDwell` is the time in seconds. `properties.MarkHead` is `torch` or `marker`; for `marker`, `machine.markingHead` gives `dx`, `dy` (mm), `on` and `off`, or is `null` when the machine file states no marking head. The engine refuses a `MARK` when the script has no `onMark`, when no header states the dwell, or when the torch is lit. |
 | Plasma THC lock | `onThcOff()` starts the height-control lock before its first motion. `onThcOn()` ends the lock after its last motion. Both hooks take no arguments. |
@@ -295,7 +294,6 @@ the text in this table. Read those names to locate the affected setting.
 | `on a rotated work offset is not supported` | Use an unrotated setup for the named probing, EDM, threading, live-tool, rotary, or non-XY-arc behavior. |
 | `does not define onRadiusCompensation` | Use computer compensation or implement the control's compensation hooks and safe leads. |
 | `does not define onProbeMove`, `onProbeRetreat`, `onProbeGuard`, or `onProbeResult` | Use a post with the required protected probing protocol. A plain feed is not a safe substitute. |
-| `does not define onProbeSize` | The post cannot report the size of a rectangular boss or pocket. Use the Tormach post, or use Edge touches. |
 | `wireEdm` / `does not serve a sinker EDM` | Select the correct EDM post and supply its machine condition/code data. |
 | Torch/header/contour warning | Correct the stream: one header, matching ON/OFF ids, no rapid while lit, and no lit torch at section or program end. Implement both torch hooks. |
 | `post blocked - … warning(s)` | Inspect every warning, including stream WARN and script message calls. Correct the cause and post again. |

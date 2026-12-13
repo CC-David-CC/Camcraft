@@ -46,7 +46,6 @@ pub struct Run {
     pub trips: Vec<Pt>,
     pub probe_tlos: Vec<f64>,
     pub debug_lines: Vec<String>,
-    /// The numbered parameters the program set (#6144: the size checks).
     pub vars: HashMap<u32, f64>,
 }
 

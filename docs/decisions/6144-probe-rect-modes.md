@@ -19,52 +19,37 @@
   mode is. A rectangular pocket is entered once at its centre and touched
   outward, as the Bore mode is. The centre comes from the existing mean
   of opposite trips (`found_axes`). No new centre logic was written.
-- The size goes through the post stream as an optional `SIZE hi lo span`
-  on each `FOUND ... AXIS` word. `hi` and `lo` are the measurements with
-  the higher and the lower nominal trip. `span` is their nominal
-  distance. The size deviation is `(trip hi - trip lo) - span`. The ball
-  diameter is in both the trip distance and `span`, so it cancels out. A
-  positive deviation is a larger feature for a boss and for a pocket.
-- A new post hook `onProbeSize` gets the sizes. The engine calls it
-  before `onProbeResult`, so the size test can end the program before
-  the offset is written. A script without the hook refuses the operation
-  by name (a warning, so the post is blocked), and the engine then does
-  not call `onProbeResult` for that record: a caller that keeps a warned
-  program (the standalone `post` binary) still gets no offset from an
-  unchecked centre. On an inverted axis (`probeAxisInversion`) the mirror
-  swaps `hi` and `lo`, because the higher world trip is the lower one on
-  the controller; the span stays. Only `tormach.cps`
-  defines it. The other probing posts (Fanuc, Haas, Sinumerik, Mazak,
-  Doosan DNM, LinuxCNC, Mach4) refuse a rectangle by name.
-- On Tormach the size deviation goes to `#193` (X) and `#194` (Y), in
-  the program unit. A deviation past the op tolerance ends the program
-  with `(MSG, PROBE <axis> SIZE OUT OF TOLERANCE)` and `M2`, the same
-  test as the centre. The values are shown as `(DEBUG, PROBE <axis> SIZE
-  ERROR #19n IN|MM)` inside `#<_task> EQ 1`, so the preview interpreter
-  does not show unprobed values (as #4521 guards the offset write).
+- The size goes through the post stream as the `SIZE` record of #6143
+  (`found_sizes`, `FoundRec.sizes`, the `Sizes` property of
+  `onProbeResult`). That record gives a size to each axis that exactly
+  two opposite measuring touches travel along, which is what a rectangle
+  probed in X and Y (or in one axis) makes. The post side has no
+  rectangle-specific code. The size error is `(trip high - trip low) -
+  span`; the ball diameter is in both the trip distance and `span`, so it
+  cancels out, and a positive value is a larger feature.
+- On Tormach the rectangle's size errors are reported as #6143 reports a
+  bore's or a boss's diameter error: in the `#19n` after the deviations
+  (`#192` X and `#193` Y when both axes are probed, `#191` for a
+  one-axis web or slot), on a `(DEBUG, PROBE <axis> DIA ERROR ...)` line.
+  They are reported only: no tolerance test, no offset write. The other
+  probing posts set or check the centre only, as they do for a bore.
 
 **Why.** The issue asks for the centre error and the size error in X and
 Y, and allows one axis only. The posts already average opposite trips
-for the centre, so a 4-touch rectangle needed no new centre code. The
-size needs the pair of trips, which only the stream can carry. A
-separate hook makes the refusal of every other post automatic and by
-name. A post that wrote only the centre would hide the size that the
-operator asked for. The size uses the same tolerance as the centre
-because the op has one tolerance, and an out-of-size feature is the
-same signal as an off-centre one: the probe found something other than
-the model.
+for the centre, so a 4-touch rectangle needed no new centre code. #6143
+merged first with a size record for any pair of opposite touches; a
+rectangle makes such pairs, so one size record serves the round and the
+rectangular modes, and every post that reads it reports both.
 
 **Considered and dropped.**
 
+- A size record of this PR's own (`SIZE hi lo span` inside each `AXIS`,
+  a separate `onProbeSize` hook that refused the rectangle on each post
+  without it, and a tolerance stop on the size): dropped when #6143
+  merged its own record, so the stream has one size form and one hook.
 - Reuse `radius` and `inset` for the two sizes: this gives no new
   field, but it gives two meanings to one word, and the UI and MCP would
   show the wrong names.
-- Report sizes for the round Bore and Boss modes too: that is #6143. It
-  would make every other post refuse the round modes. It is left to that
-  issue, which can set `ProbeResult::sizes` for the round modes.
-- A separate size tolerance: the issue asks for none, and it adds a
-  field that the operator must set. It can be added later without a
-  change to the stream.
 - Refuse a rectangle with no size at command creation (`is_sane`): this
   would block the UI mode switch, which edits the mode before the size
   fields show. The refusal at generate time names the missing size.
@@ -73,7 +58,7 @@ the model.
   judge each move of each mode, so the rectangle touches get the same
   limits as the Edge touches without a mode branch.
 
-**Cost to change later.** A size for the round modes is one flag in
-`posting.rs` and the round pinning tests. Another post writes sizes when
-it defines `onProbeSize`. A separate size tolerance is one more word on
-the `SIZE` record and one op field.
+**Cost to change later.** A tolerance on the size, or a `SIZE ERROR`
+label in place of `DIA ERROR` for a rectangle, is a change to #6143's
+record and to `tormach.cps`, shared by the round modes. Another post
+reports sizes when its `onProbeResult` reads `Sizes`.

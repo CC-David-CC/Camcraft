@@ -658,17 +658,12 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     // the handoff: the part is measured where it was last machined,
     // before it changes hands - LOAD, cut, PROBE, TRANSFER, UNLOAD.
     if let Some(r) = d.probe_result {
-        let axes = probe_rec::found_axes(t, r.sizes);
+        let axes = probe_rec::found_axes(t);
         if axes.is_empty() {
             out.push(Record::Warn { text: "probing: no measuring touch finds an axis - refused".into() });
-        } else if r.sizes && axes.iter().any(|a| a.size.is_none()) {
-            // #6144: a rectangle reads each size from two opposite touches.
-            out.push(Record::Warn {
-                text: "probing: a rectangular boss or pocket needs two opposite touches on each probed axis - refused"
-                    .into(),
-            });
         } else {
-            out.push(Record::Found(probe_rec::FoundRec { set_wcs: r.set_wcs, tol_mm: r.tol_mm, axes }));
+            let sizes = probe_rec::found_sizes(t);
+            out.push(Record::Found(probe_rec::FoundRec { set_wcs: r.set_wcs, tol_mm: r.tol_mm, axes, sizes }));
         }
     }
     if let Some(t) = d.probe_tol {

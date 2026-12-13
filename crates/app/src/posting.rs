@@ -1245,11 +1245,9 @@ pub(crate) fn op_streams_through(
         // The probe (#108): its result rides the section, and a touch
         // probe states no spindle (the preamble writes none for 0).
         let probe_result = match &op.params {
-            OpParams::Probe { set_wcs, tolerance, mode, .. } => Some(post::probe_rec::ProbeResult {
+            OpParams::Probe { set_wcs, tolerance, .. } => Some(post::probe_rec::ProbeResult {
                 set_wcs: *set_wcs,
                 tol_mm: *tolerance,
-                // #6144: a rectangle also finds its size on each axis.
-                sizes: mode.is_rect(),
             }),
             _ => None,
         };

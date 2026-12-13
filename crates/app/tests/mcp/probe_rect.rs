@@ -42,7 +42,8 @@ fn the_rectangular_probe_modes_ride_the_mcp_tools() {
     let nc = dir.join("rect.nc");
     c.ok("post", json!({ "output": nc.display().to_string(), "post": "Tormach PathPilot" }));
     let prog = std::fs::read_to_string(&nc).expect("the program was written");
-    assert!(prog.contains("#193=[[#100-#103]-44]"), "40 mm + the 4 mm ball:\n{prog}");
+    // #6143's size record: the X size follows the two deviations.
+    assert!(prog.contains("#192=[[#100-#103]-44]"), "40 mm + the 4 mm ball:\n{prog}");
 
     // A web probed across X only; then a negative size is refused.
     let edit = c.ok("edit_operation", json!({ "name": name, "params": { "size": [40.0, 0.0] } }));

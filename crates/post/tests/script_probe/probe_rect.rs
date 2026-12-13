@@ -1,12 +1,12 @@
 //! #6144 acceptance: the rectangular boss and pocket probe modes on the
 //! Tormach PathPilot post. Two opposite touches on each probed axis give
-//! the centre (the mean, as for a bore) and the size: `#193..` hold the
-//! found size less the nominal, tested against the tolerance before any
-//! offset is written, and shown as `(DEBUG, PROBE <axis> SIZE ERROR ..)`
-//! in the program run only. A post without `onProbeSize` refuses the
-//! operation by name. The trips are planted: the posted program runs in
-//! the LinuxCNC controller model (`linuxcnc_probe`) against a feature
-//! that is shifted and sized off its nominal.
+//! the centre (the mean, as for a bore) and the size through #6143's
+//! `SIZE` record: the `#19n` after the deviations hold the found size less
+//! the nominal, shown as `(DEBUG, PROBE <axis> DIA ERROR ..)` in the
+//! program run only, and reported only (no tolerance test). The trips are
+//! planted: the posted program runs in the LinuxCNC controller model
+//! (`linuxcnc_probe`) against a feature that is shifted and sized off its
+//! nominal.
 //!
 //! Provenance: the LinuxCNC G-code reference (G38.2, G10 L20, numbered
 //! parameters #5061-#5063 / #5420-#5422, O-code conditionals, `#<_task>`,
@@ -17,9 +17,10 @@
 //! `probe_t99_slot_y_g55.cnc`), written and guarded by app's
 //! `recorded_post_streams` (`RECTS`).
 //!
-//! Gate map (M4.4): covers assets/posts/tormach.cps (onProbeSize),
-//! post::probe_rec and post::probe_size (SIZE), post::engine (the
-//! onProbeSize refusal), post::invert (the size pair on an inverted axis).
+//! Gate map (M4.4): covers assets/posts/tormach.cps (the size report of a
+//! rectangle), post::probe_rec and post::probe_size (`found_sizes` on a
+//! rectangle's touches, the `SIZE` text form), post::invert (the size
+//! pair on an inverted axis).
 
 use crate::linuxcnc_probe::{self, Config, Pt, Stop};
 use crate::recorded;
@@ -67,7 +68,7 @@ struct Case {
     input: &'static str,
     /// The planted size error on X and Y, mm (the real size less the nominal).
     delta: [f64; 2],
-    /// The probed axes, in the order of `#193..`.
+    /// The probed axes, in the order of the deviations and of the sizes.
     axes: &'static [usize],
     shape: Rect,
 }
@@ -110,29 +111,47 @@ fn eval(program: &str, shape: &Rect, task: bool) -> linuxcnc_probe::Run {
     linuxcnc_probe::run(program, config(task), &material).unwrap_or_else(|e| panic!("{e}\n{program}"))
 }
 
+/// The sizes of a stream's FOUND record: (axis, low, high, span).
+fn sizes(recs: &[cnc::Record]) -> Vec<(usize, u32, u32, f64)> {
+    recs.iter()
+        .find_map(|r| match r {
+            cnc::Record::Found(f) => Some(f.sizes.iter().map(|s| (s.axis, s.low, s.high, s.span)).collect()),
+            _ => None,
+        })
+        .expect("a FOUND record")
+}
+
+#[test]
+fn the_rectangle_streams_carry_a_size_for_each_probed_axis() {
+    // The nominal trip spans: the feature size plus the 4 mm ball for a
+    // boss, less it for a pocket. The plus-side touch is `high`.
+    let boss = sizes(&recorded::input_records("probe_t99_rect_boss_g55.cnc"));
+    assert_eq!(boss, vec![(0, 1, 0, 23.05), (1, 3, 2, 21.78)]);
+    let pocket = sizes(&recorded::input_records("probe_t99_rect_pocket_g55.cnc"));
+    assert_eq!(pocket.iter().map(|s| (s.0, s.3)).collect::<Vec<_>>(), vec![(0, 16.0), (1, 8.0)]);
+    let slot = sizes(&recorded::input_records("probe_t99_slot_y_g55.cnc"));
+    assert_eq!(slot.iter().map(|s| (s.0, s.3)).collect::<Vec<_>>(), vec![(1, 8.0)], "a slot is sized in Y only");
+}
+
 #[test]
 fn rect_boss_posts_its_centre_and_size_on_the_770mx() {
     let prog = post(&mx770(), &recorded::input("probe_t99_rect_boss_g55.cnc"), "inch");
     assert_eq!(prog.lines().filter(|l| l.starts_with("G38.2 ")).count(), 8, "four touches, seek + measure");
     // The nominal trip distance: 19.05 + 4 mm ball = 0.9075 in; 17.78 + 4 = 0.8575 in.
-    assert!(prog.contains("#193=[[#100-#103]-0.9075]\n"), "X size from trips 0 and 1:\n{prog}");
-    assert!(prog.contains("#194=[[#107-#110]-0.8575]\n"), "Y size from trips 2 and 3:\n{prog}");
-    assert!(prog.contains("(MSG, PROBE X SIZE OUT OF TOLERANCE)\nM2\n"), "{prog}");
-    assert!(prog.contains("(MSG, PROBE Y SIZE OUT OF TOLERANCE)\nM2\n"), "{prog}");
-    assert!(prog.contains(" if [#<_task> EQ 1]\n(DEBUG, PROBE X SIZE ERROR #193 IN)\n(DEBUG, PROBE Y SIZE ERROR #194 IN)\n"), "{prog}");
+    assert!(prog.contains("#192=[[#100-#103]-0.9075]\n"), "X size from trips 0 and 1:\n{prog}");
+    assert!(prog.contains("#193=[[#107-#110]-0.8575]\n"), "Y size from trips 2 and 3:\n{prog}");
+    assert!(prog.contains("(DEBUG, PROBE X DIA ERROR #192 IN)\n(DEBUG, PROBE Y DIA ERROR #193 IN)\n"), "{prog}");
     assert!(prog.contains("#190=[[[#100+#103]/2]-1.1811]\n"), "the centre stays the mean:\n{prog}");
-    let size_test = prog.find("SIZE OUT OF TOLERANCE").expect("size test");
-    let write = prog.find("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n").expect("offset write");
-    assert!(size_test < write, "the size is judged before any offset is written:\n{prog}");
+    assert!(prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"), "the centre sets G55:\n{prog}");
     recorded::app_golden("nc/tormach/probe_rect_boss.nc", &prog);
 }
 
 #[test]
 fn rect_pocket_size_is_the_trip_distance_less_the_ball_in_mm() {
     let prog = post(&Value::Null, &recorded::input("probe_t99_rect_pocket_g55.cnc"), "mm");
-    assert!(prog.contains("#193=[[#100-#103]-16]\n"), "20 mm less the 4 mm ball:\n{prog}");
-    assert!(prog.contains("#194=[[#107-#110]-8]\n"), "12 mm less the 4 mm ball:\n{prog}");
-    assert!(prog.contains("(DEBUG, PROBE X SIZE ERROR #193 MM)\n"), "{prog}");
+    assert!(prog.contains("#192=[[#100-#103]-16]\n"), "20 mm less the 4 mm ball:\n{prog}");
+    assert!(prog.contains("#193=[[#107-#110]-8]\n"), "12 mm less the 4 mm ball:\n{prog}");
+    assert!(prog.contains("(DEBUG, PROBE X DIA ERROR #192 MM)\n"), "{prog}");
     recorded::app_golden("nc/tormach/probe_rect_pocket_mm.nc", &prog);
 }
 
@@ -145,8 +164,10 @@ fn planted_trips_give_the_centre_and_the_size_in_mm_and_inch() {
             let prog = post(&Value::Null, &recorded::input(c.input), units);
             let run = eval(&prog, &c.shape, true);
             assert_eq!(run.stop, Stop::M30, "{label}:\n{prog}");
+            // The sizes follow the deviations (#190.., one per probed axis).
+            let first = 190 + c.axes.len() as u32;
             for (i, a) in c.axes.iter().enumerate() {
-                let got = run.vars.get(&(193 + i as u32)).copied().unwrap_or(f64::NAN) * scale;
+                let got = run.vars.get(&(first + i as u32)).copied().unwrap_or(f64::NAN) * scale;
                 assert!((got - c.delta[*a]).abs() <= TOL_MM, "{label} axis {a}: size error {got} mm, planted {}", c.delta[*a]);
                 let found = run.offsets[1][*a];
                 let want = G54[*a] + SHIFT[*a];
@@ -159,13 +180,17 @@ fn planted_trips_give_the_centre_and_the_size_in_mm_and_inch() {
 }
 
 #[test]
-fn a_size_past_the_tolerance_stops_before_any_offset_is_written() {
+fn a_size_past_the_tolerance_is_reported_and_the_centre_is_still_set() {
     let prog = post(&Value::Null, &recorded::input("probe_t99_rect_boss_g55.cnc"), "mm");
-    // 0.6 mm oversize in X, past the 0.5 mm tolerance; the centre is in tolerance.
+    // 0.6 mm oversize in X, past the 0.5 mm tolerance; the centre is in
+    // tolerance. The size is reported only (#6143): no stop.
     let run = eval(&prog, &Rect::Boss([(19.05 + 0.6) * 0.5, 17.78 * 0.5]), true);
-    assert_eq!(run.stop, Stop::M2, "{prog}");
-    assert_eq!(run.offsets[1], G55, "no offset is written");
-    assert!(run.debug_lines.is_empty(), "nothing is reported as found: {:?}", run.debug_lines);
+    assert_eq!(run.stop, Stop::M30, "{prog}");
+    let got = run.vars.get(&192).copied().unwrap_or(f64::NAN);
+    assert!((got - 0.6).abs() <= TOL_MM, "X size error {got}");
+    for a in 0..2 {
+        assert!((run.offsets[1][a] - (G54[a] + SHIFT[a])).abs() <= TOL_MM, "axis {a}: {:?}", run.offsets[1]);
+    }
 }
 
 #[test]
@@ -181,64 +206,29 @@ fn the_preview_interpreter_neither_stops_nor_reports_a_size() {
 fn a_measure_only_rectangle_reports_its_size_and_stops_for_the_operator() {
     let prog = post(&mx770(), &recorded::input("probe_t99_rect_boss_none.cnc"), "inch");
     assert!(!prog.contains("G10"), "nothing is set:\n{prog}");
-    assert!(prog.contains("(DEBUG, PROBE X SIZE ERROR #193 IN)\n(DEBUG, PROBE Y SIZE ERROR #194 IN)\n"), "{prog}");
+    assert!(prog.contains("(DEBUG, PROBE X DIA ERROR #192 IN)\n"), "{prog}");
+    assert!(prog.contains("(DEBUG, PROBE Y DIA ERROR #193 IN)\n"), "{prog}");
     assert!(prog.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{prog}");
-}
-
-/// Every other shipped post: none posts a rectangle clean, and each one
-/// that writes probing moves names the missing `onProbeSize`.
-#[test]
-fn every_other_post_refuses_a_rectangle_by_name() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts");
-    let stream = recorded::input("probe_t99_rect_boss_g55.cnc");
-    let mut probing = 0;
-    for e in std::fs::read_dir(&dir).expect("posts dir") {
-        let path = e.expect("entry").path();
-        if path.extension().and_then(|x| x.to_str()) != Some("cps") || path.file_stem().and_then(|s| s.to_str()) == Some("tormach") {
-            continue;
-        }
-        let cps = std::fs::read_to_string(&path).expect("post text");
-        let name = path.display().to_string();
-        // A script error is a visible refusal too (a post whose probing
-        // hook throws, or that needs a machine profile).
-        let Ok(out) = engine::run_with(&cps, &Value::Null, &stream, &Value::Null) else { continue };
-        assert!(!out.warnings.is_empty(), "{name} must not post a rectangle without its size:\n{}", out.program);
-        let probes = cps.contains("function onProbeMove") && cps.contains("function onProbeResult");
-        if probes && !cps.contains("function onProbeSize") {
-            probing += 1;
-            assert!(out.warnings.iter().any(|w| w.contains("does not define onProbeSize")), "{name}: {:?}", out.warnings);
-            // The refused result is not written: no offset from an unchecked centre.
-            assert!(!out.program.contains("G10"), "{name} writes no offset:\n{}", out.program);
-        }
-    }
-    assert!(probing >= 5, "the probing posts were read ({probing})");
 }
 
 #[test]
 fn a_size_that_names_a_foreign_measurement_is_refused() {
     let good = recorded::input("probe_t99_rect_boss_g55.cnc");
+    assert!(good.contains(" SIZE X 23050 1 0"), "{good}");
     assert!(cnc::parse(&good).is_ok());
-    for bad in ["SIZE 0 2 23050", "SIZE 0 0 23050", "SIZE 0 1 -5", "SIZE 0 1", "2 SIZE 0 1 23050"] {
-        let text = good.replace("SIZE 0 1 23050", bad);
+    for bad in ["SIZE X 23050 1 2", "SIZE X 23050 1 1", "SIZE X -5 1 0", "SIZE X 23050 1", "SIZE Z 23050 1 0"] {
+        let text = good.replace("SIZE X 23050 1 0", bad);
         assert!(cnc::parse(&text).is_err(), "{bad} must be refused");
     }
 }
 
 /// On an inverted X the trip that is higher in the world is the lower
-/// one on the controller: the pair swaps, the span stays (#6144 review).
+/// one on the controller: the pair swaps, the span stays.
 #[test]
 fn an_inverted_axis_swaps_the_size_pair() {
-    let found = |recs: &[cnc::Record]| {
-        recs.iter()
-            .find_map(|r| match r {
-                cnc::Record::Found(f) => Some(f.axes.iter().map(|a| a.size.map(|s| (s.hi, s.lo, s.span))).collect::<Vec<_>>()),
-                _ => None,
-            })
-            .expect("a FOUND record")
-    };
     let recs = recorded::input_records("probe_t99_rect_boss_g55.cnc");
     let flip = invert::Flip { x: true, y: false, z: false };
     let out = invert::translate_with(recs.clone(), flip, true).expect("probing mirrors");
-    assert_eq!(found(&recs), vec![Some((0, 1, 23.05)), Some((2, 3, 21.78))]);
-    assert_eq!(found(&out), vec![Some((1, 0, 23.05)), Some((2, 3, 21.78))]);
+    assert_eq!(sizes(&recs), vec![(0, 1, 0, 23.05), (1, 3, 2, 21.78)]);
+    assert_eq!(sizes(&out), vec![(0, 0, 1, 23.05), (1, 3, 2, 21.78)]);
 }

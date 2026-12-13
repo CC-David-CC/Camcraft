@@ -625,30 +625,7 @@ pub fn run_program_with(
                 known.probe();
             }
             Record::Found(f) => {
-                // #6144: a rectangle's sizes go to their own hook, before
-                // the result, so their tolerance test stops the program
-                // before any offset is written. A script without the hook
-                // cannot report a size: the operation is refused by name,
-                // and its result is not written either - no offset is set
-                // from a centre whose size was never checked (a caller that
-                // keeps a warned program still gets no G10 from it).
-                let mut sized = true;
-                if let Some(sp) = f.size_props() {
-                    if s.hook_exists("onProbeSize") {
-                        s.set_properties(&merged(&base, &sp, pos))?;
-                        s.call("onProbeSize", "")?;
-                    } else {
-                        warnings.push(format!(
-                            "probing: {}: this post script does not define onProbeSize - it cannot report \
-                             the size of a rectangular boss or pocket, so the probe operation is refused",
-                            op_name(&base)
-                        ));
-                        sized = false;
-                    }
-                }
-                if !sized {
-                    // Refused above: no result is written.
-                } else if !s.hook_exists("onProbeResult") {
+                if !s.hook_exists("onProbeResult") {
                     warnings.push(
                         "probing: this post script does not define onProbeResult - it cannot set a \
                          work offset or stop on a probing result, so the probe operation is refused"

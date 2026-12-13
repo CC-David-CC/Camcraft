@@ -1683,39 +1683,6 @@ function onProbeRetreat() {
   block(["G90"]);
 }
 function nextO() { probeIf += 1; return "o" + probeIf; }  // unique per test block
-// #6144: a rectangular boss or pocket also reads its size on each axis
-// from two opposite trips. #(193+i) = [[#hi-#lo]-span] is the found size
-// less the nominal, in the program's unit: the stylus ball enters both
-// trips alike and cancels out, and a positive value is a larger feature.
-// The engine calls this before onProbeResult, so a size past the
-// tolerance ends the program (MSG + M2, as a centre deviation does)
-// before any offset is written. The value is shown in the program run
-// only (#<_task> EQ 1, as #4521 guards the offset write).
-function onProbeSize() {
-  if (missingEntryA) return; // the refused section did not measure a trip
-  var p = properties;
-  var sizes = p.Sizes || [];
-  var dev = 193;
-  for (var i = 0; i < sizes.length; i++) {
-    var s = sizes[i];
-    var ai = probeAxis(s.Axis);
-    var hi = "#" + (probeBase + 3 * s.Hi + ai);
-    var lo = "#" + (probeBase + 3 * s.Lo + ai);
-    block(["#" + (dev + i) + "=[[" + hi + "-" + lo + "]-" + fu(s.Span) + "]"]);
-    var o = nextO();
-    block([o, "if", "[[#<_task> EQ 1] AND [ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]]"]);
-    block(["(MSG, PROBE " + s.Axis + " SIZE OUT OF TOLERANCE)"]);
-    block(["M2"]);
-    block([o, "endif"]);
-  }
-  if (sizes.length === 0) return;
-  var t = nextO();
-  block([t, "if", "[#<_task> EQ 1]"]);
-  for (var d = 0; d < sizes.length; d++) {
-    block(["(DEBUG, PROBE " + sizes[d].Axis + " SIZE ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
-  }
-  block([t, "endif"]);
-}
 function onProbeResult() {
   if (missingEntryA) return; // the refused section did not measure a trip
   var p = properties;
@@ -1750,6 +1717,27 @@ function onProbeResult() {
     block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE" + (setOffset ? "" : " - CHECK DEBUG") + ")"]);
     block(["M2"]);
     block([o, "endif"]);
+  }
+  // #6143: a bore or a boss also reports its diameter error on each axis
+  // that two opposite touches measure, in the next #19n after the
+  // deviations: the trip span (High - Low) minus the nominal span. The
+  // nominal trips stand a ball diameter inside a bore's walls and outside
+  // a boss's, so the ball drops out and the value is the measured diameter
+  // minus the nominal one, in the program's unit. Reported only: no
+  // tolerance test, no offset write.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = probeAxis(z.Axis);
+    sizeVar.push(dev + axes.length + s);
+    block(["#" + sizeVar[s] + "=[[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]-" + fu(z.Span) + "]"]);
+  }
+  function sizeReport(r) {
+    block(["(DEBUG, PROBE " + sizes[r].Axis + " DIA ERROR #" + sizeVar[r] + (inch ? " IN" : " MM") + ")"]);
+  }
+  function sizeReports() {
+    for (var r = 0; r < sizes.length; r++) sizeReport(r);
   }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
@@ -1786,6 +1774,7 @@ function onProbeResult() {
       // in the program's own unit (the G20/G21 onOpen wrote).
       block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
     }
+    sizeReports();
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
@@ -1793,6 +1782,15 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
+    for (var r = 0; r < sizes.length; r++) {
+      // #4521: the preview interpreter has no trips, so its report is not
+      // shown. #6142: each measure-only DEBUG line has its own task test,
+      // as the deviation lines above.
+      var m = nextO();
+      block([m, "if", "[#<_task> EQ 1]"]);
+      sizeReport(r);
+      block([m, "endif"]);
+    }
     // #6141: MSG shows its text as written (only DEBUG puts in a value), so
     // a `#190..` here would read as a value. The values are on the DEBUG lines.
     block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);

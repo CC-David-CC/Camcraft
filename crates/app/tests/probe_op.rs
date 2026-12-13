@@ -159,7 +159,7 @@ fn bore_centre_posts_g31_skips_on_the_generic_dialect() {
         rpm: 0.0,
         clearance_z: 50.0,
         retract_z: 50.0,
-        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: Some(1), tol_mm: 0.5, sizes: false }),
+        probe_result: Some(post::probe_rec::ProbeResult { set_wcs: Some(1), tol_mm: 0.5 }),
         ..post::Dump::default()
     };
     let recs = post::dump(&t, &d);
@@ -400,7 +400,7 @@ fn the_posted_g31_z_is_the_tip_at_the_expected_contact() {
             tool_diameter: 4.0,
             clearance_z: 50.0,
             retract_z: 50.0,
-            probe_result: result.then_some(post::probe_rec::ProbeResult { set_wcs: Some(0), tol_mm: 0.5, sizes: false }),
+            probe_result: result.then_some(post::probe_rec::ProbeResult { set_wcs: Some(0), tol_mm: 0.5 }),
             ..post::Dump::default()
         };
         let stream = cnc::serialize(&post::dump(t, &d));

@@ -64,39 +64,29 @@ o5003 if [#5070 EQ 1]
 (MSG, PROBE HIT ON POSITIONING)
 M2
 o5003 endif
-#193=[[#100-#103]-16]
-o901 if [[#<_task> EQ 1] AND [ABS[#193] GT 0.5]]
-(MSG, PROBE X SIZE OUT OF TOLERANCE)
-M2
-o901 endif
-#194=[[#107-#110]-8]
-o902 if [[#<_task> EQ 1] AND [ABS[#194] GT 0.5]]
-(MSG, PROBE Y SIZE OUT OF TOLERANCE)
-M2
-o902 endif
-o903 if [#<_task> EQ 1]
-(DEBUG, PROBE X SIZE ERROR #193 MM)
-(DEBUG, PROBE Y SIZE ERROR #194 MM)
-o903 endif
 #190=[[[#100+#103]/2]-30]
-o904 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.5]]
+o901 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.5]]
 (MSG, PROBE X OUT OF TOLERANCE)
 M2
-o904 endif
+o901 endif
 #191=[[[#107+#110]/2]-30]
-o905 if [[#<_task> EQ 1] AND [ABS[#191] GT 0.5]]
+o902 if [[#<_task> EQ 1] AND [ABS[#191] GT 0.5]]
 (MSG, PROBE Y OUT OF TOLERANCE)
 M2
-o905 endif
-o906 if [[#5230 NE 0] OR [#5250 NE 0]]
+o902 endif
+#192=[[#100-#103]-16]
+#193=[[#107-#110]-8]
+o903 if [[#5230 NE 0] OR [#5250 NE 0]]
 (MSG, PROBE: G54 OR G55 XY ROTATION NOT ZERO - NO OFFSET WRITTEN)
 M2
-o906 endif
-o907 if [#<_task> EQ 1]
+o903 endif
+o904 if [#<_task> EQ 1]
 (DEBUG, PROBE X ERROR #190 MM)
 (DEBUG, PROBE Y ERROR #191 MM)
+(DEBUG, PROBE X DIA ERROR #192 MM)
+(DEBUG, PROBE Y DIA ERROR #193 MM)
 G10 L20 P2 X[#5420-#190] Y[#5421-#191]
-o907 endif
+o904 endif
 M5
 G53 G0 Z0
 M30

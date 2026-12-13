@@ -3,8 +3,9 @@
 //! with a size, inward for a boss and outward from the centre for a
 //! pocket; a zero size skips its axis. The stylus laws judge the touches
 //! as they judge every other mode, the Tormach post writes the centre
-//! and the size, a post without `onProbeSize` refuses by name, and the
-//! size files with the op (an older file without it still loads).
+//! and the size (#6143's size record), a post that reads no size sets the
+//! centre, and the size files with the op (an older file without it still
+//! loads).
 //!
 //! Provenance: general touch-probe practice (a width is the distance of
 //! opposite touches); our own fixtures.
@@ -173,18 +174,21 @@ fn the_stylus_laws_judge_the_rectangle_touches() {
 }
 
 #[test]
-fn tormach_posts_the_size_and_a_post_without_on_probe_size_refuses_by_name() {
+fn tormach_posts_the_size_and_fanuc_posts_the_centre() {
     let (world, mut h, _) = rect_world([40.0, 40.0]);
     generate(&world, &mut h);
     let path = std::env::temp_dir().join(format!("camcraft_probe_rect_{}.nc", std::process::id()));
     let ok = posting::post_script(&world, &path, TORMACH).expect("tormach posts the rectangle");
-    assert!(ok.program.contains("#193=[[#100-#103]-44]\n"), "40 mm + the 4 mm ball: {}", ok.program);
-    assert!(ok.program.contains("(DEBUG, PROBE Y SIZE ERROR #194 MM)"), "{}", ok.program);
+    // #6143's size record: the sizes follow the two deviations.
+    assert!(ok.program.contains("#192=[[#100-#103]-44]\n"), "40 mm + the 4 mm ball: {}", ok.program);
+    assert!(ok.program.contains("(DEBUG, PROBE Y DIA ERROR #193 MM)"), "{}", ok.program);
     assert!(ok.program.contains("G10 L20 P1 X[#5420-#190] Y[#5421-#191]"), "{}", ok.program);
     let _ = std::fs::remove_file(&path);
-    let err = posting::post_script(&world, &path, FANUC).expect_err("fanuc cannot report a size");
-    assert!(err.contains("onProbeSize") && err.contains("Probe1"), "refused by name: {err}");
-    assert!(!path.exists(), "nothing is written");
+    // A post that reads no size still sets the centre from the four touches.
+    let fanuc = posting::post_script(&world, &path, FANUC).expect("fanuc posts the rectangle's centre");
+    let measures = fanuc.program.lines().filter(|l| l.starts_with("G31 ") && l.ends_with(" F30.")).count();
+    assert_eq!(measures, 4, "four measuring touches: {}", fanuc.program);
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]

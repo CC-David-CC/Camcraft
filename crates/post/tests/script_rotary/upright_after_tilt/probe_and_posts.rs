@@ -182,7 +182,7 @@ fn a_probe_toolpath_opening_with_guard_after_a_tilt_is_refused_by_name() {
         clearance_z: 20.0,
         retract_z: 20.0,
         wcs: 1,
-        probe_result: Some(ProbeResult { set_wcs: Some(0), tol_mm: 0.5, sizes: false }),
+        probe_result: Some(ProbeResult { set_wcs: Some(0), tol_mm: 0.5 }),
         ..Default::default()
     };
     let probe_recs = post::dump(&path, &d);
