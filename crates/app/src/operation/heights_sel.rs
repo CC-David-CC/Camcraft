@@ -26,7 +26,10 @@
 //! other reference. A selection that yields no finite Z refuses by name
 //! - never a silent 0.
 
+use std::sync::Arc;
+
 use super::*;
+use crate::schema::Location;
 
 /// The empty-pick-list refusal, quoted by the command door and by
 /// generation alike.
@@ -71,19 +74,96 @@ pub fn selection_z_range(
     }
 }
 
-/// The picks' half of [`selection_z_range`].
+type PicksBodyKey = (String, std::sync::Weak<[Triangle]>, usize, [u64; 7]);
+
+struct PicksZEntry {
+    items: Vec<GeoSel>,
+    bodies: Vec<PicksBodyKey>,
+    span: (f64, f64),
+}
+
+thread_local! {
+    static PICKS_Z_MEMO: std::cell::RefCell<Vec<PicksZEntry>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn pose_bits(loc: Location) -> [u64; 7] {
+    let [a, b, c, d] = loc.rot.map(f64::to_bits);
+    [loc.pos.x.to_bits(), loc.pos.y.to_bits(), loc.pos.z.to_bits(), a, b, c, d]
+}
+
+fn picks_body_keys(
+    world: &World,
+    setup: Option<&str>,
+    items: &[GeoSel],
+) -> Option<Vec<PicksBodyKey>> {
+    let mut keys = Vec::new();
+    for g in items {
+        if keys.iter().any(|(n, ..): &(String, _, _, _)| n == &g.entity) {
+            continue;
+        }
+        let entity = model::find_by_name(world, &g.entity)?;
+        let tris = model::facets_of(world, &entity)?;
+        let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
+        keys.push((g.entity.clone(), Arc::downgrade(&tris), tris.len(), pose_bits(loc)));
+    }
+    Some(keys)
+}
+
+/// The picks' half of [`selection_z_range`], memoized by exact geometry pointer and pose.
 fn picks_z_range(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<(f64, f64), &'static str> {
     if items.is_empty() {
         return Err(SELECTION_EMPTY);
     }
+    let Some(bodies) = picks_body_keys(world, setup, items) else {
+        return picks_z_range_fresh(world, setup, items);
+    };
+    let hit = PICKS_Z_MEMO.with(|memo| {
+        let mut memo = memo.borrow_mut();
+        memo.retain(|e| e.bodies.iter().all(|(_, w, ..)| w.strong_count() > 0));
+        let idx = memo.iter().position(|e| {
+            e.items == items
+                && e.bodies.len() == bodies.len()
+                && e.bodies.iter().zip(&bodies).all(|((na, wa, la, pa), (nb, wb, lb, pb))| {
+                    na == nb && la == lb && pa == pb && std::sync::Weak::ptr_eq(wa, wb)
+                })
+        })?;
+        let entry = memo.remove(idx);
+        let span = entry.span;
+        memo.push(entry);
+        Some(span)
+    });
+    if let Some(span) = hit {
+        return Ok(span);
+    }
+    let span = picks_z_range_fresh(world, setup, items)?;
+    PICKS_Z_MEMO.with(|memo| {
+        let mut memo = memo.borrow_mut();
+        if memo.len() >= 16 {
+            memo.remove(0);
+        }
+        memo.push(PicksZEntry { items: items.to_vec(), bodies, span });
+    });
+    Ok(span)
+}
+
+fn picks_z_range_fresh(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<(f64, f64), &'static str> {
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
+    let mut per_entity: std::collections::HashMap<&str, (Arc<crate::geometry::feature::Features>, Location)> =
+        std::collections::HashMap::new();
     for g in items {
-        let entity = model::find_by_name(world, &g.entity)
-            .ok_or("a picked entity is gone - re-pick the selection")?;
-        let features = model::features_of(world, &entity)
-            .ok_or("a picked entity carries no geometry - re-pick the selection")?;
-        let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default(); // #326
+        let (features_arc, loc) = match per_entity.entry(g.entity.as_str()) {
+            std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
+            std::collections::hash_map::Entry::Vacant(v) => {
+                let entity = model::find_by_name(world, &g.entity)
+                    .ok_or("a picked entity is gone - re-pick the selection")?;
+                let features = model::features_of(world, &entity)
+                    .ok_or("a picked entity carries no geometry - re-pick the selection")?;
+                let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default(); // #326
+                v.insert((features, loc))
+            }
+        };
+        let (features, loc) = (features_arc.as_ref(), *loc);
         let mut take = |vi: u32| {
             if let Some(p) = features.verts.get(vi as usize) {
                 let w = transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot);
@@ -98,7 +178,7 @@ fn picks_z_range(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result
                 f.loops.iter().flat_map(|l| l.verts.iter()).for_each(|&v| take(v));
             }
             FeatureSel::Patch(pid) => {
-                let p = feature::patches(&features)
+                let p = feature::patches(features)
                     .into_iter()
                     .find(|p| p.id == pid)
                     .ok_or(gone)?;
@@ -107,11 +187,11 @@ fn picks_z_range(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result
                 }
             }
             FeatureSel::Vertex(vid) => {
-                take(feature::resolve_vertex(&features, vid).ok_or(gone)?);
+                take(feature::resolve_vertex(features, vid).ok_or(gone)?);
             }
             FeatureSel::Chain(cid) => {
-                let c = crate::model::resolve_chain(&features, cid).ok_or(gone)?;
-                for p in feature::chain_points(&features, &c) {
+                let c = crate::model::resolve_chain(features_arc, cid).ok_or(gone)?;
+                for p in feature::chain_points(features, &c) {
                     let w = transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot);
                     lo = lo.min(w.z);
                     hi = hi.max(w.z);

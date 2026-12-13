@@ -76,6 +76,15 @@ fn a_kept_answer_is_walked_once_per_input() {
     assert_eq!(bits(part_aabb_in(&world, None)), bits(copied(&world, None, true)), "with a new model");
     let _ = part_aabb_in(&world, None);
     assert_eq!(super::memo::walks(), w0 + 2, "a new model walks once");
+
+    let e0 = super::memo::entity_walks();
+    for _ in 0..4 {
+        assert_eq!(bits(super::entity_aabb_in(&world, &a, None)), bits(model::entity_world_aabb(&world, &a)));
+    }
+    assert_eq!(super::memo::entity_walks(), e0 + 1, "entity_aabb_in walks once per unchanged pose");
+    a.entity_view(&world).set(Location { pos: Point3::new(0.0, 0.0, 24.0), ..Location::default() });
+    assert_eq!(bits(super::entity_aabb_in(&world, &a, None)), bits(model::entity_world_aabb(&world, &a)));
+    assert_eq!(super::memo::entity_walks(), e0 + 2, "entity_aabb_in re-walks when pose changes");
 }
 
 /// A tilted, moved part alignment and a mesh with non-finite vertices:
