@@ -140,6 +140,37 @@
    the offset until the cover fails (many more rays for each covered
    bore vertex); refusing each vertex under a steep facet (refuses the
    covered V-bore).
+10. *End-only tessellation (audit and review of PR #6381, 2026-12-13).*
+    `recess` checked only interior mesh vertices (`v_lo + inset < v <
+    v_hi - inset`), so a full-length V-keyway tessellated with vertices
+    only at the end stations read ok with stock standing.
+    `rotary_uncut_surface::facet_sample` now also clips each facet that
+    reaches under `floor` to `[v_lo + inset, v_hi - inset]` and
+    `r_blend <= 0.5 * (r_min + floor)`, and tests its interior centroid
+    with the same `point_open` cover-ray rule and station-slope bound
+    (`dv_bounds` and `0.5 * clear * across / along`). Using blended
+    vertex radii keeps coarse outer cylinder chords (`revolve(16, ...)`)
+    above `floor` while catching end-only straight, shallow and oblique
+    keyways, and keeping covered end-only bores ok. Pinned:
+    `rotary_uncut_v::an_end_vertices_only_v_keyway_is_refused` (floor
+    r3.0 and r4.90, both `rotary_offset_in` and
+    `rotary_offset_developed`),
+    `rotary_uncut_v::an_end_vertices_only_oblique_v_keyway_is_refused`,
+    `rotary_uncut_v::an_end_vertices_only_v_bore_tube_stays_ok`, and
+    `rotary_uncut_v::a_stepped_shaft_windowed_to_its_smaller_plain_section_stays_ok`.
+    `rotary_uncut_surface::window_rho_max` computes `rho_max` inside
+    `[v_lo, v_hi]` so a stepped shaft windowed strictly to a smaller
+    constant-radius section reads ok rather than comparing against an
+    out-of-window shoulder.
+    `rotary_dflat::a_d_flat_bar_wraps_in_every_placement` had an r5.8
+    through-end flat (`z = ±20`, outside `±12`) whose 0.5 mm stepdown
+    skipped every level beside the flat (`5.9 mm` has zero pocket width
+    at `5.8 mm`, `5.6 < bottom_z`) and only passed because no vertex sat
+    inside `±12`; updated it to wrap with D1.5 and stepdown 0.15 (which
+    cuts into the r5.8 flat at `6.00 mm`), and pinned the stepdown 0.5 D2
+    refusal by name.
+    Dropped: testing raw Cartesian chord-midpoint radii (same 16-segment
+    cylinder chord-sag false positive as item 7).
 
 **Why.** A result that leaves the stock cylinder standing at every
 level beside the model must not read ok (Prime Directive). #6156

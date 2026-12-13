@@ -171,10 +171,13 @@ fn in_part(q: Point3, n: usize, phi: f64, d: f64, span: Option<(f64, f64)>, z0: 
     q.z > z0 && q.z < z1 && deep_inside(&sect, q, 0.05)
 }
 
-/// Every placement of a D-flat wraps: a flat ground through both ends
-/// (r5.8) and one closed over the middle stations (r5), at four azimuths,
+/// Every placement of a D-flat wraps when a level cuts on the flat: a
+/// flat ground through both ends (r5.8 with D1.5, stepdown 0.15) and
+/// one closed over the middle stations (r5 with D2), at four azimuths,
 /// the default seam's own included (#226: refused by name before, the
-/// wrap now turns its seam clear of the flat). The closed one's channel
+/// wrap now turns its seam clear of the flat). Where stepdown 0.5 with
+/// D2 skips every level on the shallow r5.8 through-flat while stock
+/// stands outside it, #6168 refuses by name. The closed one's channel
 /// is roughed under the round's skin AT THE FLAT'S AZIMUTH (the turned
 /// seam moves where the development splits, never where metal is cut),
 /// and no cut tip stands inside the part.
@@ -182,10 +185,17 @@ fn in_part(q: Point3, n: usize, phi: f64, d: f64, span: Option<(f64, f64)>, z0: 
 fn a_d_flat_bar_wraps_in_every_placement() {
     let st = stock(6.5, -20.0, 20.0);
     let p = params(PocketStrategy::OffsetRings, 2.0, 12.0);
-    for (name, d, span) in [("through", 5.8, None), ("closed", 5.0, Some((-8.0, 8.0)))] {
+    let p_through = Pocket3DParams {
+        stepdown: 0.15,
+        ..params(PocketStrategy::OffsetRings, 1.5, 12.0)
+    };
+    for (name, d, span, p_case) in [
+        ("through", 5.8, None, p_through),
+        ("closed", 5.0, Some((-8.0, 8.0)), p),
+    ] {
         for phi in PHIS {
             let f = dflat_bar(64, -20.0, 20.0, phi, d, span);
-            let t = rotary_offset_in(&f, Some(&st), &p, &control()).unwrap_or_else(|e| panic!("{name} flat at phi {phi}: {e}"));
+            let t = rotary_offset_in(&f, Some(&st), &p_case, &control()).unwrap_or_else(|e| panic!("{name} flat at phi {phi}: {e}"));
             assert!(t.all_finite(), "{name} flat at phi {phi}: a non-finite move");
             let cuts = feeds(&t).count();
             assert!(cuts > 50, "{name} flat at phi {phi}: only {cuts} cut moves");
@@ -212,6 +222,14 @@ fn a_d_flat_bar_wraps_in_every_placement() {
             }
         }
     }
+    let shallow = dflat_bar(64, -20.0, 20.0, 0.0, 5.8, None);
+    let err = rotary_offset_in(&shallow, Some(&st), &p, &control())
+        .expect_err("r5.8 through-flat with D2 leaves stock standing and must refuse");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("Rotary Offset") && msg.contains("stock beside the model stays standing"),
+        "{msg}"
+    );
 }
 
 /// A closed mesh wraps; one with a facet missing from its skin is

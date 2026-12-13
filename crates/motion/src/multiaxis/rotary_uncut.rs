@@ -70,20 +70,13 @@ pub(super) fn recess(
     };
     let bins = Bins::new(facets, &local);
     let local_side = local_side(facets, &local, axis_dir, floor);
-    facets.iter().flat_map(|t| [t.a, t.b, t.c]).any(|q| {
-        let (v, w) = local(q);
-        if v <= v_lo + inset || v >= v_hi - inset {
-            return false;
-        }
+    let point_open = |q: Point3, v: f64, w: Point3, side: f64| -> bool {
         let rho = w.dot(w).sqrt();
         if rho.is_nan() || rho >= floor || rho <= 1e-12 {
             return false;
         }
-        let side = local_side
-            .get(&key(q))
-            .map_or(side_max, |&s| s.min(side_max));
-        // A feature too small to put a ray beside its vertex cannot be
-        // judged: it counts as open, so the stock refuses by name.
+        // A feature too small to put a ray beside it cannot be judged:
+        // it counts as open, so the stock refuses by name.
         if !(side.is_finite() && side > (v.abs().max(span)) * 1e-12) {
             return true;
         }
@@ -122,6 +115,26 @@ pub(super) fn recess(
             })
         };
         !covered(-side) || !covered(side)
+    };
+    if facets.iter().flat_map(|t| [t.a, t.b, t.c]).any(|q| {
+        let (v, w) = local(q);
+        if v <= v_lo + inset || v >= v_hi - inset {
+            return false;
+        }
+        let side = local_side
+            .get(&key(q))
+            .map_or(side_max, |&s| s.min(side_max));
+        point_open(q, v, w, side)
+    }) {
+        return true;
+    }
+    // Also judge the interior of each facet that dips under `floor` inside
+    // `(v_lo, v_hi)`, so a full-length slot or keyway with vertices only at
+    // the end stations is judged by its surface, not its tessellation.
+    let (lo, hi) = (v_lo + inset, v_hi - inset);
+    facets.iter().any(|t| {
+        super::rotary_uncut_surface::facet_sample(t, &local, axis_dir, floor, lo, hi, side_max)
+            .is_some_and(|(q, v, w, side)| point_open(q, v, w, side))
     })
 }
 
@@ -274,13 +287,22 @@ pub(super) fn pack(
     r: f64,
     rho_stock: f64,
     rho_max: f64,
-    recess: impl FnOnce() -> bool,
+    facets: &[Triangle],
+    v_lo: f64,
+    v_hi: f64,
 ) -> Result<(Toolpath, Exit), GenError> {
-    // The ray cast in `recess` runs last, only when the cheap tests hold.
-    let uncut = rho_stock > rho_max + STOCK_BESIDE_MM
-        && base.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL))
-        && !cut_below(&base, rho_max)
-        && recess();
+    // The window's own max radius decides whether a recess sits under
+    // the skin in `[v_lo, v_hi]` (a stepped shaft windowed strictly to
+    // its smaller-diameter section has no recess there).
+    let uncut = base.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)) && {
+        let rho_win = super::rotary_uncut_surface::window_rho_max(
+            facets, ax.origin, ax.dir, v_lo, v_hi,
+        )
+        .unwrap_or(rho_max);
+        rho_stock > rho_win + STOCK_BESIDE_MM
+            && !cut_below(&base, rho_win)
+            && recess(facets, ax.origin, ax.dir, rho_win, v_lo, v_hi)
+    };
     Ok((
         base,
         Exit {

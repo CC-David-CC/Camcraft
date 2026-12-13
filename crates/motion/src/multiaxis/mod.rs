@@ -80,6 +80,7 @@ mod radial_guard;
 pub mod rotary;
 pub mod rotary_offset;
 mod rotary_uncut;
+mod rotary_uncut_surface;
 pub mod radial_drop;
 #[cfg(test)]
 mod radial_drop_tests;
