@@ -63,12 +63,12 @@ fn allocs(f: impl FnOnce()) -> u64 {
 }
 
 const TOOL: &str = "CM-0600-90";
-const TOP: f64 = 10.0;
-const HALF: f64 = 20.0;
+pub(super) const TOP: f64 = 10.0;
+pub(super) const HALF: f64 = 20.0;
 const SEGS: usize = 32;
-const CX: f64 = 5.0;
-const CY: f64 = -3.0;
-const R: f64 = 4.0;
+pub(super) const CX: f64 = 5.0;
+pub(super) const CY: f64 = -3.0;
+pub(super) const R: f64 = 4.0;
 
 /// A counter-clockwise outline, a bore, a clockwise square, an open run.
 fn dxf() -> &'static str {
@@ -157,7 +157,7 @@ fn holed_plate(mirror: bool) -> Mesh {
 }
 
 /// The plate as a model, with a Chamfer2D on its top bore rim.
-fn model_state(mirror: bool) -> State {
+pub(super) fn model_state(mirror: bool) -> State {
     let mut st = State::new();
     st.pending.push_back(CommandKind::SetStock {
         shape: StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 },
@@ -212,7 +212,7 @@ fn ring_winding(st: &State) -> f64 {
 }
 
 /// The verdict the properties note reads, for the committed picks.
-fn side_of(st: &State) -> Option<bool> {
+pub(super) fn side_of(st: &State) -> Option<bool> {
     let op = model::find_by_name(&st.world, "Chamfer1").and_then(|e| model::operation_of(&st.world, &e)).expect("op");
     operation::contour_auto_side(&st.world, op.setup.as_deref(), &op.src, &st.op_ui.params)
 }
@@ -225,7 +225,7 @@ fn set_side(st: &mut State, side: Side) {
 
 /// How many arrows point into the ring, and how many out of it, given the
 /// ring's centre (the shaft runs from its foot to its tip).
-fn into_and_out(strokes: &[Stroke3], c: [f64; 2]) -> (usize, usize) {
+pub(super) fn into_and_out(strokes: &[Stroke3], c: [f64; 2]) -> (usize, usize) {
     let (mut into, mut out) = (0, 0);
     for (a, b) in strokes.iter().step_by(3) {
         let (da, db) = ((a[0] - c[0]).hypot(a[1] - c[1]), (b[0] - c[0]).hypot(b[1] - c[1]));
@@ -238,11 +238,11 @@ fn into_and_out(strokes: &[Stroke3], c: [f64; 2]) -> (usize, usize) {
     (into, out)
 }
 
-fn ring_hl(id: u64, pts: &[[f64; 3]], closed: bool) -> ResolvedHighlights {
+pub(super) fn ring_hl(id: u64, pts: &[[f64; 3]], closed: bool) -> ResolvedHighlights {
     ResolvedHighlights { id, polylines: vec![WorldPolyline { pts: pts.to_vec(), closed }], vertices: Vec::new() }
 }
 
-const SQUARE_CCW: [[f64; 3]; 4] = [[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [20.0, 20.0, 0.0], [0.0, 20.0, 0.0]];
+pub(super) const SQUARE_CCW: [[f64; 3]; 4] = [[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [20.0, 20.0, 0.0], [0.0, 20.0, 0.0]];
 
 #[test]
 fn the_arrows_follow_the_side_auto_resolved_on_each_ring() {

@@ -65,17 +65,41 @@ fn verdict(state: &State, drawn: &[GeoSel]) -> Option<bool> {
     .flatten()
 }
 
+/// Whether the point `p` lies inside the XY shadow of ring `pts` (even-odd).
+fn ring_contains(pts: &[[f64; 3]], p: [f64; 3]) -> bool {
+    let n = pts.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (a, b) = (pts[i], pts[(i + 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
 /// The arrows of every closed ring of `hl`: the shaft and two head
-/// strokes each, `inside` = into the ring.
+/// strokes each. `inside` is the side of the selected region: into its
+/// outer boundary and out of each hole in it. A ring held by an odd number
+/// of the other selected rings at its level is such a hole, so its arrows
+/// turn the other way round (the one nesting rule the region law uses).
 pub(crate) fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
     let mut out = Vec::new();
-    for poly in hl.polylines.iter().filter(|p| p.closed && p.pts.len() >= 3) {
-        let pts = &poly.pts;
+    let flat: Vec<&Vec<[f64; 3]>> = hl
+        .polylines
+        .iter()
+        .filter(|p| p.closed && p.pts.len() >= 3)
+        .map(|p| &p.pts)
+        .filter(|pts| pts.iter().all(|p| p[2].is_finite() && (p[2] - pts[0][2]).abs() <= FLAT_EPS))
+        .collect();
+    for pts in flat.iter().copied() {
+        let depth = flat
+            .iter()
+            .filter(|o| !std::ptr::eq(**o, pts) && (o[0][2] - pts[0][2]).abs() <= FLAT_EPS && ring_contains(o, pts[0]))
+            .count();
+        let inside = inside != (depth % 2 == 1);
         // A side mark that cannot be told from its XY shadow is worse than
         // none: only a horizontal ring draws (a tilted one draws nothing).
-        if pts.iter().any(|p| !p[2].is_finite() || (p[2] - pts[0][2]).abs() > FLAT_EPS) {
-            continue;
-        }
         let n = pts.len();
         let area: f64 = (0..n)
             .map(|i| {
