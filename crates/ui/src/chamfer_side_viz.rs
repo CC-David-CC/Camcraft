@@ -80,7 +80,7 @@ fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
             if !(l.is_finite() && l > 1e-9) {
                 continue;
             }
-            let to_left = inside == left_is_in;
+            let to_left = inside != left_is_in;
             let s = if to_left { 1.0 } else { -1.0 };
             let dir = [-dy / l * s, dx / l * s];
             let m = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
