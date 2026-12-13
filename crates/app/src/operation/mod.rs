@@ -43,8 +43,7 @@
 //! never a silent drop. Preview and generation read the same walk, so
 //! the two cannot disagree about where that pass or that boundary runs.
 
-use std::collections::HashMap;
-use std::hash::Hasher;
+use std::{collections::HashMap, hash::Hasher};
 
 use flecs_ecs::prelude::World;
 
@@ -95,6 +94,7 @@ mod stamp;
 mod stamp_air_stock;
 mod finish_links;
 mod stamp_6124;
+mod stamp_6548;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;

@@ -26,6 +26,7 @@ mod rotary_sign;
 mod setup_trunnion_mount;
 mod tilt_chain_held;
 mod tilt_chain_joints;
+mod tool_angle_exact;
 mod tormach_no_a_word;
 mod tormach_rotary_travel;
 mod tormach_turning_a_refusals;
