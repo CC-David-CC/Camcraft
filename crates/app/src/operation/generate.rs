@@ -4611,11 +4611,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     } else {
         path
     };
-    // Judge the final Trace or Finish3D after fixture routing, in the same frame as
+    // Judge the final Trace, Finish3D or Slot after fixture routing, in the same frame as
     // the protected geometry. All following laws see any elevated links.
     // #1869: a sketch Engrave has no keep-out plan (strokes are not loops),
-    // so it is judged and refused by name here, as a Trace is.
-    let judged_here = matches!(params, OpParams::Trace { .. } | OpParams::Finish3D { .. })
+    // so it is judged and refused by name here, as a Trace is; #5370: a Slot's authored line too.
+    let judged_here = matches!(params, OpParams::Trace { .. } | OpParams::Finish3D { .. } | OpParams::Slot { .. })
         || (matches!(params, OpParams::Engrave { .. }) && sketch_mark.is_some());
     if let Some(spec) = avoid_spec.take_if(|_| judged_here) {
         super::avoid::protect_path(&mut path, &spec, frame.is_none(), z_ceiling, params.kind())?;
