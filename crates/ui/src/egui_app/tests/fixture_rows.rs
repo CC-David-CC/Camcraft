@@ -219,6 +219,8 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
         assert!(!node.accesskit_node().is_disabled(), "{label} is enabled");
         assert_inside(&h, rect, label);
     }
+    h.get_by_label("Turn Z+").scroll_to_me();
+    h.run_steps(2);
     h.get_by_label("Turn Z+").click();
     h.run_steps(1);
     assert!(

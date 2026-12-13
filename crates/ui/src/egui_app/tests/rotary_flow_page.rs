@@ -262,6 +262,8 @@ fn the_retract_hop_seeds_a_radius_below_the_clearance_radius() {
     // On: the row is named for the radius, the hint describes the
     // cylinder, and the seed sits at or below the clearance radius -
     // never above it (#4005 review item 3).
+    h.get_by_label("Hop below clearance").scroll_to_me();
+    h.run_steps(2);
     h.get_by_label("Hop below clearance").click();
     h.run_steps(2);
     let row = h.get_by_role_and_label(egui::accesskit::Role::Label, "Retract radius");

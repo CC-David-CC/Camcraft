@@ -189,7 +189,15 @@ fn the_default_bottom_radius_echoes_its_valid_zero() {
     let mut h = Harness::builder()
         .with_size(Vec2::new(620.0, 1400.0))
         .build_ui_state(
-            |ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()),
+            {
+                let mut faces = false;
+                move |ui, st: &mut State| {
+                    if crate::egui_app::test_harness::kit_faces_pending(ui, &mut faces) {
+                        return;
+                    }
+                    super::pages::properties(ui, st, &super::theme::current());
+                }
+            },
             state,
         );
     h.run();
