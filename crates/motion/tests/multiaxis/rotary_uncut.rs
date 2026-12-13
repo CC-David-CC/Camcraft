@@ -149,7 +149,9 @@ fn stock_at(rho: f64) -> Vec<Triangle> {
 /// The refusal names Rotary Offset (#4967), then the ladder's words.
 fn refused(err: &GenError) -> bool {
     let msg = err.to_string();
-    let tail = NO_LEVEL_ON_MODEL.strip_prefix("3D Pocket").unwrap_or(NO_LEVEL_ON_MODEL);
+    let tail = NO_LEVEL_ON_MODEL
+        .strip_prefix("3D Pocket")
+        .unwrap_or(NO_LEVEL_ON_MODEL);
     msg.contains(&format!("Rotary Offset{tail}"))
         && !msg.contains("3D Pocket")
         && msg.contains("stock beside the model stays standing")
@@ -216,6 +218,36 @@ fn narrow_groove_tube() -> Vec<Triangle> {
             (2.0, 0.0),
         ],
     )
+}
+
+/// A tube whose stepped bore is a V: its floor vertex at r3 sits under
+/// the plain r5 outside, so it is covered and no recess.
+fn v_bore_tube() -> Vec<Triangle> {
+    revolve(
+        16,
+        &[
+            (3.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 24.0),
+            (3.0, 24.0),
+            (3.0, 10.3),
+            (4.0, 10.15),
+            (3.0, 10.0),
+            (3.0, 0.0),
+        ],
+    )
+}
+
+#[test]
+fn a_v_shaped_bore_under_a_plain_outside_is_not_stock_beside_the_model() {
+    let path = rotary_offset_in(
+        &v_bore_tube(),
+        Some(&stock_at(8.0)),
+        &params(8.0),
+        &control(),
+    )
+    .unwrap_or_else(|e| panic!("the bore V is inside the outer wall: {e}"));
+    assert!(!path.moves.is_empty());
 }
 
 #[test]
@@ -305,6 +337,52 @@ fn a_square_walled_narrow_groove_on_a_tube_is_refused() {
     )
     .expect_err("the outer square groove stands uncut whatever the bore is");
     assert!(refused(&err), "{err}");
+}
+
+/// Skin r5 with a V-groove between `v0` and `v1`, its single floor
+/// station at (`floor_r`, `vf`). Each sloping wall has an outer-radius
+/// vertex, so it is not a cover of the floor (#6381 review).
+fn v_groove(n_circ: usize, v0: f64, (floor_r, vf): (f64, f64), v1: f64) -> Vec<Triangle> {
+    revolve(
+        n_circ,
+        &[
+            (0.0, 0.0),
+            (5.0, 0.0),
+            (5.0, v0),
+            (floor_r, vf),
+            (5.0, v1),
+            (5.0, 24.0),
+            (0.0, 24.0),
+        ],
+    )
+}
+
+#[test]
+fn a_narrow_v_groove_is_refused() {
+    let part = v_groove(16, 10.0, (3.1, 10.15), 10.3);
+    let err = rotary_offset_in(&part, Some(&stock_at(8.0)), &params(8.0), &control())
+        .expect_err("stock stands in the narrow V-groove");
+    assert!(refused(&err), "{err}");
+    assert!(err.ghost().is_some(), "the moves ride the refusal: {err}");
+}
+
+#[test]
+fn an_asymmetric_or_wider_v_groove_is_refused() {
+    for (n, v0, floor, v1) in [
+        (16, 10.0, (3.0, 10.05), 10.4),
+        (64, 10.0, (3.0, 10.05), 10.4),
+        (16, 9.5, (2.5, 10.0), 10.5),
+        (32, 9.0, (3.5, 10.6), 11.0),
+    ] {
+        let err = rotary_offset_in(
+            &v_groove(n, v0, floor, v1),
+            Some(&stock_at(8.0)),
+            &params(8.0),
+            &control(),
+        )
+        .expect_err("stock stands in the V-groove");
+        assert!(refused(&err), "{n} segments, V {v0}..{v1}: {err}");
+    }
 }
 
 #[test]

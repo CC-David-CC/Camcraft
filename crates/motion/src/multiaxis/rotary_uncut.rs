@@ -73,10 +73,13 @@ pub(super) fn recess(
         if rho.is_nan() || rho >= floor || rho <= 1e-12 {
             return false;
         }
-        // The ray straight out from the axis. A facet it meets that
-        // reaches the floor covers `q`. The facet's own vertices are
-        // judged, not the hit point, so a chord of a coarse outer wall
-        // still counts as that wall. The ray starts a hair to each side
+        // The ray straight out from the axis. A facet it meets covers `q`
+        // when the facet's radius AT THE HIT reaches the floor. That
+        // radius is the facet's vertex radii blended by the hit's
+        // barycentric weights: a chord of a coarse outer wall still reads
+        // as that wall (no chord sag), while a sloping wall of a V-groove
+        // reads its own depth at the floor station, not the outer radius
+        // of its far vertex (#6381 review). The ray starts a hair to each side
         // of `q`'s station, never on it: a square-walled groove's floor
         // vertex sits on the rim station, where the outer wall's top edge
         // runs along the ray and would cover the groove (#6381 review).
@@ -92,13 +95,16 @@ pub(super) fn recess(
                 q.y + axis_dir.y * dv,
                 q.z + axis_dir.z * dv,
             );
+            let radius = |p: Point3| {
+                let (_, pw) = local(p);
+                pw.dot(pw).sqrt()
+            };
             bins.near(vs).iter().any(|&i| {
                 let t = &facets[i];
-                ray_hit(o, dir, t).is_some()
-                    && [t.a, t.b, t.c].iter().any(|&p| {
-                        let (_, pw) = local(p);
-                        pw.dot(pw).sqrt() >= floor
-                    })
+                ray_hit(o, dir, t).is_some_and(|(_, u, w)| {
+                    let at = (1.0 - u - w) * radius(t.a) + u * radius(t.b) + w * radius(t.c);
+                    at >= floor
+                })
             })
         };
         !covered(-side) || !covered(side)
@@ -152,10 +158,11 @@ impl Bins {
     }
 }
 
-/// Moller-Trumbore ray-triangle distance (edges inclusive, so a ray
-/// along a shared edge still hits). `None` for a parallel facet or a
-/// hit behind the start.
-fn ray_hit(o: Point3, d: Point3, t: &Triangle) -> Option<f64> {
+/// Moller-Trumbore ray-triangle hit: the distance and the barycentric
+/// weights `u` (of `b`) and `w` (of `c`). Edges inclusive, so a ray along
+/// a shared edge still hits. `None` for a parallel facet or a hit behind
+/// the start.
+fn ray_hit(o: Point3, d: Point3, t: &Triangle) -> Option<(f64, f64, f64)> {
     const EPS: f64 = 1e-9;
     let e1 = t.b - t.a;
     let e2 = t.c - t.a;
@@ -176,7 +183,7 @@ fn ray_hit(o: Point3, d: Point3, t: &Triangle) -> Option<f64> {
         return None;
     }
     let dist = e2.dot(qv) * inv;
-    (dist.is_finite() && dist > EPS).then_some(dist)
+    (dist.is_finite() && dist > EPS).then_some((dist, u, w))
 }
 
 /// A developed feed went below the part's max radius, so a recess was cut.

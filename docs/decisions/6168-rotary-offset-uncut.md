@@ -89,6 +89,25 @@
    "ok" that #6168 forbids); and a new case for the note (a part whose
    skipped levels leave no stock beside it already reads ok by item 3).
 
+7. *V-groove (review of PR #6381, 2026-12-12).* The radial cover test
+   took any hit facet with one vertex at the outer radius as a cover.
+   At the single floor station of a V-groove, the ray from the floor
+   meets the groove's own sloping wall, whose far vertex is on the
+   outer skin, so the groove read covered and the run read ok. A hit
+   facet now covers only when its radius AT THE HIT reaches the floor:
+   the vertex radii blended by the hit's barycentric weights. A chord
+   of a coarse outer wall still reads as that wall (all its vertex
+   radii are the wall radius, so no chord sag), and a sloping groove
+   wall reads its own depth at the floor station. Pinned:
+   `a_narrow_v_groove_is_refused`, `an_asymmetric_or_wider_v_groove_is_refused`
+   (asymmetric, 64 segments, wider, off-centre), and
+   `a_v_shaped_bore_under_a_plain_outside_is_not_stock_beside_the_model`.
+   The catalog `wrapped.nc` output is unchanged by this. Dropped: the
+   exact hit-point radius (a 16-segment r5 chord sits at r4.90, under
+   the 0.05 mm floor, so a plain covered bore would refuse); a minimum
+   hit distance (any distance is tuned to one wall slope); the
+   outermost-hit radius alone (same chord sag problem).
+
 **Why.** A result that leaves the stock cylinder standing at every
 level beside the model must not read ok (Prime Directive). #6156
 refuses that case for 3D Pocket and Multi-Axis Rough and leaves Rotary
