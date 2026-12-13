@@ -94,10 +94,11 @@ fn a_save_over_a_changed_file_asks_and_overwrite_replaces_it() {
     );
     assert!(
         state
-            .status
-            .contains("the file on disk changed after this window opened or saved it"),
-        "{}",
-        state.status
+            .status_reasons
+            .get("Save")
+            .is_some_and(|r| r.contains("the file on disk changed after this window opened or saved it")),
+        "{:?}",
+        state.status_reasons
     );
     assert_eq!(
         read(&path),

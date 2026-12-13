@@ -31,6 +31,9 @@ pub(super) fn is_alert(state: &State) -> bool {
     state.feedback.as_ref().is_some_and(|(_, m)| m == s)
         || s.starts_with("cannot ")
         || REFUSAL_MARKS.iter().any(|mark| s.contains(mark))
+        // #6300: a failure's state word points at the Issues card; a post that
+        // wrote its file with a warning is a warning, not a refusal.
+        || (s.contains(" - see Issues") && !s.contains("WARNING"))
 }
 
 #[cfg(test)]
