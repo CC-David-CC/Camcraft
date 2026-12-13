@@ -8,6 +8,10 @@
 use crate::state::State;
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+#[path = "status_reasons_tests.rs"]
+mod tests;
+
 /// The reasons of failed actions, by area ("Open", "Save", "Export", ...).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StatusReasons {
@@ -44,12 +48,17 @@ impl State {
         let reason = reason.into();
         diag_warn!("{area}: {reason}");
         *self.status = word_line(word);
-        self.status_reasons.by_area.insert(area, reason);
+        self.issues_view.reasons.by_area.insert(area, reason);
     }
 
     /// The same area worked: its row goes.
     pub(crate) fn clear_reason(&mut self, area: &str) {
-        self.status_reasons.by_area.remove(area);
+        self.issues_view.reasons.by_area.remove(area);
+    }
+
+    /// A new or opened document starts without the failures of the old one.
+    pub(crate) fn clear_reasons(&mut self) {
+        self.issues_view.reasons.clear();
     }
 
     /// The user dismissed the row of `area` (Issues card).
@@ -72,7 +81,7 @@ impl State {
             let line = format!("{}{word}", *self.status);
             *self.status = line;
         }
-        let entry = self.status_reasons.by_area.entry(POST_WARNING).or_default();
+        let entry = self.issues_view.reasons.by_area.entry(POST_WARNING).or_default();
         if !entry.split("; ").any(|e| e == text) {
             if !entry.is_empty() {
                 entry.push_str("; ");

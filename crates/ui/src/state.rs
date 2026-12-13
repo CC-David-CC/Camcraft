@@ -2161,10 +2161,6 @@ pub struct State {
     /// until a write lands. Its row stands in the Issues card; the status
     /// line names the refusal at the pick and at Apply.
     pub prefs_save_failure: Option<String>,
-    /// #6300 slice A: the reasons of failed actions (open, save, export,
-    /// ...), one for each area. Their rows stand in the Issues card; the
-    /// status line says only a state word.
-    pub status_reasons: crate::status_reasons::StatusReasons,
     /// #889: the Tool library page's "Import tool holders" - a per-user
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
@@ -2718,7 +2714,6 @@ impl State {
             view_store: None,
             prefs_store: None,
             prefs_save_failure: None,
-            status_reasons: Default::default(),
             import_tool_holders: true,
             check_for_updates: true,
             regenerate_linked: false,
@@ -3750,7 +3745,7 @@ impl State {
                 self.history.clear();
                 // Frozen evidence of the old document retires with it.
                 self.post_view = None;
-                self.post_refusal = None;
+                self.post_refusal = None; self.clear_reasons();
                 self.program_sim = None;
                 self.field_view = None;
                 self.field_play = None;
@@ -3766,7 +3761,6 @@ impl State {
                 self.save_guard = crate::save_guard::SaveGuard::default();
                 self.forget_closed_document();
                 self.doc_version += 1;
-                self.status_reasons.clear();
                 *self.status = String::from("new document");
             }
             CommandKind::OpenProjectDialog => self.open_project_dialog(),
@@ -4823,8 +4817,6 @@ impl State {
     /// Install a fully loaded replacement (disk or browser bytes, #1613).
     /// User preferences belong to the window, not to either document.
     fn reset_for_open(&mut self, loaded: World) {
-        // #6300: a new document starts without the failures of the old one.
-        self.status_reasons.clear();
         self.guided_tool = None;
         use camcraft_app::commands::{color_vision_of, color_vision_set, theme_set};
         theme_set(&loaded, &theme_of(&self.world));
@@ -4839,7 +4831,7 @@ impl State {
         model::clear_named(&self.world);
         self.history.clear();
         self.post_view = None; // the old document's program is not this one's
-        self.post_refusal = None; // nor its refused post
+        self.post_refusal = None; self.clear_reasons(); // nor its refused post
         self.program_sim = None; // and neither is its stock verdict
         self.field_view = None; // nor its traced stock
         self.field_play = None; // nor its playback
@@ -4894,8 +4886,7 @@ impl State {
                     .file_name()
                     .and_then(|s| s.to_str())
                     .map(str::to_owned);
-                self.post_refusal = None;
-                self.clear_reason("Post warning");
+                self.post_refusal = None; self.clear_reason("Post warning");
                 self.show_posted_mounts(files);
             }
             Ok(files) => {
@@ -4911,8 +4902,7 @@ impl State {
                     .map(str::to_owned);
                 // A program went out: an earlier refusal no longer
                 // describes the document's post (#265).
-                self.post_refusal = None;
-                self.clear_reason("Post warning");
+                self.post_refusal = None; self.clear_reason("Post warning");
                 if !posted.bundle_files.is_empty() {
                     self.post_view = None;
                     *self.status = format!(
