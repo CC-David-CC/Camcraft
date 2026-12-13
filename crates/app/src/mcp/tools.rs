@@ -381,7 +381,7 @@ fn s_edit_op() -> Value {
     // #3329: the chain kinds, whose pick chooses the edge chain cut first and last.
     // #3325: Trace and Engrave say their limits beside their names.
     let chain: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Chain).map(|k| match k.ty {
-        crate::operation::OpType::Trace => "Trace (its chains are closed loops, read in X and Y; a start and an exit on one loop are refused unless they meet it at one place; refused on a sketch pick and on a tilt)",
+        crate::operation::OpType::Trace => "Trace (its chains are closed loops, read in X and Y; a start and an exit on one loop are refused unless they meet it at one place; refused on a sketch pick and on a tilt; with an edge follow record, no pick is taken. #6509: edge { radial, depth, side, keep? } rides the picked model edges in 3D (mm): the tool axis stands radial from the edge to the side (on, left or right of an open chain, outside or inside of a closed loop) and the tip rides depth under the edge height; keep [[x, y], [x, y]] cuts one picked edge only from the first point to the second; null clears it. The part is judged with no mark allowance)",
         crate::operation::OpType::Engrave => "Engrave (its chains are closed loops, read in X and Y; a start and an exit on one loop are refused unless they meet it at one place; refused on a sketch pick, on a tilt, and with 'Do not touch')",
         crate::operation::OpType::Chamfer2D => "2D Chamfer (closed model boundaries only, in X and Y, upright and at zero tip offset; a start and an exit on one loop must meet it at one place)",
         _ => k.label,
