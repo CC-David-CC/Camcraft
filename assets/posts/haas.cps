@@ -653,7 +653,17 @@ function aHome() {
     if (tLast && (Math.abs(tLast[0] - t.a.zero) > A_EPS || Math.abs(tLast[1] - t.b.zero) > A_EPS)) trunTurn([t.a.zero, t.b.zero]);
     return;
   }
-  if (aLast !== null && Math.abs(aLast) > A_EPS) aTurn(0);
+  if (aLast === null || Math.abs(aLast) <= A_EPS) return;
+  // #6732: the return is one G0 from the last word to 0, so its whole sweep
+  // must lie inside the stated travel; a sweep that leaves it is refused by
+  // name and not written. A table with no stated travel turns continuously:
+  // the return goes back to 0 through each turn the program counted on.
+  var ax = aRotary();
+  if (ax && ax.travel && (Math.min(aLast, 0) < ax.travel[0] - A_EPS || Math.max(aLast, 0) > ax.travel[1] + A_EPS)) {
+    aRefuse("A return to 0 (A" + fa(aLast) + " to A0.) leaves the A axis travel " + trimNum(ax.travel[0].toFixed(3)) + " to " + trimNum(ax.travel[1].toFixed(3)) + " degrees - the post turns A back to 0 at the program end and at a home; state a travel that holds 0 in the machine file, or end the program upright");
+    return;
+  }
+  aTurn(0);
 }
 // The gate of a move that this post writes upright only (an arc, a
 // canned cycle, a probe move): indexed to A0 like any first motion, and
@@ -1576,6 +1586,15 @@ function startPreamble() {
     toolWait = false;
   }
   secStarted += 1;
+  // #995: a touch probe section starts no coolant, whatever its ask -
+  // fluid on the stylus and the measured faces spoils the reading.
+  coolant = (probeStop || air) ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
+  // #5367: through-spindle coolant (M88, stopped by M89) is commanded
+  // before the spindle speed (Haas Mill NGC Operator's Manual 2025,
+  // M88/M89 Through-Spindle Coolant p. 449); flood and the other codes
+  // stay after the spindle start.
+  var coolantFirst = coolant !== "" && coolantOff(coolant) === "M89";
+  if (coolantFirst) block([coolant]);
   if (spindleWait && sRpm > 0) {   // a touch probe (#173) states no spindle
     spinCcw = spinRev || tapLeft;  // #5137: a left-hand tap feeds in turning M4
     block(["S" + ni(sRpm), spinCcw ? "M4" : "M3"]);
@@ -1585,10 +1604,7 @@ function startPreamble() {
   if (probeStop || air) { block(["M5"]); spindleOn = false; }
   probeSection = probeStop && kindProbe;
   airSection = air;
-  // #995: a touch probe section starts no coolant, whatever its ask -
-  // fluid on the stylus and the measured faces spoils the reading.
-  coolant = (probeStop || air) ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
-  if (coolant) block([coolant]);
+  if (coolant && !coolantFirst) block([coolant]);
   smoothOn();
   if (wcsRotControl()) {
     block(["G68", "X0.", "Y0.", "R" + fa(wcsYaw)]);

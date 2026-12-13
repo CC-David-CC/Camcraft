@@ -63,6 +63,9 @@ pub(crate) enum Fix {
     SetSeparation(String),
     /// #6238: open the Checks tab, where the stock-sim verdict is.
     ShowChecks,
+    /// #6303: open the Settings window, where a pick or Apply retries the
+    /// preferences write.
+    OpenSettings,
 }
 
 impl Fix {
@@ -80,6 +83,7 @@ impl Fix {
             Fix::ShowImportFailure => "Show details",
             Fix::SetSeparation(_) => "Set separation",
             Fix::ShowChecks => "Show checks",
+            Fix::OpenSettings => "Open settings",
         }
     }
 }
@@ -108,6 +112,7 @@ impl IssueRow {
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
+            | Fix::OpenSettings
             | Fix::ToolLibrary(_) => None,
         })
     }
@@ -125,6 +130,7 @@ impl IssueRow {
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
+            Fix::OpenSettings => Some("Preferences"),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
     }
@@ -294,6 +300,8 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::machine_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
+    // #6303: the failed preferences write stands as one row until it lands.
+    out.extend(super::prefs_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }
