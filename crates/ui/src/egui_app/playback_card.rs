@@ -158,6 +158,13 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
     let starts = cached_op_starts(state);
     let unit = camcraft_app::units::of(&state.world);
     let held = crate::play_precalc::holds_playhead(state);
+    // #6372: the readout's per-script facts and the Checks rows both come
+    // from caches keyed on their inputs; a still frame computes neither.
+    let (facts, rows) = if sc.is_empty() {
+        (std::sync::Arc::default(), Vec::new())
+    } else {
+        (crate::sim_readout::cached_facts(state, sc), state.check_rows())
+    };
     let Some(sim) = state.sim.as_mut() else { return false };
     let m = Measure::of(ui, &pal);
     paint_card(ui, card, &pal);
@@ -215,7 +222,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
         timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
-        sim_place(sc, sim.t, unit)
+        let line = crate::sim_readout::line(sc, sim.t, unit, &facts, &rows);
+        format!("{} \u{b7} {line}", sim_place(sc, sim.t, unit))
     } else if sc.truncated {
         // #5741: one message - the strip at the top of the view says it
         // on its own line (`play_precalc::TRUNCATED_NOTE`).
@@ -224,7 +232,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
         "nothing to run".to_owned()
     };
     ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::left_to_right(Align::Center)), |ui| {
-        ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());
+        // The whole line is the hover, so a narrow card loses nothing.
+        let hover = text.clone();
+        ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate()).on_hover_text(hover);
     });
     stop
 }

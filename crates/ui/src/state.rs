@@ -2102,6 +2102,8 @@ pub struct State {
     /// The transport's timeline, built once per `doc_version` (never
     /// per frame: it walks every op's path) - see `shell::cached_script`.
     pub sim_script_cache: Option<(u64, std::sync::Arc<camcraft_app::sim::Script>)>,
+    /// #6372: the script's deepest cut and work offsets, per `doc_version` (`sim_readout::cached_facts`).
+    pub sim_facts_cache: Option<(u64, std::sync::Arc<crate::sim_readout::SimFacts>)>,
     /// #2608: the operation starts of that timeline, with a `Weak` of the
     /// script they belong to - see `sim_steps::cached_op_starts`.
     pub sim_op_starts: Option<(std::sync::Weak<camcraft_app::sim::Script>, std::sync::Arc<camcraft_app::sim::OpStarts>)>,
@@ -2693,6 +2695,7 @@ impl State {
             field_play: None,
             layer_play: crate::play_layer::LayerPlayback::default(),
             sim_script_cache: None,
+            sim_facts_cache: None,
             sim_op_starts: None,
             sim_tool_cache: std::sync::Mutex::default(),
             move_center: std::sync::Mutex::default(),
