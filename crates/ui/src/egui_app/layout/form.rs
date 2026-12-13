@@ -225,6 +225,14 @@ fn group_inner<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
     let id = ui.make_persistent_id(("camcraft.group", title));
+    // #5962: a group without a header switch is the kit's section. The kit
+    // has no header checkbox yet, so a switched group keeps the drawing
+    // below (a gap to propose to SolidCraft).
+    if enabled.is_none() {
+        let inner = solidcraft_ui_kit::section_with_key(ui, id, title, default_open, |ui| super::field_ring::in_group(ui, id, add));
+        ui.add_space(GROUP_GAP);
+        return GroupOut { toggled: false, inner };
+    }
     let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, default_open);
     let mut toggled = false;
     let mut on = true;
