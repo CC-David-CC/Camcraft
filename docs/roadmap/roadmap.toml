@@ -161,13 +161,13 @@ issues = [5770, 5773, 5775, 5449, 4855, 2153, 2846, 1565, 4124, 895, 3607, 3529,
 id = "sim-verify-m3"
 name = "False refusals"
 goal = "Safe programs that verify refuses today pass."
-issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465, 5878, 6716]
+issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465, 5878]
 
 [[area.milestone]]
 id = "sim-verify-m4"
 name = "Clearer verdicts and speed"
 goal = "Messages name the operation and cause; playback and slicing stop stalling."
-issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859]
+issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716]
 
 [[area.milestone]]
 id = "sim-verify-m5"
