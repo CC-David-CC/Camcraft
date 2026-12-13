@@ -54,7 +54,6 @@ use crate::finishing3d::{self, DeburrParams, Finish3DParams};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Triangle;
 use crate::geometry::feature::{self, LoopKind};
-use crate::geometry::revision;
 use crate::geometry::slice::{self, SliceError};
 use crate::geometry::{Point3, transform_point};
 use crate::machining2d::{self, ChamferParams, CircularParams, ContourParams, FaceParams, GenError, Lead, PocketParams, PocketStrategy, Side, SlotParams, TraceParams};

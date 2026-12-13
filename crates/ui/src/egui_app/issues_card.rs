@@ -19,6 +19,7 @@ pub(crate) mod prefs_reasons;
 pub(crate) mod rows;
 pub(crate) mod setup_refusals;
 pub(crate) mod sim_rows;
+pub(crate) mod stale_reason_cache;
 pub(crate) mod stale_lines;
 pub(crate) mod thread_fit_rows;
 pub(crate) mod tool_library_reasons;

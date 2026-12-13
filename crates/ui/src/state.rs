@@ -3759,6 +3759,7 @@ impl State {
                 self.browser = solidcraft_ui_kit::browser::BrowserState::default();
                 // #3608: a new document has no file; a held Save is dropped.
                 self.save_guard = crate::save_guard::SaveGuard::default();
+                self.forget_closed_document();
                 self.doc_version += 1;
                 *self.status = String::from("new document");
             }
@@ -4847,6 +4848,7 @@ impl State {
         // desktop open stamps its own file after this.
         self.save_guard = crate::save_guard::SaveGuard::default();
         self.world = loaded;
+        self.forget_closed_document();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
         self.frame_all();
