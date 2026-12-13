@@ -21,6 +21,7 @@ mod contour_later_entry;
 mod contour_outside_floor;
 mod contour_start;
 mod contour_start_comp;
+mod contour_tab_band;
 mod contour_tab_bridge;
 mod contour_tab_depth;
 mod contour_tab_entry;
