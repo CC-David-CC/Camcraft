@@ -272,6 +272,8 @@ fn the_sinker_burn_is_driven_over_mcp_with_the_gui_commands() {
     let text = reply["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned();
     assert_eq!(reply["result"]["isError"], json!(true), "{reply}");
     assert!(text.contains("past the cavity floor datum"), "{text}");
+    // #6876: the refusal is recorded as one undo step; the next takes the edit back.
+    call(&mut s, &mut id, "undo", json!({}));
     call(&mut s, &mut id, "undo", json!({}));
     call(&mut s, &mut id, "generate", json!({ "name": "Burn1" }));
     // The review of #1131: the document's built-in milling post does not

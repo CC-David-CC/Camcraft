@@ -221,7 +221,8 @@ fn edit_operation_sets_the_wire_exit_pick_and_refuses_one_it_cannot_hold() {
     let text = body.to_string();
     assert!(text.contains("exit point at X50.000 Y0.000") && text.contains("outside the profile"), "{err}: {text}");
 
-    // Undo: the bad pick, then the good pick.
+    // Undo: the record of the refusal (#6876), the bad pick, then the good pick.
+    c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     assert_eq!(picks(&mut c)["exit"], json!([[5.0, 1.0]]));
     let mut undone = 0;
