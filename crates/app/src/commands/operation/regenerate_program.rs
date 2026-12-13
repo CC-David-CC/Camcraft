@@ -227,7 +227,7 @@ impl ProgramBatch {
                 // Invalidate a previously clean result. Keep the text even for
                 // incomplete inputs and failures already recorded in the world.
                 self.command.apply(world);
-                let record = RecordGenerationFailure::for_inputs(world, &name, &err, seen.inputs.clone());
+                let record = RecordGenerationFailure::for_inputs(world, &name, &err, seen.inputs);
                 self.command.invert(world);
                 self.command.refusals.push((name.clone(), err.to_string()));
                 match record {
