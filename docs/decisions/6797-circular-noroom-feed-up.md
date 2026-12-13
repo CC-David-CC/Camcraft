@@ -24,3 +24,25 @@ stay-down link that does succeed (the link at depth must start at depth).
 **Cost to change.** Small: one field on `LinkState`, one call in the
 `lift` closure of `level_link`, and a return value of `leave`. Other
 operations never set the field, so their paths do not change.
+
+### Review fix: a link that stays down but whose descent climbs
+
+**Decided.** A link at depth that is proved still posts a climb when the
+descent starts above the level just cut (a ramp to depth starts over the
+top of the cut, for the asked ramp and for a helix that falls back to it).
+`start_plane::push_held` posts that descent: it first probes the descent on
+a copy of the path, takes the top of the straight-up moves at the tool's
+place, feeds the held lift up to that height (`fed_retract::feed_up`), and
+then posts the descent. When the descent does not climb, nothing more is
+posted.
+
+**Why.** The probe reads the moves that each descent kind really posts
+(ramp, zig, helix with its hop, vertical arc, air entry, and their named
+and horizontal-arc wrappers). Thus one rule covers the whole class, and it
+cannot drift when a descent kind changes how it climbs.
+
+**Dropped.** A `start_z` helper that reads the start plane of each
+`Descent` variant: it must copy the climbs that `descent::push` makes (the
+helix hop to the retract plane, the arc's rapid to its top), and it can
+drift from them. Also dropped: passing the held lift into each upward lift
+in `descent::push`, which touches every arm for one caller.
