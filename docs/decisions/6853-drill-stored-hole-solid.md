@@ -53,3 +53,23 @@ model.
 of `generate.rs`. To refuse solid below the mouth as well (a hand-entered
 hole in a blank model), change the start of the probe from `entry_z` to
 `floor_z` in `solid_on_axis` and update the five suites above.
+
+## Kept parts of a stock source are judged one part at a time (review of #6870)
+
+**Chosen.** `keep_law::parts_in_stock` returns the facet range of each kept
+part beside the concatenated facets, and the job carries the ranges
+(`GenJob::keep_bodies`). The stock-source arm of the Drill passes them to
+`stored_holes_in_air`, as the part-source arm passes `Material::bodies`.
+Why: crossing parity reads one closed body. Two kept parts in one place
+doubled each crossing, and the pairs became zero-length runs, so the hole
+passed (the review probe at `d368f0c`).
+
+**Dropped.**
+- Signed crossings (a winding number) over the concatenated mesh. That
+  needs a consistent facet winding, and an imported mesh does not promise
+  one; parity does not.
+- Split the concatenated mesh into connected parts by shared vertices. Two
+  copies of one part in one place share every vertex and would merge again.
+
+**Cost to change later.** Small: one more field on the job; each other
+reader of `keep_parts` ignores the ranges.
