@@ -9,6 +9,7 @@ use super::setup_tools::{cmd_err, obj};
 use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{AddProgramEntry, Command, CreateOperation, EditOperationParams, EditProgramEntry};
 use crate::operation::{AfterOperation, OpParams};
+use crate::model;
 use crate::program_entry;
 use crate::project;
 use crate::script::Env;
@@ -212,7 +213,14 @@ pub(super) fn build_edit_patch(
     patch: &Value,
 ) -> Result<EditOperationParams, String> {
     let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
-    let next = super::edit::patched(current, patch).map_err(|error| {
+    // #5857: the operation's tool seeds a rest group that is turned on.
+    let tool_d = model::find_by_name(&env.world, key)
+        .and_then(|e| model::operation_of(&env.world, &e))
+        .and_then(|op| model::find_by_name(&env.world, &op.tool))
+        .and_then(|t| model::tool_of(&env.world, &t))
+        .map(|t| t.diameter);
+    let patched = |p: &Value| super::edit::rest_patch::patched_with(current, p, tool_d);
+    let next = patched(patch).map_err(|error| {
         let tagged = project::params_to_json(current);
         let Some(fields) = tagged
             .as_object()
@@ -222,7 +230,7 @@ pub(super) fn build_edit_patch(
         else {
             return error;
         };
-        let Ok(next) = super::edit::patched(current, fields) else {
+        let Ok(next) = patched(fields) else {
             return error;
         };
         let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));

@@ -382,7 +382,7 @@ fn develop_about(
     // part is - the refusal keeps its words and drops the moves.
     let mut base = machining3d::pocket3d_air_split(&wrap, &one_lap, &rect, air_above, Some((period, 2.0 * pad)), &q)
         .map_err(GenError::without_ghost)?;
-    machining3d::name_skips(&mut base.notes, "Rotary Offset"); // #4967
+    machining3d::name_skips(&mut base.notes, "Rotary Offset", 'R'); // #4967, #6183
     base.notes.extend(laid_clip);
     super::rotary_uncut::pack(base, ax, e1, e2, rho_ref, r, rho_stock, rho_max, facets, v_lo, v_hi)
 }

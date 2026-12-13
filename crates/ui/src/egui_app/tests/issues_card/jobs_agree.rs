@@ -40,6 +40,8 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::ShowFixture(_)
         | Fix::ShowImportFailure
         | Fix::ShowChecks
+        | Fix::SetSeparation(_)
+        | Fix::OpenSettings
         | Fix::ToolLibrary(_) => None,
     }
 }

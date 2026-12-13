@@ -277,6 +277,7 @@ fn post_per_op_with(
             op: name.clone(),
             posted: Posted {
                 bundle_files: Vec::new(),
+                readback_source: Err("a standalone operation has no whole-program read-back".into()),
                 controller_review: None,
                 ops: 1,
                 lines: out.program.lines().count(),

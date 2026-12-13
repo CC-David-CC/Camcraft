@@ -353,10 +353,10 @@ pub struct Posted {
     pub controller_review: Option<String>,
     pub ops: usize,
     pub lines: usize,
-    /// The exact program that was written - the M1.7d viewer shows the
-    /// disk's content without re-reading it (one source of truth: text
-    /// and positions come from the same engine run).
+    /// The exact program that was written, also used by the viewer.
     pub program: String,
+    /// Whether the writer used a source supported by read-back, or the reason it did not.
+    pub(crate) readback_source: Result<(), String>,
     /// One entry per program line: the world position of the move that
     /// line writes, or `None` for header, tool and section lines.
     pub line_pos: Vec<Option<[f64; 3]>>,
@@ -709,6 +709,7 @@ fn post_script_body_with(
         ops,
         lines,
         program: out.program,
+        readback_source: crate::posting_readback::qualify_source(post, cps, &records, &mch),
         line_pos,
         blocks: out.blocks,
         not_judged,
@@ -716,8 +717,7 @@ fn post_script_body_with(
     })
 }
 
-/// Program line -> world position, by the stream's own laws: the dump
-/// emits exactly one Move record per path move in chain order
+/// Program line -> world position: the dump emits one Move record per path move
 /// ([`post::dump`]), so the k-th Move record is the k-th global move -
 /// the same counter that seats cycles' `first_move` stream-global
 /// above. Move coordinates are pre-origin-shift world millimeters (the

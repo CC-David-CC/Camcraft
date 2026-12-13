@@ -19,6 +19,7 @@ mod ac_trunnion_pass_gates;
 mod ac_trunnion_path_safety;
 mod doosan_lone_x_sign;
 mod g93_feed;
+mod linuxcnc_rotary_a; // #6743: the LinuxCNC post's A about X, indexed and wrapped
 mod mach4_trunnion;
 mod opening_rotary_pose;
 mod rotary_chain;
@@ -26,6 +27,7 @@ mod rotary_sign;
 mod setup_trunnion_mount;
 mod tilt_chain_held;
 mod tilt_chain_joints;
+mod tool_angle_exact;
 mod tormach_no_a_word;
 mod tormach_rotary_travel;
 mod tormach_turning_a_refusals;

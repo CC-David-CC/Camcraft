@@ -67,7 +67,7 @@
      refuses by name. The case test pins the groove level in the posted
      program.
    - *Cost.* The rough has five levels, not one. `wrapped.nc` grows
-     from 10765 to 17356 lines. The plain skin keeps 0.1 mm for the
+     from 10765 to 17366 lines. The plain skin keeps 0.1 mm for the
      finish, not 0.3 mm.
    - Dropped: a smaller rough tool (it needs a tool and feeds from a
      cited source). Dropped: `expect = "refusal"`, because that removes

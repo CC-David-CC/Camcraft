@@ -558,11 +558,19 @@ function aRefuse(s) {
 // axis: the pose's canonical A 0 B 180 (the face underneath) is a = 180.
 function toolAngle(a0, b0, c0) {
   if (Math.abs(c0) > A_EPS) return null;
-  var r = Math.PI / 180;
-  var sa = Math.sin(a0 * r), ca = Math.cos(a0 * r), sb = Math.sin(b0 * r), cb = Math.cos(b0 * r);
-  var ax = ca * sb, ay = -sa, az = ca * cb;
-  if (Math.abs(ax) > 1e-9) return null;
-  var a = Math.atan2(-ay, az) / r;
+  var a;
+  if (Math.abs(b0) <= 1e-9) {
+    a = a0 - 360 * Math.round(a0 / 360);
+  } else if (Math.abs(Math.abs(b0) - 180) <= 1e-9) {
+    a = 180 - a0;
+    a = a - 360 * Math.round(a / 360);
+  } else {
+    var r = Math.PI / 180;
+    var sa = Math.sin(a0 * r), ca = Math.cos(a0 * r), sb = Math.sin(b0 * r), cb = Math.cos(b0 * r);
+    var ax = ca * sb, ay = -sa, az = ca * cb;
+    if (Math.abs(ax) > 1e-9) return null;
+    a = Math.atan2(-ay, az) / r;
+  }
   if (a <= -180 + A_EPS) a = 180;     // one name for the face underneath
   return Math.abs(a) < 1e-9 ? 0 : a;
 }
@@ -1586,6 +1594,15 @@ function startPreamble() {
     toolWait = false;
   }
   secStarted += 1;
+  // #995: a touch probe section starts no coolant, whatever its ask -
+  // fluid on the stylus and the measured faces spoils the reading.
+  coolant = (probeStop || air) ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
+  // #5367: through-spindle coolant (M88, stopped by M89) is commanded
+  // before the spindle speed (Haas Mill NGC Operator's Manual 2025,
+  // M88/M89 Through-Spindle Coolant p. 449); flood and the other codes
+  // stay after the spindle start.
+  var coolantFirst = coolant !== "" && coolantOff(coolant) === "M89";
+  if (coolantFirst) block([coolant]);
   if (spindleWait && sRpm > 0) {   // a touch probe (#173) states no spindle
     spinCcw = spinRev || tapLeft;  // #5137: a left-hand tap feeds in turning M4
     block(["S" + ni(sRpm), spinCcw ? "M4" : "M3"]);
@@ -1595,10 +1612,7 @@ function startPreamble() {
   if (probeStop || air) { block(["M5"]); spindleOn = false; }
   probeSection = probeStop && kindProbe;
   airSection = air;
-  // #995: a touch probe section starts no coolant, whatever its ask -
-  // fluid on the stylus and the measured faces spoils the reading.
-  coolant = (probeStop || air) ? "" : classicCoolant(coolantFor(coolantAsk));  // #5083
-  if (coolant) block([coolant]);
+  if (coolant && !coolantFirst) block([coolant]);
   smoothOn();
   if (wcsRotControl()) {
     block(["G68", "X0.", "Y0.", "R" + fa(wcsYaw)]);
