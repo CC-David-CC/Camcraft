@@ -236,3 +236,38 @@ fn a_stepped_shaft_windowed_to_its_smaller_plain_section_stays_ok() {
         .unwrap_or_else(|e| panic!("plain r5 section in window [4, 20] has no recess: {e}"));
     assert!(!path.moves.is_empty());
 }
+
+/// The window boundary sits ON the shoulder station (`v = 4`): the r6
+/// shoulder face and the r6 wall only touch the window, so the window's
+/// own radius is the plain r5 section's and nothing stands in a recess
+/// (#6381 review, probe P4: the closed interval read r6 and refused).
+#[test]
+fn a_stepped_shaft_windowed_flush_at_its_shoulder_stays_ok() {
+    let part = revolve(
+        16,
+        &[(0.0, -16.0), (6.0, -16.0), (6.0, 4.0), (5.0, 4.0), (5.0, 20.0), (0.0, 20.0)],
+    );
+    let mut p = params(6.0);
+    p.stock_to_leave = 0.5;
+    p.stepdown = 2.0;
+    p.bottom_z = 4.0;
+    p.top_z = 20.0;
+    let path = rotary_offset_in(&part, Some(&stock_at(10.0)), &p, &control())
+        .unwrap_or_else(|e| panic!("plain r5 section in window [4, 20] has no recess: {e}"));
+    assert!(!path.moves.is_empty());
+}
+
+/// A shallow r5.8 flat ground through both ends of an r6 bar: the D2
+/// tool at stepdown 0.5 cuts no level on the flat while the r6.5 stock
+/// stands outside it, so the run refuses by name. The flat's facets have
+/// vertices at the end stations only (moved here from `rotary_dflat`).
+#[test]
+fn a_shallow_through_d_flat_that_no_level_cuts_is_refused() {
+    use super::rotary_dflat as dflat;
+    let part = dflat::dflat_bar(64, -20.0, 20.0, 0.0, 5.8, None);
+    let p = dflat::params(camcraft_motion::machining2d::PocketStrategy::OffsetRings, 2.0, 12.0);
+    let st = dflat::stock(6.5, -20.0, 20.0);
+    let err = rotary_offset_in(&part, Some(&st), &p, &dflat::control())
+        .expect_err("r5.8 through-flat with D2 leaves stock standing and must refuse");
+    assert!(refused(&err), "{err}");
+}

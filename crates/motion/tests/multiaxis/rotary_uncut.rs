@@ -185,7 +185,7 @@ fn a_flange_outside_the_window_keeps_the_note_and_reads_ok() {
 
 /// A tube: outside r5 plain, the bore steps r3 to r3.5 at v 10. The
 /// step is inside the outer wall, so no stock stands beside the model.
-fn stepped_bore_tube() -> Vec<Triangle> {
+pub(super) fn stepped_bore_tube() -> Vec<Triangle> {
     revolve(
         16,
         &[
@@ -201,7 +201,7 @@ fn stepped_bore_tube() -> Vec<Triangle> {
 }
 
 /// The narrow groove of [`narrow`] on a tube with the same stepped bore.
-fn narrow_groove_tube() -> Vec<Triangle> {
+pub(super) fn narrow_groove_tube() -> Vec<Triangle> {
     revolve(
         16,
         &[
@@ -294,7 +294,7 @@ fn square_groove(n_circ: usize) -> Vec<Triangle> {
 }
 
 /// The square groove of [`square_groove`] on the stepped-bore tube.
-fn square_groove_tube() -> Vec<Triangle> {
+pub(super) fn square_groove_tube() -> Vec<Triangle> {
     revolve(
         16,
         &[

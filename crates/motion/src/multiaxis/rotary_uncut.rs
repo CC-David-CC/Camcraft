@@ -14,6 +14,7 @@ use crate::machining2d::GenError;
 use crate::machining3d::NO_LEVEL_ON_MODEL;
 
 use super::axis;
+use super::rotary_uncut_surface as surface;
 use super::tilt::AxisControl;
 use super::wrap_exit;
 
@@ -46,11 +47,10 @@ pub(super) fn recess(
     v_lo: f64,
     v_hi: f64,
 ) -> bool {
-    let span = v_hi - v_lo;
-    if !(span.is_finite() && span > 0.0) {
+    let Some((lo, hi)) = surface::interior(v_lo, v_hi) else {
         return false;
-    }
-    let inset = (span * 1e-9).max(1e-9);
+    };
+    let span = v_hi - v_lo;
     // The largest station offset of the cover ray: far past `ray_hit`'s
     // edge tolerance. The offset of each vertex is also at most a quarter
     // of the station extent of its own facets, so the ray stays inside
@@ -69,15 +69,17 @@ pub(super) fn recess(
         (v, w)
     };
     let bins = Bins::new(facets, &local);
-    let local_side = local_side(facets, &local, axis_dir, floor);
+    let tol = surface::flat_tol(facets, &local, span);
+    let local_side = local_side(facets, &local, axis_dir, floor, tol);
     let point_open = |q: Point3, v: f64, w: Point3, side: f64| -> bool {
         let rho = w.dot(w).sqrt();
         if rho.is_nan() || rho >= floor || rho <= 1e-12 {
             return false;
         }
         // A feature too small to put a ray beside it cannot be judged:
-        // it counts as open, so the stock refuses by name.
-        if !(side.is_finite() && side > (v.abs().max(span)) * 1e-12) {
+        // it counts as open, so the stock refuses by name. Only a facet
+        // that reaches the floor can bound a ray this far ([`local_side`]).
+        if !(side.is_finite() && side > tol) {
             return true;
         }
         // The ray straight out from the axis. A facet it meets covers `q`
@@ -118,7 +120,7 @@ pub(super) fn recess(
     };
     if facets.iter().flat_map(|t| [t.a, t.b, t.c]).any(|q| {
         let (v, w) = local(q);
-        if v <= v_lo + inset || v >= v_hi - inset {
+        if v <= lo || v >= hi {
             return false;
         }
         let side = local_side
@@ -131,9 +133,8 @@ pub(super) fn recess(
     // Also judge the interior of each facet that dips under `floor` inside
     // `(v_lo, v_hi)`, so a full-length slot or keyway with vertices only at
     // the end stations is judged by its surface, not its tessellation.
-    let (lo, hi) = (v_lo + inset, v_hi - inset);
     facets.iter().any(|t| {
-        super::rotary_uncut_surface::facet_sample(t, &local, axis_dir, floor, lo, hi, side_max)
+        surface::facet_sample(t, &local, axis_dir, floor, (lo, hi), side_max, tol)
             .is_some_and(|(q, v, w, side)| point_open(q, v, w, side))
     })
 }
@@ -148,21 +149,24 @@ fn key(q: Point3) -> [u64; 3] {
 /// extent, so the ray stays inside the feature, and half of the vertex's
 /// clearance under the floor over the facet's rise per station on the
 /// vertex's meridian, so a sloping wall at the ray still reads under the
-/// floor however shallow or narrow the groove (#6381 review). A facet
-/// that rises with no station run gives 0, and the vertex refuses. A
-/// vertex whose facets all lie in one station (a shoulder face) has no
-/// entry.
+/// floor however shallow or narrow the groove (#6381 review). The slope
+/// bounds the ray only for a facet that can cover: one that reaches the
+/// floor. A vertex whose facets all lie in one station, by the part's
+/// own rounding (`tol`, a shoulder face in any placement), has no entry.
 fn local_side(
     facets: &[Triangle],
     local: &dyn Fn(Point3) -> (f64, Point3),
     axis_dir: Point3,
     floor: f64,
+    tol: f64,
 ) -> HashMap<[u64; 3], f64> {
     let mut out: HashMap<[u64; 3], f64> = HashMap::new();
     for t in facets {
-        let vs = [local(t.a).0, local(t.b).0, local(t.c).0];
+        let at = [local(t.a), local(t.b), local(t.c)];
+        let vs = at.map(|(v, _)| v);
         let e = vs[0].max(vs[1]).max(vs[2]) - vs[0].min(vs[1]).min(vs[2]);
-        if !(e.is_finite() && e > 0.0) {
+        let covers = at.iter().any(|(_, w)| w.dot(*w).sqrt() >= floor);
+        if !(e.is_finite() && surface::flat_extent(covers, e, 0.25 * e) > tol) {
             continue;
         }
         let n = (t.b - t.a).cross(t.c - t.a);
@@ -181,7 +185,7 @@ fn local_side(
             // The facet's rise per station on q's meridian plane is
             // |n.axis| / |n.dir|. A facet flat along the axis does not rise.
             let across = (n.dot(w) / (nn * rho)).abs();
-            let s = if along <= 1e-12 {
+            let s = if !covers || along <= 1e-12 {
                 0.25 * e
             } else if across <= 1e-12 {
                 0.0
@@ -295,10 +299,8 @@ pub(super) fn pack(
     // the skin in `[v_lo, v_hi]` (a stepped shaft windowed strictly to
     // its smaller-diameter section has no recess there).
     let uncut = base.notes.iter().any(|n| n.starts_with(NO_LEVEL_ON_MODEL)) && {
-        let rho_win = super::rotary_uncut_surface::window_rho_max(
-            facets, ax.origin, ax.dir, v_lo, v_hi,
-        )
-        .unwrap_or(rho_max);
+        let rho_win =
+            surface::window_rho_max(facets, ax.origin, ax.dir, v_lo, v_hi).unwrap_or(rho_max);
         rho_stock > rho_win + STOCK_BESIDE_MM
             && !cut_below(&base, rho_win)
             && recess(facets, ax.origin, ax.dir, rho_win, v_lo, v_hi)

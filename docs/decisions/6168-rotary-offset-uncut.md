@@ -67,7 +67,7 @@
      refuses by name. The case test pins the groove level in the posted
      program.
    - *Cost.* The rough has five levels, not one. `wrapped.nc` grows
-     from 10765 to 17368 lines. The plain skin keeps 0.1 mm for the
+     from 10765 to 17356 lines. The plain skin keeps 0.1 mm for the
      finish, not 0.3 mm.
    - Dropped: a smaller rough tool (it needs a tool and feeds from a
      cited source). Dropped: `expect = "refusal"`, because that removes
@@ -171,6 +171,84 @@
     refusal by name.
     Dropped: testing raw Cartesian chord-midpoint radii (same 16-segment
     cylinder chord-sag false positive as item 7).
+    Item 11 changes three parts of this item: the window interval, the
+    place of the D-flat refusal pin, and the offset 0 of item 9.
+
+11. *Flatness by the part's size, the window interior, the D-flat pin
+    (safety-floor review of PR #6381, 2026-12-13).*
+    - *The false refusals.* A stepped-bore tube under a plain r5 outside
+      refused when it was turned (30 deg about X, or laid at 20 deg in
+      XY) and when its bore step had a 1e-11 mm bevel. A turn spreads
+      the stations of a radial face by about 1e-15 mm. The exact tests
+      `e > 0.0` and `q_vmax <= q_vmin` then read the face as a wall that
+      rises with no station run, gave the cover ray offset 0, and the
+      vertex counted as open with no ray cast.
+    - *The rule now.* `rotary_uncut_surface::flat_tol` is 1e-12 of the
+      part's size: the largest coordinate, station, radius or window
+      span. A facet that can cover (one vertex reaches the floor) is
+      axially flat when its station extent is at most that tolerance,
+      as the review asked. A facet that cannot cover (each vertex under
+      the floor) is flat when the ray bound it would give is at most
+      that tolerance: a quarter of its extent in `local_side`, the
+      sample's `dv_bounds` in `facet_sample`. Only a facet that can
+      cover bounds the ray by its slope. `point_open` uses the same
+      tolerance for "too small to cast a ray". So a facet under the
+      floor never gives an offset too small to cast, and a bore under a
+      plain outside is judged by its ray in each placement.
+    - *Why the wider test for a facet that cannot cover.* With the
+      extent test alone, a bore-step bevel between 1 and 4 times the
+      tolerance (3e-11 mm on the 24 mm tube) still refused: not flat,
+      and a quarter of it too small to cast. The reading with that one
+      rule for each facet is red on
+      `a_bevelled_bore_step_is_not_stock_beside_the_model` at 3e-11.
+      Such a facet cannot hide a point: its blended radius is under the
+      floor at each hit. Its bound only keeps the ray inside the
+      feature. A feature narrower than 1e-12 of the part holds no
+      stock that a tool removes.
+    - *What stays refused.* A facet that can cover keeps the slope
+      bound and the offset 0 of item 9 unless its whole extent is
+      rounding noise. The outer grooves stay refused in each placement
+      and with each wall bevel.
+    - *Window.* `window_rho_max` read the closed interval `[v_lo,
+      v_hi]`, and `recess` the interior. A stepped shaft windowed flush
+      at its shoulder (r6 on -16..4, r5 on 4..20, window 4..20) read
+      r6 from the shoulder face that only touches the window, and
+      refused the plain r5 section. Both now read
+      `rotary_uncut_surface::interior`: the ends moved in by
+      `max(1e-9 * span, 1e-9)`, and a facet with `vmax <= lo` or
+      `vmin >= hi` is outside.
+    - *400-line files.* The shallow through-flat refusal moved from
+      `rotary_dflat::a_d_flat_bar_wraps_in_every_placement` to
+      `rotary_uncut_v::a_shallow_through_d_flat_that_no_level_cuts_is_refused`.
+      `rotary_dflat.rs` is 411 lines, as on main: this PR adds no line
+      to it. Not done here: a split of that file under 400 lines. It
+      was 411 before this PR, and a split is a change of its own.
+    - *Pinned.* `rotary_uncut_flat` (new file):
+      `a_turned_stepped_bore_tube_is_not_stock_beside_the_model` (four
+      placements),
+      `a_bevelled_bore_step_is_not_stock_beside_the_model` (bevels 1e-14
+      to 0.2 mm, standing, tilted and laid),
+      `a_bore_groove_up_to_the_floor_is_not_stock_beside_the_model`
+      (walls that can cover, and sloped walls 1e-11 mm under the floor),
+      and the controls
+      `a_turned_outer_groove_on_a_tube_is_still_refused` and
+      `an_outer_groove_with_bevelled_walls_is_still_refused`.
+      `rotary_uncut_v::a_stepped_shaft_windowed_flush_at_its_shoulder_stays_ok`.
+      Mutations, each red: no facet samples (the two end-only keyway
+      pins, the D-flat refusal pin, the bevelled-wall control); the
+      part's whole `rho_max` in place of the window's (the two stepped
+      shaft pins); tolerance 0 (the bore groove pin, turned); the
+      extent test for each facet (the bevel pin at 3e-11); the slope
+      bound from each facet (the bore groove pin, sloped).
+    - *Found, not changed.* A bore-step bevel of 1e-6 to 3e-6 mm on a
+      bar tilted 30 deg about X is refused by the wrap's closed-solid
+      check ("the mesh is open"), before this refusal is read. That is
+      the vertex weld of `rotary_seam`, which this PR does not touch;
+      the refusal is by name. The bevel pins do not read that band.
+    - Dropped: the extent test for each facet (red, see above); an
+      absolute tolerance (a long bar's rounding passes it); skipping
+      each facet that cannot cover in `local_side` (its extent keeps
+      the ray inside a narrow groove's floor on a long bar, item 8).
 
 **Why.** A result that leaves the stock cylinder standing at every
 level beside the model must not read ok (Prime Directive). #6156

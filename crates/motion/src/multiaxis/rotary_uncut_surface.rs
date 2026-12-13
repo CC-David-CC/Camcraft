@@ -46,14 +46,15 @@ fn clip_half(pts: &[Sample], eval: impl Fn(Sample) -> f64) -> ([Sample; 6], usiz
 
 /// Sample one interior point of `t` inside `[lo, hi]` with blended vertex
 /// radius under `floor`, plus its local cover-ray station offset `side`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn facet_sample(
     t: &Triangle,
     local: &dyn Fn(Point3) -> (f64, Point3),
     axis_dir: Point3,
     floor: f64,
-    lo: f64,
-    hi: f64,
+    (lo, hi): (f64, f64),
     side_max: f64,
+    tol: f64,
 ) -> Option<(Point3, f64, Point3, f64)> {
     let make = |p: Point3| {
         let (v, w) = local(p);
@@ -100,10 +101,14 @@ pub(super) fn facet_sample(
         .iter()
         .map(|s| s.v)
         .fold(f64::NEG_INFINITY, f64::max);
-    if q_vmax <= q_vmin {
+    let dv_bounds = 0.5 * (vq - q_vmin).min(q_vmax - vq);
+    // Axially flat at the part's size ([`flat_tol`]): the ray goes a
+    // plain `side_max` beside the facet's station.
+    let covers = tri.iter().any(|s| s.r >= floor);
+    let extent = flat_extent(covers, q_vmax - q_vmin, dv_bounds);
+    if !(extent.is_finite() && extent > tol) {
         return Some((q, vq, wq, side_max));
     }
-    let dv_bounds = 0.5 * (vq - q_vmin).min(q_vmax - vq);
     let n = (t.b - t.a).cross(t.c - t.a);
     let nn = n.dot(n).sqrt();
     if !(nn.is_finite() && nn > 0.0) {
@@ -111,7 +116,9 @@ pub(super) fn facet_sample(
     }
     let along = n.dot(axis_dir).abs() / nn;
     let across = (n.dot(wq) / (nn * rho)).abs();
-    let s_slope = if along <= 1e-12 {
+    // Only a facet that can cover (it reaches the floor) bounds the ray
+    // by its slope: the ray must not read that facet above the floor.
+    let s_slope = if !covers || along <= 1e-12 {
         side_max
     } else if across <= 1e-12 {
         0.0
@@ -121,7 +128,51 @@ pub(super) fn facet_sample(
     Some((q, vq, wq, side_max.min(dv_bounds).min(s_slope)))
 }
 
-/// Maximum blended vertex radius of `facets` inside `[v_lo, v_hi]`.
+/// The station or radius difference that is rounding noise at this part's
+/// size: 1e-12 of the largest coordinate, station, radius or window span.
+/// A rotation spreads the stations of a radial face by about 1e-16 of
+/// that size, so an exact `0.0` never reads such a face as flat.
+pub(super) fn flat_tol(
+    facets: &[Triangle],
+    local: &dyn Fn(Point3) -> (f64, Point3),
+    span: f64,
+) -> f64 {
+    let scale = facets
+        .iter()
+        .flat_map(|t| [t.a, t.b, t.c])
+        .flat_map(|q| {
+            let (v, w) = local(q);
+            [q.x, q.y, q.z, v, w.dot(w).sqrt()]
+        })
+        .filter(|x| x.is_finite())
+        .fold(span.abs(), |m, x| m.max(x.abs()));
+    scale * 1e-12
+}
+
+/// What of a facet must pass [`flat_tol`] for the facet to bound a cover
+/// ray. A facet that can cover (it reaches the floor) is flat only when
+/// its whole station `extent` is noise. A facet that cannot cover never
+/// hides a point by itself: its `bound` only keeps the ray inside the
+/// feature, so it is flat as soon as that bound is noise. Thus no facet
+/// under the floor gives a ray offset too small to cast.
+pub(super) fn flat_extent(covers: bool, extent: f64, bound: f64) -> f64 {
+    if covers { extent } else { bound }
+}
+
+/// The interior `(lo, hi)` of the station window `[v_lo, v_hi]`: each end
+/// moved in by a hair, so what only touches an end is outside. `recess`
+/// and [`window_rho_max`] read the same interval.
+pub(super) fn interior(v_lo: f64, v_hi: f64) -> Option<(f64, f64)> {
+    let span = v_hi - v_lo;
+    if !(span.is_finite() && span > 0.0) {
+        return None;
+    }
+    let inset = (span * 1e-9).max(1e-9);
+    Some((v_lo + inset, v_hi - inset))
+}
+
+/// Maximum blended vertex radius of `facets` inside the window's
+/// [`interior`]. A shoulder that only touches a window end is not in it.
 pub(super) fn window_rho_max(
     facets: &[Triangle],
     origin: Point3,
@@ -129,6 +180,7 @@ pub(super) fn window_rho_max(
     v_lo: f64,
     v_hi: f64,
 ) -> Option<f64> {
+    let (lo, hi) = interior(v_lo, v_hi)?;
     let mut best = 0.0f64;
     let mut any = false;
     for t in facets {
@@ -149,11 +201,11 @@ pub(super) fn window_rho_max(
         let tri = [make(t.a), make(t.b), make(t.c)];
         let vmin = tri[0].v.min(tri[1].v).min(tri[2].v);
         let vmax = tri[0].v.max(tri[1].v).max(tri[2].v);
-        if !(vmin.is_finite() && vmax.is_finite()) || vmax < v_lo || vmin > v_hi {
+        if !(vmin.is_finite() && vmax.is_finite()) || vmax <= lo || vmin >= hi {
             continue;
         }
-        let (p1, l1) = clip_half(&tri, |s| s.v - v_lo);
-        let (p2, l2) = clip_half(&p1[..l1], |s| v_hi - s.v);
+        let (p1, l1) = clip_half(&tri, |s| s.v - lo);
+        let (p2, l2) = clip_half(&p1[..l1], |s| hi - s.v);
         for s in &p2[..l2] {
             if s.r.is_finite() {
                 best = best.max(s.r);
