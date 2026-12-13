@@ -70,14 +70,28 @@ impl<S> HarnessBuilder<S> {
         self
     }
     #[track_caller]
-    pub(crate) fn build_ui_state<'a>(self, app: impl FnMut(&mut egui::Ui, &mut S) + 'a, state: S) -> Harness<'a, S> {
+    pub(crate) fn build_ui_state<'a>(self, mut app: impl FnMut(&mut egui::Ui, &mut S) + 'a, state: S) -> Harness<'a, S> {
+        let mut faces = false;
+        let app = move |ui: &mut egui::Ui, s: &mut S| {
+            if kit_faces_pending(ui, &mut faces) {
+                return;
+            }
+            app(ui, s);
+        };
         Harness::settled(self.inner.build_ui_state(app, state), self.check)
     }
 }
 
 impl HarnessBuilder<()> {
     #[track_caller]
-    pub(crate) fn build_ui<'a>(self, app: impl FnMut(&mut egui::Ui) + 'a) -> Harness<'a> {
+    pub(crate) fn build_ui<'a>(self, mut app: impl FnMut(&mut egui::Ui) + 'a) -> Harness<'a> {
+        let mut faces = false;
+        let app = move |ui: &mut egui::Ui| {
+            if kit_faces_pending(ui, &mut faces) {
+                return;
+            }
+            app(ui);
+        };
         Harness::settled(self.inner.build_ui(app), self.check)
     }
 }
@@ -161,6 +175,20 @@ impl<'a, S> Harness<'a, S> {
         self.check_names();
         self.inner.snapshot_options(name, options);
     }
+}
+
+/// #5962 slice 3: the kit's section heading draws in its semibold family,
+/// which a bare test context does not have (egui panics on a family with no
+/// fonts). The first frame binds the kit's weight families and draws
+/// nothing; the app (which installs its own faces) does the same through
+/// the theme.
+fn kit_faces_pending(ui: &egui::Ui, done: &mut bool) -> bool {
+    if std::mem::replace(done, true) {
+        return false;
+    }
+    solidcraft_ui_kit::type_face::install_weight_families(ui.ctx());
+    ui.ctx().request_repaint();
+    true
 }
 
 /// Every visible, editable input widget without an accessible name.
