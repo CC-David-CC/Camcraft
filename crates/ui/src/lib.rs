@@ -41,6 +41,7 @@ mod launch_file_tests;
 mod law_floor_stock_tests;
 
 pub mod actions;
+pub(crate) mod regenerate_actions;
 pub mod play_precalc;
 pub mod play_layer;
 pub mod align_pick_viz;

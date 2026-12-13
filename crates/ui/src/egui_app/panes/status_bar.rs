@@ -45,7 +45,7 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
             if stale > 0 {
                 let button = ui.button(format!("Regenerate all stale ({stale})"));
                 if button.clicked() {
-                    crate::actions::regenerate_stale(state);
+                    crate::regenerate_actions::regenerate_stale(state);
                 }
             }
         });

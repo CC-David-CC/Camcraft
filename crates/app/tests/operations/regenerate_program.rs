@@ -329,3 +329,41 @@ fn a_stale_check_leaves_the_world_as_it_found_it_after_a_cancel() {
     drop(batch);
     assert_eq!(program_state(&world, &names), before, "cancel writes nothing");
 }
+
+#[test]
+fn a_landed_refusal_without_a_record_reads_current_until_its_operation_changes() {
+    let (world, mut history) = face_world();
+    add_tool(&world, &mut history, "EM-0600-4FL");
+    add_face(&world, &mut history, "Face2", "EM-0600-4FL");
+    history.execute(&world, DeleteEntity::new(&world, "EM-0400-2FL").expect("delete tool"));
+    history.execute(&world, DeleteEntity::new(&world, "EM-0600-4FL").expect("delete tool"));
+    let mut batch = ProgramBatch::new(&world);
+    let first = batch.next_round(&world).expect("Face1 round");
+    batch.land(&world, first.finish());
+    let second = batch.next_round(&world).expect("Face2 round").finish();
+    let names = ["Face1", "Face2"];
+    let before = program_state(&world, &names);
+    assert!(batch.still_current(&world, &second), "a refusal with no record writes nothing and stays current");
+    assert_eq!(program_state(&world, &names), before);
+
+    let edit = EditOperationParams::new(&world, "Face1", face_params_with_feed(900.0));
+    history.execute(&world, edit.expect("edit"));
+    assert!(!batch.still_current(&world, &second), "its operation changed since the refusal");
+}
+
+#[test]
+fn a_landed_failure_record_reads_current_twice_and_is_never_left_applied() {
+    let (world, mut history, batch, second) = landed_then_refused(true);
+    let names = ["Face1", "Face2"];
+    let before = program_state(&world, &names);
+    for _ in 0..2 {
+        assert!(batch.still_current(&world, &second));
+        assert_eq!(program_state(&world, &names), before, "the record is applied for the check only");
+    }
+    assert_eq!(status(&world, "Face1"), OpStatus::Ok, "the world still holds the old success");
+    let cmd = batch.finish();
+    history.execute(&world, cmd);
+    assert_eq!(status(&world, "Face1"), OpStatus::Failed, "landed once");
+    assert!(history.undo(&world));
+    assert_eq!(program_state(&world, &names), before);
+}
