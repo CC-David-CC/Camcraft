@@ -385,6 +385,41 @@ fn an_asymmetric_or_wider_v_groove_is_refused() {
     }
 }
 
+/// The refusal of a V-groove is local: it does not depend on the length
+/// of the bar around it (#6381 review). The cover ray of a floor vertex
+/// stays inside the groove for each groove width and each bar length.
+#[test]
+fn a_v_groove_is_refused_for_each_bar_length_and_groove_width() {
+    for span in [24.0, 2400.0] {
+        for width in [0.001, 0.1] {
+            let part = revolve(
+                16,
+                &[
+                    (0.0, 0.0),
+                    (5.0, 0.0),
+                    (5.0, 10.0),
+                    (3.1, 10.0 + width / 2.0),
+                    (5.0, 10.0 + width),
+                    (5.0, span),
+                    (0.0, span),
+                ],
+            );
+            let mut p = params(8.0);
+            p.top_z = span;
+            let err = match rotary_offset_in(&part, Some(&stock_at(8.0)), &p, &control()) {
+                Ok(path) => panic!(
+                    "bar {span}, groove {width}: stock stands in the V-groove, \
+                     but Ok with {} moves",
+                    path.moves.len()
+                ),
+                Err(e) => e,
+            };
+            assert!(refused(&err), "bar {span}, groove {width}: {err}");
+            assert!(err.ghost().is_some(), "bar {span}, groove {width}: {err}");
+        }
+    }
+}
+
 #[test]
 fn a_wide_groove_that_cuts_beside_the_model_stays_ok() {
     let path = rotary_offset_in(&wide(), Some(&stock_at(8.0)), &params(3.0), &control())

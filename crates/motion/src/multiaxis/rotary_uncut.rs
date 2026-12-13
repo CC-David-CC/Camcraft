@@ -6,6 +6,8 @@
 //! Provenance: the same refusal words as the 3D Pocket app arm
 //! (`open_side::uncut_beside`); no vendor material.
 
+use std::collections::HashMap;
+
 use crate::cl::{MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
@@ -49,9 +51,11 @@ pub(super) fn recess(
         return false;
     }
     let inset = (span * 1e-9).max(1e-9);
-    // The station offset of the cover ray: far past `ray_hit`'s edge
-    // tolerance, far under any groove a tool could be asked to clear.
-    let side = (span * 1e-6).max(1e-6);
+    // The largest station offset of the cover ray: far past `ray_hit`'s
+    // edge tolerance. The offset of each vertex is also at most a quarter
+    // of the station extent of its own facets, so the ray stays inside
+    // the feature of that vertex, however long the bar (#6381 review).
+    let side_max = (span * 1e-6).max(1e-6);
     let floor = rho_max - STOCK_BESIDE_MM;
     let local = |q: Point3| {
         let d = q - origin;
@@ -64,6 +68,7 @@ pub(super) fn recess(
         (v, w)
     };
     let bins = Bins::new(facets, &local);
+    let extent = local_extent(facets, &local);
     facets.iter().flat_map(|t| [t.a, t.b, t.c]).any(|q| {
         let (v, w) = local(q);
         if v <= v_lo + inset || v >= v_hi - inset {
@@ -72,6 +77,14 @@ pub(super) fn recess(
         let rho = w.dot(w).sqrt();
         if rho.is_nan() || rho >= floor || rho <= 1e-12 {
             return false;
+        }
+        let side = extent
+            .get(&key(q))
+            .map_or(side_max, |&e| (0.25 * e).min(side_max));
+        // A feature too small to put a ray beside its vertex cannot be
+        // judged: it counts as open, so the stock refuses by name.
+        if !(side.is_finite() && side > (v.abs().max(span)) * 1e-12) {
+            return true;
         }
         // The ray straight out from the axis. A facet it meets covers `q`
         // when the facet's radius AT THE HIT reaches the floor. That
@@ -109,6 +122,32 @@ pub(super) fn recess(
         };
         !covered(-side) || !covered(side)
     })
+}
+
+/// The exact position of a vertex, as a map key.
+fn key(q: Point3) -> [u64; 3] {
+    [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]
+}
+
+/// For each vertex, the smallest positive station extent of the facets
+/// that have it. A vertex whose facets all lie in one station (a shoulder
+/// face) has no entry.
+fn local_extent(
+    facets: &[Triangle],
+    local: &dyn Fn(Point3) -> (f64, Point3),
+) -> HashMap<[u64; 3], f64> {
+    let mut out: HashMap<[u64; 3], f64> = HashMap::new();
+    for t in facets {
+        let vs = [local(t.a).0, local(t.b).0, local(t.c).0];
+        let e = vs[0].max(vs[1]).max(vs[2]) - vs[0].min(vs[1]).min(vs[2]);
+        if !(e.is_finite() && e > 0.0) {
+            continue;
+        }
+        for q in [t.a, t.b, t.c] {
+            out.entry(key(q)).and_modify(|m| *m = m.min(e)).or_insert(e);
+        }
+    }
+    out
 }
 
 /// The facets sorted into station bins, so each ray reads only its own.

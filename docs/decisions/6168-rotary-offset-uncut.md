@@ -108,6 +108,22 @@
    hit distance (any distance is tuned to one wall slope); the
    outermost-hit radius alone (same chord sag problem).
 
+8. *Bar length (review of PR #6381, 2026-12-13).* The station offset
+   of the cover ray was a fixed fraction of the bar length. On a
+   2,400 mm bar it was 0.0024 mm, wider than a 0.001 mm V-groove, so
+   both rays started outside the groove, hit the outer wall, and the
+   run read ok. The offset of each vertex is now also at most a quarter
+   of the smallest station extent of the facets that have that vertex,
+   so the ray stays inside the vertex's own feature for each bar
+   length. A vertex whose feature is too small for a ray beside it
+   (offset under 1e-12 of the station scale) counts as open: the run
+   refuses by name, it does not read ok. Pinned:
+   `a_v_groove_is_refused_for_each_bar_length_and_groove_width` (bar
+   24 mm and 2,400 mm, groove 0.001 mm and 0.1 mm). Dropped: a fixed
+   absolute offset (a groove narrower than it reopens the same hole);
+   a ray on the vertex station itself (the square-groove rim case of
+   item 7's review).
+
 **Why.** A result that leaves the stock cylinder standing at every
 level beside the model must not read ok (Prime Directive). #6156
 refuses that case for 3D Pocket and Multi-Axis Rough and leaves Rotary
