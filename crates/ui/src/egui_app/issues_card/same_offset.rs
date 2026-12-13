@@ -26,7 +26,7 @@ pub(crate) fn rows(w: &World) -> Vec<IssueRow> {
     }
     slots
         .into_iter()
-        .filter(|(_, group)| group.len() > 1)
+        .filter(|(_, group)| group.len() >= 1)
         .map(|(slot, group)| {
             let n = u32::try_from(slot).unwrap_or(u32::MAX).saturating_add(1);
             let offset = setup_offsets::offset_name(w, group.first().copied(), n);
