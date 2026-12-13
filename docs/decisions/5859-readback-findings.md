@@ -14,9 +14,10 @@
 - **Cost to change:** one file. Add a field to `ReadbackRow` and set it in `from_report`.
 
 ### A passed verdict requires judged checks
-- **Decided:** `failed` when a check fails or the report has findings. With no passing or failing
-  checks and no findings, the verdict is `not-checked`. This includes an empty report and a report
-  whose checks give different reasons. `partial` requires a passing check and an unjudged check.
+- **Decided:** `failed` when a check fails or the report has findings, including omitted findings.
+  With no passing or failing checks and no findings, the verdict is `not-checked`. This includes an
+  empty report and a report whose checks give different reasons. `partial` requires a passing check
+  and an unjudged check.
   `passed` requires at least one check and all checks to pass. The tests include
   `empty_report_is_not_checked`, `different_reasons_still_mean_nothing_was_checked`,
   `a_report_where_nothing_was_judged_is_not_checked_never_passed`,
@@ -71,12 +72,21 @@
   Add comparison tests for each frame or pattern that becomes supported.
 
 ### The findings are advice; the export gate is #5764
-- **Decided:** The response carries the report's `blocks_post` value. The export path builds this
-  response after the writer succeeds. The test
-  `a_finding_is_a_row_with_its_rule_and_line_and_fails_the_read_back` covers the failed verdict.
+- **Decided:** The response sets `blocks_post` for every failed verdict. The export path builds this
+  response after the writer succeeds. The tests `findings_without_a_failed_check_never_read_as_passed`
+  and `omitted_findings_still_make_the_verdict_failed` pin blocking with no failed check.
   File retention after a failed read-back was not exercised.
-- **Why:** the issue says not to add the gate. #5764 owns it.
+- **Why:** The blocking field must agree with a failed verdict. #5764 owns export enforcement.
+- **Dropped:** Copying the reader's blocking field when findings alone give a failed verdict.
 - **Cost to change:** none here.
+
+### The documentation gate follows the registered tool tables
+- **Decided:** The drift test follows `mcp::tools::all()` and its nested tables. Each table must
+  appear in the suite's Gate map. The guide and generated reference name `get_readback`.
+- **Why:** The quick gate must select the drift tests when an existing table gains a tool.
+  `the_drift_suite_maps_the_tool_table_catalog_and_prompt_context` checks for missing modules.
+- **Dropped:** A separate list of tool modules in the drift test. It could drift with the header.
+- **Cost to change:** When a tool moves to a new table, add that table to the drift suite's Gate map.
 
 ### Not carried yet
 - The planned and the posted value of a finding. `Finding` has a message and no value fields, and

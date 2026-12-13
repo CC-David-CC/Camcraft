@@ -68,6 +68,17 @@ fn with_frame_fixture(test: impl FnOnce(crate::script::Env)) {
 }
 
 #[test]
+fn shipped_post_cache_uses_the_registry_even_with_a_frame_fixture() {
+    let real_script = posting::builtin_post_text(KLARTEXT).expect("shipped script");
+    with_frame_fixture(|_| {
+        let fixture = posting::builtin_post_text(KLARTEXT).expect("fixture script");
+        assert_ne!(fixture, real_script);
+        let shipped = crate::posting_files::shipped_posts().expect("shipped post registry");
+        assert!(shipped.contains(&(KLARTEXT, real_script)));
+    });
+}
+
+#[test]
 fn a_yawed_writer_frame_is_not_checked_by_post_or_get_readback() {
     with_frame_fixture(|mut env| {
         let loc = crate::schema::Location {
@@ -150,6 +161,7 @@ fn different_reasons_still_mean_nothing_was_checked() {
 fn omitted_findings_still_make_the_verdict_failed() {
     let view = ReadbackView::from_report(&Report { more: 3, ..Report::default() });
     assert_eq!(view.verdict, Verdict::Failed);
+    assert!(view.blocks_post);
     assert_eq!(view.to_json()["more"], json!(3));
 }
 

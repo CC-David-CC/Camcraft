@@ -81,8 +81,7 @@ pub struct ReadbackRow {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadbackView {
     pub verdict: Verdict,
-    /// The read-back says that this program must not be exported ([`Report::blocks_post`]). The
-    /// export gate that acts on it is #5764; until then it is advice.
+    /// A failed verdict sets this field. The export gate that acts on it is #5764.
     pub blocks_post: bool,
     pub rows: Vec<ReadbackRow>,
     /// Findings past the report cap.
@@ -134,7 +133,7 @@ impl ReadbackView {
         } else {
             Verdict::Passed
         };
-        Self { verdict, blocks_post: report.blocks_post(), rows, more: report.more }
+        Self { verdict, blocks_post: report.blocks_post() || verdict == Verdict::Failed, rows, more: report.more }
     }
 
     /// The JSON that the MCP and the scripts return: `verdict`, `blocks_post`, `findings`, `more`.
@@ -312,6 +311,7 @@ mod tests {
         let f = Finding { rule: RuleId::Coverage, line: 3, message: "a cut is missing".into() };
         let v = ReadbackView::from_report(&report(all(&Status::Pass), vec![f]));
         assert_eq!(v.verdict, Verdict::Failed);
+        assert!(v.blocks_post);
         assert_eq!(v.rows.len(), 1);
     }
 
