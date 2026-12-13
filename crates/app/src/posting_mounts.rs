@@ -354,16 +354,18 @@ fn post_each(
             .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
         if !out.warnings.is_empty() {
             return Err(format!(
-                "post blocked - {}: {} warning(s): {}",
+                "post blocked - {}: {}",
                 mount.label(),
-                out.warnings.len(),
-                out.warnings.join("; ")
+                crate::post_refusal_groups::warning_list(&out.warnings)
             ));
         }
         let ext = sanitise(&engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?, "nc");
         let path = dir.join(format!("{}.{ext}", file_stem(program, k + 1, &mount.setups.join("_"))));
         let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true })).count();
         let line_pos = viewer_map(&records, &out);
+        let warnings: Vec<String> = super::post_mismatch_warning(&mount.machine.1, mount_post, &cps)
+            .into_iter()
+            .collect();
         files.push(PostedMount {
             path,
             mount,
@@ -376,6 +378,7 @@ fn post_each(
                 line_pos,
                 blocks: out.blocks,
                 not_judged: report.not_judged.clone(),
+                warnings,
             },
         });
     }

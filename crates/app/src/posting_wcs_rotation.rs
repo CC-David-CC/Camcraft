@@ -122,6 +122,8 @@ fn unsupported_op_reason(
             // #2826: the band's cylinders and rotary words are not
             // verified under a rotated offset.
             | OpParams::RotaryFlow { .. }
+            // #6462: the guided passes ride the same cylinders.
+            | OpParams::RotaryGuided { .. }
     ) || op.params.kind().info().section == Section::Turning
     {
         return Some("that operation type is not supported under a rotated work offset yet");

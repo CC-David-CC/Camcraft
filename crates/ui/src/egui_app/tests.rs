@@ -102,6 +102,7 @@ mod fold_card;
 mod fold_shots;
 mod issues_shots;
 mod double_click_pick;
+mod pick_toggle_deselect;
 mod compass;
 mod page_layout_fold;
 mod issues_card;
@@ -136,6 +137,8 @@ mod structural;
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #6463: the Rotary Guided page - rows, window, two guides, generate.
+mod rotary_guided_page;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
@@ -189,6 +192,8 @@ mod tool_library_recipes;
 mod tool_library_recipe_speeds;
 // #3898: the copies, the add's undo step and the caches (review of #4271).
 mod tool_library_component_copies;
+// #6120: the visible "New indexable mill…" path in the tool library.
+mod tool_library_indexable;
 // #3897 (U6 of #3663): the Holders page and the mock-up gaps.
 mod tool_library_holders_ui;
 // #4338 (U12 of #3663): the holder search and the holder form.
@@ -261,6 +266,7 @@ mod display_menu;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
 mod touch_viewport;
+mod touch_mouse_viewport;
 mod trackpad_viewport;
 // #2834 and #2958: the Display menu's Look at entries, and the line width
 // and anti-aliasing of the Settings window.
@@ -2760,6 +2766,9 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     }
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "the modes run top to bottom: {ys:?}");
     harness.get_by_role_and_label(Role::MenuItem, "Turning").click();
+    harness.run_steps(2);
+    // #5489: the seed has Contour1, so the row asks before it mounts.
+    harness.get_by_label("Switch").click();
     harness.run_steps(2);
     assert_eq!(
         camcraft_app::machine::kind_of(&harness.state().state.world),
@@ -5299,3 +5308,4 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod stepdown_row;

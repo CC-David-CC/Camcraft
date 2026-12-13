@@ -432,6 +432,8 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         camcraft_app::operation::seed_helix_for_tool(&mut params, t.diameter);
         // #3475: a new Slot is at least as wide as its tool.
         camcraft_app::operation::seed_slot_for_tool(&mut params, t.diameter);
+        // #1531: a flat end mill or bull-nose 3D Finish starts on Waterline.
+        camcraft_app::operation::finish3d_tool::seed_finish3d_for_tool(&mut params, t.kind);
         // #890: and its feed, from the tool's row for the document material.
         camcraft_app::cutting_rows::seed_feed_for_tool(&state.world, &mut params, &t);
     }
