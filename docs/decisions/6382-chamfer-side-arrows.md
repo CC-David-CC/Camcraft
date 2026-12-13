@@ -1,0 +1,26 @@
+## #6382 - the resolved Auto side of a 2D Chamfer is drawn on the picked rings
+
+**Decided.** While a 2D Chamfer on Side Auto is open, each picked closed
+ring carries up to four small arrows in the viewport. They point into the
+ring when Auto resolved Inside and out of it when Auto resolved Outside.
+A side that the user chose (Inside or Outside) draws no arrows: the page
+already names it.
+
+**Why.** The verdict is `contour_auto_side`, the memoized walk that the
+properties note reads, so the arrows cannot name a side that generation
+does not take. The arrow mark is the one the Boundary group already uses
+for the machined side of an open boundary (`bound_include` ink, shaft plus
+two head strokes), so no new visual word is made. The arrows are screen
+strokes of the existing marks pass, not a new render pass.
+
+**Frame cost.** The strokes are built once per input and kept in the
+pick-highlight cache. The key is the selection outline's cache id and the
+verdict. A still frame only projects them (test pins zero builds).
+
+**Dropped.** A tint of the ring: it would hide the pick colour and fails
+for colour-vision modes. A text label in the viewport: the page note keeps
+the words. Arrows for 2D Contour Auto: the issue names the Chamfer; the
+same helper can serve Contour in a later change.
+
+**Cost to change.** Colour, count or length are constants in
+`crates/ui/src/chamfer_side_viz.rs`.
