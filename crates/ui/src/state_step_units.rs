@@ -88,7 +88,7 @@ mod worker_lost_tests {
         drop(tx);
         state.import.rx = Some(rx);
         state.poll_import();
-        assert!(state.status.contains("worker lost"), "{}", state.status);
+        assert!(state.status.contains("import failed") && state.import_failure.is_some(), "{}", state.status);
         assert_eq!(state.step_units_ask.as_ref().map(|a| a.path.clone()), Some(PathBuf::from("waiting.step")));
     }
 }

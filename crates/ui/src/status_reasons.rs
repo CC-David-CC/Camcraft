@@ -90,3 +90,17 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+impl State {
+    /// What the shell says about a failure: the status line, then every
+    /// reason of the Issues card (tests that name a file in a refusal).
+    pub(crate) fn said(&self) -> String {
+        let mut out = self.status.to_string();
+        for (_, reason) in self.issues_view.reasons.iter() {
+            out.push_str(" | ");
+            out.push_str(reason);
+        }
+        out
+    }
+}

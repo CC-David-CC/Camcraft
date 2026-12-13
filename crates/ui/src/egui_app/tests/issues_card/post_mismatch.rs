@@ -60,9 +60,9 @@ fn post_mismatch_note_persists_in_issues_after_toast_change_and_clears_when_fixe
     assert!(out.exists(), "mismatched post must still write program: {}", state.status);
     let _ = std::fs::remove_file(&out);
     assert!(
-        state.status.contains("Tormach PathPilot"),
+        state.said().contains("Tormach PathPilot") && state.status.contains("WARNING"),
         "post toast must warn of the mismatch: {}",
-        state.status
+        state.said()
     );
 
     let has_mismatch_note = |s: &State| {

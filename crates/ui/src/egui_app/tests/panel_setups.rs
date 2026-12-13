@@ -279,9 +279,9 @@ fn an_older_setups_file_starts_the_default_layout() {
         "no setup is read from a foreign format"
     );
     assert!(
-        state.status.contains("not camcraft-panel-setups/1"),
+        state.said().contains("not camcraft-panel-setups/1"),
         "the format is named: {}",
-        state.status
+        state.said()
     );
     let dock = Workspace::start(&mut state);
     assert_same(&dock, &snap(&Workspace::default_layout()));

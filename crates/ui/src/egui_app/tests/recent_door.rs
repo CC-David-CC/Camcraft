@@ -141,7 +141,7 @@ fn a_missing_entry_is_refused_by_name() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "gone.camproj (missing)").click();
     h.run_steps(2);
     let st = &h.state().state;
-    assert!(st.status.contains("gone.camproj is missing"), "refused by name: {}", st.status);
+    assert!(st.said().contains("gone.camproj is missing"), "refused by name: {}", st.said());
     assert!(st.unsaved_prompt.is_none(), "a missing file asks nothing");
     assert_eq!(st.project_path, None, "nothing opened");
     assert_eq!(st.history.is_dirty(), dirty, "the document is untouched");

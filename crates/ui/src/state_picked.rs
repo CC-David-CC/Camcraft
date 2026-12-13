@@ -95,12 +95,13 @@ impl State {
         let data = match bytes {
             Ok(data) => data,
             Err(why) => {
-                *self.status = match purpose {
-                    PickFor::Model => format!("import refused: {name} could not be read: {why}"),
-                    PickFor::Project => format!("open failed: {name} could not be read: {why}"),
-                    PickFor::Machine => format!("machine not loaded: {name} could not be read: {why}"),
-                    PickFor::Post | PickFor::Folder => format!("post not selected: {name} could not be read: {why}"),
+                let (area, word) = match purpose {
+                    PickFor::Model => ("Import", "import refused"),
+                    PickFor::Project => ("Open", "open failed"),
+                    PickFor::Machine => ("Machine file", "machine not loaded"),
+                    PickFor::Post | PickFor::Folder => ("Post file", "post not selected"),
                 };
+                self.fail(area, word, format!("{name} could not be read: {why}"));
                 return;
             }
         };

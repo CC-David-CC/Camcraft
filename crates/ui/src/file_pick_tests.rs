@@ -74,7 +74,7 @@ fn a_picked_file_that_cannot_be_used_is_refused_by_name() {
     file_pick::deliver(picked(PickFor::Model, "big.stl", Err("over the limit".into())));
     state.drain_actions();
     assert_eq!(*state.status, "import refused - see Issues");
-    assert!(import_cause(&state).contains("big.stl could not be read: over the limit"), "{}", import_cause(&state));
+    assert_eq!(state.issues_view.reasons.get("Import"), Some("big.stl could not be read: over the limit"));
     file_pick::deliver(picked(PickFor::Model, "part.igs", Ok(b"anything".to_vec())));
     state.drain_actions();
     assert!(state.status.starts_with("import refused"), "{}", *state.status);
