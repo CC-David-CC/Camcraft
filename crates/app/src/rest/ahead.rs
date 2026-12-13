@@ -130,9 +130,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 })
                 .unwrap_or((false, 0, Vec::new()))
         };
-        let flat_drill = tool.as_ref().is_some_and(|t| {
-            t.kind == crate::tools::ToolKind::Drill && (t.tip_angle - 180.0).abs() <= 1e-9
-        });
+        let flat_drill = tool.as_ref().is_some_and(crate::tools::Tool::is_flat_drill);
         let cone = tool
             .as_ref()
             .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill))
