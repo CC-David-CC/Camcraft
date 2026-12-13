@@ -150,7 +150,7 @@ fn a_missing_entry_is_refused_by_name() {
     // between the frame that drew it and the click).
     h.state_mut().state.pending.push_back(CommandKind::OpenRecent(RecentKind::Model, d.join("gone.stl")));
     h.run_steps(2);
-    assert!(h.state().state.status.contains("gone.stl is missing"), "{}", h.state().state.status);
+    assert!(h.state().state.said().contains("gone.stl is missing"), "{}", h.state().state.said());
 }
 
 #[test]
