@@ -231,18 +231,35 @@ fn a_deleted_operation_with_incomplete_inputs_is_never_current() {
     assert!(batch.still_current(&world, &round), "undo put back the same operation");
 }
 
+fn face_params_with_feed(feed_to: f64) -> OpParams {
+    let mut params = face_params();
+    if let OpParams::Face { feed, .. } = &mut params {
+        *feed = feed_to;
+    }
+    params
+}
+
 #[test]
-fn a_recreated_operation_of_the_same_name_is_not_the_one_that_was_staged() {
+fn an_edit_of_an_operation_with_incomplete_inputs_makes_its_refusal_stale() {
     let (world, mut history) = face_world();
     history.execute(&world, DeleteEntity::new(&world, "EM-0400-2FL").expect("delete tool"));
     let mut batch = ProgramBatch::new(&world);
     let round = batch.next_round(&world).expect("round").finish();
+    assert!(batch.still_current(&world, &round));
+    let edit = EditOperationParams::new(&world, "Face1", face_params_with_feed(900.0));
+    history.execute(&world, edit.expect("edit"));
+    assert!(!batch.still_current(&world, &round), "the inputs read None before and after the edit");
+}
+
+#[test]
+fn a_recreated_operation_of_the_same_name_is_not_the_one_that_was_staged() {
+    let (world, mut history) = face_world();
+    swap_for_blade(&world, &mut history);
+    let mut batch = ProgramBatch::new(&world);
+    let round = batch.next_round(&world).expect("round").finish();
+    assert!(batch.still_current(&world, &round));
     history.execute(&world, DeleteEntity::new(&world, "Face1").expect("delete op"));
-    let mut params = face_params();
-    if let OpParams::Face { feed, .. } = &mut params {
-        *feed = 900.0;
-    }
-    let op = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params);
+    let op = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params_with_feed(900.0));
     history.execute(&world, op.expect("recreate"));
     assert!(!batch.still_current(&world, &round), "other parameters, same name");
 }
@@ -297,11 +314,7 @@ fn a_stale_check_leaves_the_world_as_it_found_it_after_a_cancel() {
     }
     let third = batch.next_round(&world).expect("Face3").finish();
     // Face3 changes: the check applied Face1 and Face2 before it saw that.
-    let mut params = face_params();
-    if let OpParams::Face { feed, .. } = &mut params {
-        *feed = 800.0;
-    }
-    let edit = EditOperationParams::new(&world, "Face3", params);
+    let edit = EditOperationParams::new(&world, "Face3", face_params_with_feed(800.0));
     history.execute(&world, edit.expect("edit"));
     let names = ["Face1", "Face2", "Face3"];
     let before = program_state(&world, &names);
