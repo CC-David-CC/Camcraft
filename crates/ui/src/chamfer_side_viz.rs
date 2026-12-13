@@ -14,7 +14,8 @@
 use std::sync::Arc;
 
 use camcraft_app::model;
-use camcraft_app::operation::{self, OpParams, Side};
+use camcraft_app::machining2d::Side;
+use camcraft_app::operation::{self, OpParams};
 
 use crate::egui_app::colorvision::palette_of;
 use crate::interact::project_uv;
