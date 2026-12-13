@@ -182,7 +182,7 @@ fn a_measure_only_rectangle_reports_its_size_and_stops_for_the_operator() {
     let prog = post(&mx770(), &recorded::input("probe_t99_rect_boss_none.cnc"), "inch");
     assert!(!prog.contains("G10"), "nothing is set:\n{prog}");
     assert!(prog.contains("(DEBUG, PROBE X SIZE ERROR #193 IN)\n(DEBUG, PROBE Y SIZE ERROR #194 IN)\n"), "{prog}");
-    assert!(prog.contains("(MSG, CHECK PROBE RESULT #190..)\nM0\n"), "{prog}");
+    assert!(prog.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{prog}");
 }
 
 /// Every other shipped post: none posts a rectangle clean, and each one
