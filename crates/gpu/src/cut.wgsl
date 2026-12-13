@@ -8,8 +8,8 @@
 // key into the bits of its f32 (the pack_cut layout).
 // The math is the CPU law of cut.rs, operation for operation.
 // Provenance: the swept-solid distance laws of camcraft-sim's f32 twin
-// (#2626): capsule closed form, upright flat cylinder in the (rho, z)
-// half-plane, golden section (Kiefer 1953); the radix-sort float key.
+// (#2626, #2628): capsule closed form, shanked parallelogram, upright
+// revolved profiles in (rho, z), golden section (Kiefer 1953); radix key.
 
 struct Params {
     dims: vec3<u32>,
@@ -296,18 +296,22 @@ fn seg3(q: vec3<f32>, a: vec3<f32>, d: vec3<f32>) -> f32 {
 }
 
 // The shanked ball: the center's chord swept up the shank is a
-// parallelogram, dilated by r (field_solid::dist_pt_para).
+// parallelogram, dilated by r (field_solid::dist_pt_para). Because e2
+// is +Z only, projecting onto the XY chord direction avoids small-XY
+// cancellation on near-vertical plunges.
 fn shanked_dist(it: Item, q: vec3<f32>) -> f32 {
     let e1 = it.b - it.a;
     let e2 = vec3<f32>(0.0, 0.0, it.shank);
-    let n = cross(e1, e2);
-    let nn = dot(n, n);
     let w = q - it.a;
-    if (nn > 1e-24 * (dot(e1, e1) * dot(e2, e2)) && nn > 0.0) {
-        let s = dot(cross(w, e2), n) / nn;
-        let t = dot(cross(e1, w), n) / nn;
+    let e1_xy2 = e1.x * e1.x + e1.y * e1.y;
+    if (it.shank > 0.0 && e1_xy2 > 1e-6 * dot(e1, e1)) {
+        let len_xy = sqrt(e1_xy2);
+        let hx = e1.x / len_xy;
+        let hy = e1.y / len_xy;
+        let s = (w.x * hx + w.y * hy) / len_xy;
+        let t = (w.z - s * e1.z) / it.shank;
         if (s >= 0.0 && s <= 1.0 && t >= 0.0 && t <= 1.0) {
-            return abs(dot(w, n)) / sqrt(nn) - it.r;
+            return abs(w.x * hy - w.y * hx) - it.r;
         }
     }
     let m = min(min(seg3(q, it.a, e1), seg3(q, it.a, e2)), min(seg3(q, it.a + e1, e2), seg3(q, it.a + e2, e1)));

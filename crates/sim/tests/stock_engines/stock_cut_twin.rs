@@ -158,6 +158,16 @@ fn the_shanked_twin_never_removes_more_than_the_f64_cut() {
     parity(SHANKED);
 }
 
+#[test]
+fn the_shanked_twin_stays_accurate_on_a_near_vertical_plunge() {
+    let moves = [
+        feed(p(4.0, 5.0, 9.0), p(4.0001, 5.0001, 2.5)),
+        feed(p(11.0, 6.0, 8.5), p(11.001, 6.0002, 3.0)),
+        feed(p(7.5, 11.5, 9.0), p(7.5, 11.50002, 2.0)),
+    ];
+    parity_on(SHANKED, &moves, 0.0);
+}
+
 /// The largest arc margin (`TwinChord::extra`) of the twin's chords
 /// for `moves`: the lag under the true arc is at most twice it.
 fn arc_slack(tool: &SdfTool, moves: &[Move]) -> f32 {

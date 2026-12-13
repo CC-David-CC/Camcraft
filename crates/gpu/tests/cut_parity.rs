@@ -14,7 +14,8 @@ use std::time::Instant;
 
 use camcraft_gpu::{
     cut_cpu, cut_or_cpu, cut_or_cpu_on, gpu_required, shared_device, spot_check, spot_probes, CutError, CutGrid,
-    CutInput, CutItem, CutKernel, CutPath, CUT_WAIT, KIND_BALL, KIND_FLAT,
+    CutInput, CutItem, CutKernel, CutPath, CUT_WAIT, KIND_BALL, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_SHANKED,
+    KIND_TAPER,
 };
 
 const BALL: &str = include_str!("fixtures/cut_twin_ball_2627.txt");
@@ -269,6 +270,17 @@ fn bad_input_refuses_by_name() {
     refuse(&|i| i.items[0].b[2] = 2.0e6, "not finite or past");
     refuse(&|i| i.items[0].r = 0.0, "not a tool size");
     refuse(&|i| i.items[0].flank = 0.0, "no flank");
+    refuse(&|i| { i.items[0].kind = KIND_TAPER; i.items[0].cot = 0.0; }, "no cone");
+    refuse(&|i| { i.items[0].kind = KIND_DRILL; i.items[0].cot = 0.0; }, "no cone");
+    refuse(&|i| { i.items[0].kind = KIND_DRILL; i.items[0].cot = 0.6; i.items[0].flank = 0.0; }, "no flute");
+    refuse(&|i| { i.items[0].kind = KIND_BULL; i.items[0].corner = 0.0; }, "corner");
+    refuse(&|i| { i.items[0].kind = KIND_BULL; i.items[0].corner = i.items[0].r + 0.5; }, "corner");
+    refuse(&|i| { i.items[0].kind = KIND_BULL; i.items[0].corner = 2.0; i.items[0].flank = 1.0; }, "flank");
+    refuse(&|i| { i.items[0].kind = KIND_SHANKED; i.items[0].shank = 0.0; }, "no shank");
+    refuse(&|i| i.items[0].cot = -0.1, "not tool sizes");
+    refuse(&|i| i.items[0].corner = f32::NAN, "not tool sizes");
+    refuse(&|i| i.items[0].shank = -1.0, "not tool sizes");
+    refuse(&|i| i.items[0].kind = 99, "not a tool the kernel cuts");
     refuse(&|i| i.items[0].margin = -1.0, "margin");
     refuse(&|i| (i.items[0].lo[1], i.items[0].hi[1]) = (5, 4), "not inside one brick");
     refuse(&|i| i.items[0].hi[0] = 8, "not inside one brick");

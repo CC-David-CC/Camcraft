@@ -11,7 +11,7 @@ use crate::cut::{CutInput, CutItem};
 use crate::cut_gpu::{CutError, CUT_WAIT, ITEMS_PER_DISPATCH};
 use crate::probe::Compute;
 
-/// Bytes of one `Item` in `cut.wgsl` (five 16-byte rows).
+/// Bytes of one `Item` in `cut.wgsl` (six 16-byte rows).
 const ITEM_BYTES: u64 = 96;
 
 /// Bytes of `Params` in `cut.wgsl`.

@@ -17,10 +17,11 @@ mod adapter;
 pub mod binning;
 #[cfg(not(target_arch = "wasm32"))]
 mod binning_gpu;
-// #2627: the stock removal kernel (ball and flat, linear moves).
+// #2627, #2628: the stock removal kernel (upright kernel tools, linear moves).
 pub mod cut;
 #[cfg(not(target_arch = "wasm32"))]
 mod cut_buf;
+mod cut_dist;
 #[cfg(not(target_arch = "wasm32"))]
 mod cut_gpu;
 #[cfg(not(target_arch = "wasm32"))]

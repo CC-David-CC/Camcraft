@@ -14,8 +14,9 @@
 //!   lattice lies inside the f64 cut region, `field_batch::region_of`
 //!   pads further). The work list is integer data, so it is made in
 //!   f64 on the CPU and only the cell kernel runs in f32.
-//! - **Refuse by name, never cut another way.** Only the ball and the
-//!   flat end mill, upright, on straight moves and XY arcs have a twin.
+//! - **Refuse by name, never cut another way.** Only upright ball,
+//!   flat, taper, drill, bull nose and shanked ball tools on straight
+//!   moves and XY arcs have a twin.
 //!   Any other tool, an XZ or YZ arc, a degenerate arc, a tilted pose,
 //!   a zero-length move, a non-finite value or a non-positive tool size
 //!   refuses before any output. Rapids touch nothing (RS-274 G0, the
