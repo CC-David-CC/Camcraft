@@ -89,11 +89,9 @@ fn a_still_frame_walks_no_chain_and_a_moved_input_walks_it_once() {
     h.run_steps(2);
     assert_eq!((h.state().frame_cache.rest_sources.builds(), walks()), (builds + 1, w0 + 1), "a moved revision walks once");
     // Another consumer at the same revision has its own list.
-    h.state_mut().history.execute(
-        &h.state().world,
-        CreateOperation::new(&h.state().world, "P4", "EM-0400-2FL", SrcRef::Stock, pocket(PocketStrategy::Auto, Some(from_ops())))
-            .expect("operation"),
-    );
+    let st = h.state_mut();
+    let op = CreateOperation::new(&st.world, "P4", "EM-0400-2FL", SrcRef::Stock, pocket(PocketStrategy::Auto, Some(from_ops())));
+    st.history.execute(&st.world, op.expect("operation"));
     h.state_mut().pending.push_back(CommandKind::Select(Some("P4".into())));
     h.state_mut().drain_actions();
     h.state_mut().ui_target = UiTarget::Operation("P4".into());
