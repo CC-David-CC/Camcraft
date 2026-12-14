@@ -10,9 +10,9 @@
 //! vendor material.
 //!
 //! Gate map (#89, #122): covers app::operation (drill_reach, drill_top, drill_prior,
-//! the Drill arm of generate, the Drill stamp, kept_rejudge, tap_pair, tap_core, drill_solid,
+//! the Drill arm of generate, the Drill stamp, kept_rejudge, tap_pair, tap_core,
 //! keep_law), app::rest (PriorPlan), app::posting (the gate), camcraft_motion::machining2d
-//! (thread_step, #6125).
+//! (thread_step, #6125), camcraft_motion::drilling (stored_solid, #6853).
 //! Lane shape (M4.4): all tests here run in seconds, but for one release heavy sweep
 //! (stored_solid, #6853).
 

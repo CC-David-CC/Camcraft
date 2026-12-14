@@ -11,15 +11,16 @@
 //! Provenance: our own fixtures, specced from the Prime Directive; no
 //! vendor material.
 //!
-//! Gate map: covers app::operation (drill_solid's stored-hole law, the Z
-//! arm of generate's Drill, keep_law::parts_in_stock's part ranges).
+//! Gate map: covers camcraft_motion::drilling (stored_solid's stored-hole
+//! law, with its boundary rule), app::operation (the Z arm of generate's
+//! Drill, keep_law::parts_in_stock's part ranges).
 //! Lane shape: the tests here run in seconds; the stored-hole sweep is a
 //! release heavy test (`app heavy: drill_prior`).
 
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{AddTool, History, ImportModel, SetStock};
-use camcraft_app::drilling::{CycleChoice, Hole};
+use camcraft_app::drilling::{self, CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::operation::{self, Height, OpParams, SrcRef};
@@ -73,6 +74,41 @@ fn plate(from_top: bool) -> Mesh {
         f.extend(inner.facets[4..12].iter().map(flip));
         f.extend(inner.facets[2..4].iter().map(flip));
     }
+    Mesh::from_facets(f)
+}
+
+/// The face at `z` over `[lo, hi]` in X and Y, cut on a grid whose lines
+/// are the face bounds and the X and Y of each probe point of `h`: each
+/// probe line meets a vertex that six facets share. `up` winds it +Z.
+fn grid_face(z: f64, lo: f64, hi: f64, h: &Hole, up: bool, f: &mut Vec<Triangle>) {
+    let probes = drilling::stored_probe_points(h);
+    let axis = |pick: fn(&(f64, f64)) -> f64| {
+        let mut v: Vec<f64> = [lo, -HALF, HALF, hi].into_iter().chain(probes.iter().map(pick)).filter(|c| (lo..=hi).contains(c)).collect();
+        v.sort_by(f64::total_cmp);
+        v.dedup();
+        v
+    };
+    let (xs, ys) = (axis(|p| p.0), axis(|p| p.1));
+    let p = |x, y| Point3::new(x, y, z);
+    for wx in xs.windows(2) {
+        for wy in ys.windows(2) {
+            let (a, b, c, d) = (p(wx[0], wy[0]), p(wx[1], wy[0]), p(wx[1], wy[1]), p(wx[0], wy[1]));
+            let pair = [Triangle::new(a, b, c), Triangle::new(a, c, d)];
+            f.extend(pair.iter().map(|t| if up { *t } else { flip(t) }));
+        }
+    }
+}
+
+/// The bottom-bore plate of [`plate`] with its top face and bore ceiling
+/// cut on the probe grid of `h` (the review probe of #6870).
+fn grid_plate(h: &Hole) -> Mesh {
+    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, TOP));
+    let inner = cube(Point3::new(-HALF, -HALF, 0.0), Point3::new(HALF, HALF, BORE_TOP));
+    let mut f: Vec<Triangle> = outer.facets[4..12].to_vec();
+    grid_face(TOP, -20.0, 20.0, h, true, &mut f);
+    ring(0.0, false, &mut f);
+    f.extend(inner.facets[4..12].iter().map(flip));
+    grid_face(BORE_TOP, -HALF, HALF, h, false, &mut f);
     Mesh::from_facets(f)
 }
 
@@ -183,6 +219,34 @@ fn a_stock_source_refuses_the_stored_hole_under_one_or_two_kept_parts() {
         let res = operation::generate(&world, &op, "").map(|_| ()).map_err(|e| e.to_string());
         let named = res.as_ref().err().is_some_and(|e| e.contains("solid part over its entry Z 6.000"));
         assert!(named, "{copies} kept part(s): the drill through 6 mm of kept solid is refused by name: {res:?}");
+    }
+}
+
+/// The review probe of #6870 (BLOCKER 1): the top face and the bore
+/// ceiling cut on a grid that holds all three probe points, so each probe
+/// line meets six facets at one vertex on each face. Those crossings once
+/// paired into zero-length runs and the cycle generated through 6 mm of
+/// solid; now no probe line is clear and the hole is refused as not
+/// judged, at R 6 and R 14.
+#[test]
+fn a_bottom_bore_cut_on_the_probe_grid_is_refused_not_drilled() {
+    let world = new_world();
+    let mut h = History::default();
+    let op = drill_op(BORE_TOP, 0.0, true, 14.0);
+    let OpParams::Drill { holes, .. } = &op.params else { panic!("a drill op") };
+    let mesh = grid_plate(&holes[0]);
+    let shared = drilling::stored_probe_points(&holes[0])
+        .iter()
+        .all(|&(x, y)| mesh.facets.iter().filter(|t| [t.a, t.b, t.c].iter().any(|p| p.x == x && p.y == y && p.z == TOP)).count() == 6);
+    assert!(shared, "each probe line meets a six-facet vertex of the top face");
+    h.execute(&world, ImportModel::from_mesh("plate", mesh));
+    add_drill(&world, &mut h);
+    for r in [BORE_TOP, 14.0] {
+        let res = operation::generate(&world, &drill_op(BORE_TOP, 0.0, true, r), "").map(|(tp, _)| tp.cycles.len());
+        let e = res.as_ref().err().map(ToString::to_string).unwrap_or_else(|| panic!("R {r}: the drill through 6 mm of solid generated: {res:?}"));
+        for word in ["stored hole 1 at (0.000, 0.000)", "cannot be judged", "detect the holes again"] {
+            assert!(e.contains(word), "R {r}: the refusal names '{word}': {e}");
+        }
     }
 }
 

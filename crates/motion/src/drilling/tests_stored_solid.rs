@@ -42,6 +42,26 @@ fn bottom_bore() -> Vec<Triangle> {
     [full(12.0), ring(0.0), centre(6.0)].concat()
 }
 
+/// The face at `z` over `[x0, x1] x [y0, y1]`, cut on the grid of the
+/// bounds and the given probe points: each probe point is a vertex that
+/// six facets share (the review probe of #6870).
+fn grid_face(z: f64, (x0, y0, x1, y1): (f64, f64, f64, f64), probes: &[(f64, f64)]) -> Vec<Triangle> {
+    let axis = |lo: f64, hi: f64, pick: fn(&(f64, f64)) -> f64| {
+        let mut v: Vec<f64> = [lo, hi].into_iter().chain(probes.iter().map(pick).filter(|c| (lo..=hi).contains(c))).collect();
+        v.sort_by(f64::total_cmp);
+        v.dedup();
+        v
+    };
+    let (xs, ys) = (axis(x0, x1, |p| p.0), axis(y0, y1, |p| p.1));
+    let mut f = Vec::new();
+    for wx in xs.windows(2) {
+        for wy in ys.windows(2) {
+            f.extend(rect(z, wx[0], wy[0], wx[1], wy[1]));
+        }
+    }
+    f
+}
+
 #[test]
 fn a_stored_through_hole_over_a_bottom_bore_is_refused_by_name() {
     let holes = [hole(20.0, 20.0, 6.0, 0.0, true)];
@@ -133,4 +153,61 @@ fn two_bodies_are_each_read_as_their_own_solid() {
 fn a_non_finite_hole_is_left_to_the_cycle_gate() {
     let holes = [hole(f64::NAN, 20.0, 6.0, 0.0, true)];
     assert!(judge(&holes, &bottom_bore()).is_ok());
+}
+
+/// The review probe of #6870 on the domain helper: a vertex shared by six
+/// facets sits on a probe line. The line reads no count (unsure), never
+/// six crossings that pair into zero-length runs.
+#[test]
+fn a_probe_on_a_shared_vertex_reads_unsure_not_air() {
+    let h = hole(20.0, 20.0, 6.0, 0.0, true);
+    let probes = stored_probe_points(&h);
+    let top = grid_face(12.0, (0.0, 0.0, 40.0, 40.0), &probes);
+    let ceiling = grid_face(6.0, (16.0, 16.0, 24.0, 24.0), &probes);
+    for &(x, y) in &probes {
+        let at_vertex = top.iter().filter(|t| [t.a, t.b, t.c].iter().any(|p| p.x == x && p.y == y)).count();
+        assert_eq!(at_vertex, 6, "the grid puts a six-facet vertex on the probe at ({x}, {y})");
+        assert_eq!(column_above(&top, x, y, 6.0), Reading::Unsure);
+        assert_eq!(column_above(&ceiling, x, y, 6.0), Reading::Unsure);
+    }
+    // A clear line through the same fan crosses each face once.
+    let part = [top, ceiling].concat();
+    assert_eq!(column_above(&part, 20.0 + 0.3, 20.0 + 0.2, 6.0), Reading::Solid(6.0, 12.0));
+}
+
+/// The whole review case: top face and bore ceiling cut on a grid that
+/// holds all three probe points. No probe is clear, so the hole is
+/// refused as not judged; it never passes.
+#[test]
+fn a_bottom_bore_cut_on_the_probe_grid_is_refused_as_not_judged() {
+    let h = hole(20.0, 20.0, 6.0, 0.0, true);
+    let probes = stored_probe_points(&h);
+    let part =
+        [grid_face(12.0, (0.0, 0.0, 40.0, 40.0), &probes), ring(0.0), grid_face(6.0, (16.0, 16.0, 24.0, 24.0), &probes)]
+            .concat();
+    let text = judge(&[h], &part).expect_err("no probe can judge the solid over the mouth").to_string();
+    assert!(text.contains("stored hole 1 at (20.000, 20.000)"), "{text}");
+    assert!(text.contains("cannot be judged"), "{text}");
+}
+
+/// One probe on a shared vertex, two clear: the clear lines read the
+/// solid, and the refusal names it.
+#[test]
+fn one_unsure_probe_leaves_the_verdict_to_the_clear_ones() {
+    let h = hole(20.0, 20.0, 6.0, 0.0, true);
+    let probes = stored_probe_points(&h);
+    let one = &probes[..1];
+    let part = [grid_face(12.0, (0.0, 0.0, 40.0, 40.0), one), ring(0.0), grid_face(6.0, (16.0, 16.0, 24.0, 24.0), one)].concat();
+    let text = judge(&[h], &part).expect_err("solid over the mouth").to_string();
+    assert!(text.contains("from Z 6.000 to Z 12.000"), "{text}");
+}
+
+#[test]
+fn a_probe_near_an_edge_is_unsure_and_a_non_finite_facet_is_unsure() {
+    let face = full(12.0);
+    // The diagonal of `full` runs from (0, 0) to (40, 40).
+    assert_eq!(column_above(&face, 10.0, 10.0 + 0.5 * PROBE_CLEAR, 0.0), Reading::Unsure);
+    assert_eq!(column_above(&face, 10.0, 10.0 + 10.0 * PROBE_CLEAR, 0.0), Reading::Open);
+    let bad = [Triangle::new(Point3::new(f64::NAN, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0))];
+    assert_eq!(column_above(&bad, 0.2, 0.2, 0.0), Reading::Unsure);
 }
