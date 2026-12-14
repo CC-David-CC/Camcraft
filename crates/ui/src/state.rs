@@ -1982,11 +1982,8 @@ pub struct State {
     /// Open and closed Browser rows by key (#5952). View state, never a command.
     pub browser_folds: solidcraft_ui_kit::browser::FoldMemory,
 
-    /// Show the dimmed world origin axes in the viewport. View state like
-    /// the camera - not undoable, not saved - toggled from the Models panel;
-    /// the triads of real work offsets are always shown, because they are
-    /// setup, not decoration. Hiding the world axes is for the moment a
-    /// G5x offset sits away from machine zero and two gizmos read as clutter.
+    /// Show the dimmed world origin axes (view state, not undoable, not saved;
+    /// the triads of real work offsets always show: they are setup).
     pub show_world_axes: bool,
     /// Viewport picks may reach the far side of the part (#692): when on,
     /// a click sends `through: true` and can pick a hidden edge or point.
@@ -1996,6 +1993,8 @@ pub struct State {
     /// The undo step the last geometry pick made (#5890): a double-click
     /// folds its second pick into it. View state, never saved.
     pub last_pick_entry: Option<(String, u64)>,
+    /// The selection before the last Models click in an open operation (#6934).
+    pub selection_undo: Option<crate::selection_undo::SelectionUndo>,
     /// The bar's Move mode (#1198 b): the one selected part wears drag
     /// handles. View state like the pick-through toggle - not undoable,
     /// not saved; off by default so a plain click-drag still orbits.
@@ -2672,6 +2671,7 @@ impl State {
             show_world_axes: true,
             pick_through: false,
             last_pick_entry: None,
+            selection_undo: None,
             move_handles: false,
             body_drag: None,
             rotate_handles: false,
