@@ -57,6 +57,8 @@ use import_fields::ImportState;
 mod per_op;
 #[path = "state_operation_create.rs"]
 mod operation_create;
+#[path = "state_op_edits.rs"]
+mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
@@ -612,6 +614,9 @@ pub enum CommandKind {
     /// The op menu's Suppress / Unsuppress row (#110): left out of the
     /// posted program, toolpath kept - one undo unit.
     SuppressOperation { name: String, suppressed: bool },
+    /// Per-operation spindle speed override on the Feeds tab (#5172):
+    /// `None` clears the override so the operation posts the tool's speed.
+    EditOperationSpindleRpm { name: String, spindle_rpm: Option<f64>, note: Option<String> },
     /// The operation list's Pause / Home entries (#155): add, change,
     /// suppress - each one undo unit.
     ProgramEntry(EntryVerb),
@@ -4119,19 +4124,9 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("after-action not changed: {err}")),
                 }
             }
-            CommandKind::SuppressOperation { name, suppressed } => {
-                match EditOperationParams::with_suppressed(&self.world, &name, suppressed) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = if suppressed {
-                            format!("{name} suppressed: left out of the posted program")
-                        } else {
-                            format!("{name} back in the posted program")
-                        };
-                    }
-                    Err(err) => self.refuse(ErrorScope::Operation, format!("suppression not changed: {err}")),
-                }
+            CommandKind::SuppressOperation { name, suppressed } => self.suppress_operation(name, suppressed),
+            CommandKind::EditOperationSpindleRpm { name, spindle_rpm, note } => {
+                self.edit_operation_spindle_rpm(name, spindle_rpm, note);
             }
             CommandKind::SetPerOpOutput(per_op) => self.set_per_op_output(per_op),
             CommandKind::SetProgramNumber(text) => self.set_program_number(&text),

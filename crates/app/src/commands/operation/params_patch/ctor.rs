@@ -3,12 +3,15 @@
 //! here, so that each front end gets the same refusals by name: an unknown
 //! key (the typed round trip) and a stepover that the strategy never reads
 //! (#5619). The refusal text is the patch reader's own, with no prefix.
+//! `spindle_rpm` (#5172) is split off the patch here: it is the operation's
+//! spindle speed override, not a field of the kind's parameters.
 //!
 //! Provenance: our own command doors over this project's params patch.
 
 use flecs_ecs::prelude::World;
 use serde_json::Value;
 
+use super::fields::split_spindle_rpm;
 use crate::commands::{CommandError, CreateOperation, EditOperationParams};
 use crate::model;
 use crate::operation::{OpParams, SrcRef};
@@ -23,6 +26,11 @@ fn tool_diameter(world: &World, tool: &str) -> Option<f64> {
     model::find_by_name(world, tool)
         .and_then(|e| model::tool_of(world, &e))
         .map(|t| t.diameter)
+}
+
+/// Does the patch state no parameter field?
+fn states_nothing(patch: &Value) -> bool {
+    patch.as_object().is_some_and(|p| p.is_empty())
 }
 
 /// `patch` over `base`, then the stepover law: both refusals as plain text.
@@ -51,8 +59,9 @@ impl CreateOperation {
         let Some(patch) = patch else {
             return Self::with_named_entry(world, name, tool, src, seed, false);
         };
-        let params = read_patch(&seed, patch, tool_diameter(world, tool))?;
-        Self::with_named_entry(world, name, tool, src, params, names_entry(patch))
+        let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
+        let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
+        Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))
     }
 }
 
@@ -67,7 +76,18 @@ impl EditOperationParams {
         let op = model::find_by_name(world, key)
             .and_then(|e| model::operation_of(world, &e))
             .ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
-        let next = read_patch(&op.params, patch, tool_diameter(world, &op.tool))?;
-        Self::with_named_entry(world, key, next, names_entry(patch))
+        let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
+        // #5172: a patch of only `spindle_rpm` keeps the stamp; any other
+        // field goes through the params edit with the override beside it.
+        if let Some(next_rpm) = rpm
+            && states_nothing(&rest)
+        {
+            return Self::with_spindle_rpm(world, key, next_rpm);
+        }
+        let next = read_patch(&op.params, &rest, tool_diameter(world, &op.tool))?;
+        match rpm {
+            Some(next_rpm) => Self::with_params_and_spindle_rpm(world, key, next, next_rpm, names_entry(&rest)),
+            None => Self::with_named_entry(world, key, next, names_entry(&rest)),
+        }
     }
 }

@@ -9,7 +9,9 @@
 //! no vendor material.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetOperationGeometry, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetOperationGeometry, SetStock,
+};
 use camcraft_app::geometry::{Point3, cube, cylinder, feature};
 use camcraft_app::model;
 use camcraft_app::operation::{self, EdgeFollow, EdgeFollowSide, FeatureSel, GeoSel, Height, OpParams, SrcRef};
@@ -169,6 +171,33 @@ fn the_record_saves_under_a_version_an_older_reader_refuses() {
         other => panic!("not a trace: {other:?}"),
     }
     assert_eq!(project::save_text(&back).expect("save again"), text, "byte-stable");
+}
+
+/// #5172 over #6509: an edge-follow record (v100) and a per-operation
+/// spindle override save as v101, read both back byte for byte, and say
+/// v100 again when the override is cleared.
+#[test]
+fn the_record_and_a_spindle_override_save_as_v101_and_clearing_the_override_returns_to_v100() {
+    const { assert!(project::OP_SPINDLE_RPM_PROJECT_VERSION > project::EDGE_FOLLOW_PROJECT_VERSION) };
+    let (world, mut h) = brick();
+    let e = follow(EdgeFollowSide::Left);
+    traced(&world, &mut h, Some(e));
+    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "T1", Some(5200.0)).expect("override"));
+    let text = project::save_text(&world).expect("save");
+    let file: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(file["version"], serde_json::json!(project::OP_SPINDLE_RPM_PROJECT_VERSION), "the override steps above v100");
+    let back = new_world();
+    project::open(&back, &text).expect("the v101 file reloads");
+    let op = model::find_by_name(&back, "T1").and_then(|x| model::operation_of(&back, &x)).expect("op");
+    assert_eq!(op.spindle_rpm, Some(5200.0));
+    match op.params {
+        OpParams::Trace { edge, .. } => assert_eq!(edge, Some(e)),
+        other => panic!("not a trace: {other:?}"),
+    }
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-stable");
+    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "T1", None).expect("clear"));
+    let cleared: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("save cleared")).expect("json");
+    assert_eq!(cleared["version"], serde_json::json!(project::EDGE_FOLLOW_PROJECT_VERSION), "the record alone is v100");
 }
 
 /// A 30 mm round boss, z 0..10, whose top rim is one closed chain, picked
