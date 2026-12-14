@@ -172,6 +172,7 @@ fn a_batch_row_shows_its_own_sink_and_the_overlay_counts_the_round() {
     assert_eq!(live_of(&sh.state, &name).as_deref(), Some("Generating 50 %"));
     let p = sh.state.generation_progress_of(&name).expect("the operation's own reading");
     assert_eq!(p.percent, Some(50), "the operation page and the Jobs tab read the sink too");
+    assert_eq!(p.label, name, "the operation's own reading, not the round's overlay label");
     assert_eq!(sh.state.generation_word(&name).as_deref(), Some("Generating 50 %"));
     let overlay = sh.state.gen_progress().expect("the overlay");
     assert!(overlay.label.contains("0 finished, round 1"), "{}", overlay.label);
