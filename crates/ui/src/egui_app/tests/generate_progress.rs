@@ -164,7 +164,7 @@ fn regenerate_all_runs_on_the_worker_and_the_click_returns_at_once() {
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the world is untouched meanwhile");
     let progress = st.gen_progress().expect("the overlay shows the batch");
-    assert_eq!(overlay_text(&GenProgress { secs: 0.0, ..progress }), "Generating Contour1 - 0 s");
+    assert_eq!(overlay_text(&GenProgress { secs: 0.0, ..progress }), "Generating Contour1 - 0 finished, round 1 - 0 s");
     st.settle();
     assert!(!st.gen_jobs.busy(), "settle waits for the batch");
     assert_eq!(st.history.done_len(), before + 1, "the batch lands as one undo step");
