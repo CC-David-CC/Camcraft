@@ -63,7 +63,7 @@ fn save_from_the_prompt_saves_then_quits_and_a_failed_save_stays_open() {
     assert!(!st.request_quit, "a failed save must keep the app open");
     assert!(st.status.starts_with("save failed"), "status: {}", *st.status);
     let why = std::fs::File::create(path.join("nested.camproj")).expect_err("a missing folder").to_string();
-    assert!(st.issues_view.reasons.get("Save").is_some_and(|r| r.contains(&why)) && st.area_reason_off_bar("Save"), "the reason text is in the Issues store: {why}");
+    assert!(st.issues_view.reasons.get("Save").is_some_and(|r| r.contains(&why)) && st.area_reason_off_bar("Save"), "the reason text is in the Issues store: {why} / {:?}", st.issues_view.reasons);
     assert!(st.history.is_dirty(), "nothing was saved");
 
     harness.state_mut().state.project_path = Some(path.clone());
