@@ -267,9 +267,14 @@ fn the_retract_hop_seeds_a_radius_below_the_clearance_radius() {
     h.get_by_label("Hop below clearance").click();
     h.run_steps(2);
     // #5962: the row's title is the kit section's disclosure, painted in
-    // capitals.
-    let row = h.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Retract radius");
-    assert!(!row.accesskit_node().is_disabled(), "the radius is editable");
+    // capitals. The radius value is the first number field under it.
+    let title = h.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Retract radius").rect();
+    let field = h
+        .query_all_by_role(egui::accesskit::Role::SpinButton)
+        .filter(|n| n.rect().top() >= title.bottom())
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .expect("a number field under the Retract radius title");
+    assert!(!field.accesskit_node().is_disabled(), "the radius is editable");
     // The toggle and the displayed text: the row reads as a radius on
     // the shared reference, its readout one step of radius below the
     // clearance's (= Z 45.000) readout above.

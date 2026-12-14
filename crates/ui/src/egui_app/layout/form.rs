@@ -255,7 +255,7 @@ fn group_inner<R>(
     // has no header checkbox yet, so a switched group keeps the drawing
     // below (a gap to propose to SolidCraft). Where the kit's semibold face
     // is not bound (a context without the theme's fonts), the heading below
-    // draws instead: egui panics on a family with no faces.
+    // draws instead: egui paints no glyphs for a family with no faces.
     let semibold = egui::FontFamily::Name(solidcraft_ui_kit::type_face::SEMIBOLD_FAMILY.into());
     let kit_faces = ui.ctx().fonts(|f| f.definitions().families.get(&semibold).is_some_and(|v| !v.is_empty()));
     if enabled.is_none() && kit_faces {
