@@ -56,8 +56,7 @@ use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
 use super::tree_rows;
 use super::shell::{Tab, headless, shell_layout};
-use super::viewport_hud;
-use super::viewport_bar;
+use super::{viewport_bar, viewport_hud};
 use super::{theme, world};
 
 mod gpu_meshes;
