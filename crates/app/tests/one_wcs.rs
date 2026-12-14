@@ -289,7 +289,7 @@ fn a_v53_posted_slot_with_a_degenerate_rotation_is_refused_after_the_rung() {
 fn deepest_world(world: &World) -> f64 {
     let e = model::find_by_name(world, "Face1").expect("Face1");
     let path = model::toolpath_of(world, &e).expect("a path");
-    path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).flat_map(|m| [m.from.z, m.to.z]).fold(f64::INFINITY, f64::min)
+    path.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).flat_map(|m| [m.from.z, m.to.z]).fold(f64::INFINITY, f64::min)
 }
 
 /// The lowest Z word of a feed move (G1, G2, G3; modal) of a posted program.
