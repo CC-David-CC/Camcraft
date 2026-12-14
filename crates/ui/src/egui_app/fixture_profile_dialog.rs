@@ -9,7 +9,7 @@ use camcraft_app::units::Unit;
 
 use crate::state::{CommandKind, FixtureProfileDraft, ProfileKindChoice};
 
-use super::fields::{num_plain_row, num_row};
+use super::fields::{num_by, num_plain_row, num_row};
 use super::layout::prop_row;
 
 /// Outcome returned by [`body`] to the library window.

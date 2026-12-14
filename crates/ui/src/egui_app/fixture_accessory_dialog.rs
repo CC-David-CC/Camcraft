@@ -70,7 +70,8 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
             prop_row(ui, "Steps", |ui| {
                 // #5038: the seam's commit policy - focus without typing writes nothing.
                 let field = super::fields::numeric::Field::new(1.0);
-                name_by_row(ui, super::fields::numeric::add(ui, steps, 1..=accessory::MAX_STEPS, field));
+                let r = super::fields::numeric::add(ui, steps, 1..=accessory::MAX_STEPS, field);
+                name_by_row(ui, r);
             });
         }
         for d in a.dims_mut() {
