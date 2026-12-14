@@ -31,19 +31,19 @@ fn a_setup_collector_owning_the_drawn_picks_gets_no_chamfer_arrows() {
     assert!(!strokes(&st).is_empty(), "the bore's arrows return");
 }
 
-/// Every closed chain of the plate's top, as picks: the outer edge, then the bore.
-fn top_rings(st: &State) -> Vec<GeoSel> {
-    use camcraft_app::geometry::feature;
+/// The plate's top face as a pick: its loops are the outer edge and the bore.
+fn top_face(st: &State) -> Vec<GeoSel> {
     let e = model::find_by_name(&st.world, "part").expect("part");
     let f = model::features_of(&st.world, &e).expect("features");
-    let mut picks = Vec::new();
-    for c in feature::chains(&f) {
-        let pts = feature::chain_points(&f, &c);
-        if c.closed && !pts.is_empty() && pts.iter().all(|p| (p[2] - tests::TOP).abs() < 1e-9) {
-            picks.push(GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) });
-        }
-    }
-    picks
+    let face = f
+        .faces
+        .iter()
+        .find(|face| {
+            !face.loops.is_empty()
+                && face.loops.iter().all(|l| l.verts.iter().all(|&v| f.verts.get(v as usize).is_some_and(|p| (p[2] - tests::TOP).abs() < 1e-9)))
+        })
+        .expect("the top face");
+    vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }]
 }
 
 /// #6858 review: an annular selection (outer edge and bore) has one side
@@ -53,8 +53,7 @@ fn top_rings(st: &State) -> Vec<GeoSel> {
 #[test]
 fn an_annulus_selection_turns_the_bore_arrows_with_the_hole() {
     let mut st = tests::model_state(false);
-    let rings = top_rings(&st);
-    assert_eq!(rings.len(), 2, "the top has an outer edge and a bore");
+    let rings = top_face(&st);
     st.pending.push_back(crate::state::CommandKind::SetOperationGeometry { name: "Chamfer1".into(), items: rings });
     st.drain_actions();
     st.sync_ops_ui();
