@@ -292,7 +292,9 @@ fn a_deleted_staged_path_operation_makes_the_batch_stale() {
     history.execute(&world, DeleteEntity::new(&world, "Face2").expect("delete round op"));
     assert!(!batch.still_current(&world, &second), "the round's operation is gone");
     assert!(history.undo(&world));
-    assert!(batch.still_current(&world, &second), "undo put back the same operation");
+    assert!(model::find_by_name(&world, "Face2").is_some(), "undo restored Face2");
+    // #4444 S2: the restored operation has a new entity, so it is a new target.
+    assert!(!batch.still_current(&world, &second), "the old round must not land on it");
 }
 
 #[test]
