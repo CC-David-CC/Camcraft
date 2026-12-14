@@ -31,6 +31,8 @@ pub(crate) fn v_load(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let notes = crate::project::load_noted(&world, &path).map_err(|e| e.to_string())?;
     env.history = History::default();
     env.world = world;
+    // #6629: the old world and history are gone; no kept answer names their meshes.
+    crate::world::forget_closed_document();
     env.posted = None;
     env.doc_path = Some(path.clone());
     env.doc_read_only = false;

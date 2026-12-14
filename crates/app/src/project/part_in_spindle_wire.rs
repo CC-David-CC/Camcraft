@@ -72,7 +72,14 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         .iter()
         .filter_map(|entity| entity.operation.as_ref())
         .any(|operation| operation.params.has_nonzero_floor_stock());
-    if holds_floor_stock { pivot.max(FLOOR_STOCK_PROJECT_VERSION) } else { pivot }
+    let floor = if holds_floor_stock { pivot.max(FLOOR_STOCK_PROJECT_VERSION) } else { pivot };
+    // #6509: a Trace edge-follow record steps above every other step,
+    // floor stock included.
+    if super::edge_follow_dto::holds_edge_follow(entities) {
+        floor.max(super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION)
+    } else {
+        floor
+    }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

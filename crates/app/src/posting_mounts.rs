@@ -381,6 +381,7 @@ fn post_each(
             mount,
             posted: Posted {
                 bundle_files: Vec::new(),
+                readback_source: Err("a split program has no whole-program read-back".into()),
                 controller_review: None,
                 ops,
                 lines: out.program.lines().count(),

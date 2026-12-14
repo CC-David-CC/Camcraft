@@ -113,6 +113,7 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
             // #3449: every accepted field, optional ones and enum values too.
             let traced = crate::mcp::kind_fields::complete(&key, &defaults, &mut fields);
             crate::mcp::kind_ranges::annotate(&key, &mut fields); // #5639
+            crate::mcp::edit::rest_patch::annotate(&key, &mut fields); // #5857
             if key == "sinker_side_burn" {
                 fields.retain(|f| f["name"] != "cavity_outline");
             }

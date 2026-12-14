@@ -82,6 +82,7 @@ mod kit_rows_surfaces;
 mod stock_size;
 mod dxf_profile;
 mod dxf_profile_off_stock_frame;
+mod svg_profile;
 mod stock_text;
 mod stock_sketch_edit;
 mod stock_quick_op;
@@ -346,7 +347,7 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
-mod browser_rows;
+mod browser_row_progress; mod browser_rows;
 mod browser_kit_acts;
 mod browser_kit_menus;
 mod model_groups;
@@ -798,7 +799,7 @@ fn file_ops_round_trip_through_commands() {
         .state_mut().state.pending
         .push_back(CommandKind::SaveProjectFile(bad_path));
     harness.run();
-    assert!(harness.state().state.status.starts_with("save failed:"));
+    assert!(harness.state().state.status.starts_with("save failed") && harness.state().state.issues_view.reasons.get("Save").is_some_and(|r| r.contains("I/O error: folder") && r.contains("does not exist")), "{:?}", harness.state().state.issues_view.reasons);
     assert_eq!(harness.state().state.project_path.as_ref(), Some(&path));
     assert_eq!(harness.state().state.window_title(), saved_title);
 

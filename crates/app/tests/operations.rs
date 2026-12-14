@@ -14,8 +14,8 @@
 //! -- --ignored`).
 
 mod common;
-#[path = "operations/regenerate_sparing.rs"]
-mod regenerate_sparing;
+#[path = "operations/regenerate_program.rs"] mod regenerate_program;
+#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing; #[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
 #[path = "operations/finish_entry_refusal.rs"]
 mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.
@@ -1798,7 +1798,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
             feed: 500.0,
             plunge_feed: 100.0,
             climb: true,
-            picks: Default::default(),
+            picks: Default::default(), edge: None,
         },
         stamp: None,
         setup: None,
@@ -3433,7 +3433,7 @@ fn straight_runs_face_their_material_and_trace_refuses_by_name() {
                 feed: 500.0,
                 plunge_feed: 100.0,
                 climb: true,
-                picks: Default::default(),
+                picks: Default::default(), edge: None,
             },
         )
         .expect("create"),

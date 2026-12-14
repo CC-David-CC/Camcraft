@@ -81,6 +81,24 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
 }
 
 impl Staged {
+    /// #6955: `finish` with `cancel` and `progress` installed on this
+    /// thread. A batch round calls it inside each of its parallel tasks,
+    /// so each worker thread has its own scopes. Only a result marks the
+    /// progress complete.
+    pub(super) fn finish_watched(
+        self,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        progress: std::sync::Arc<camcraft_motion::progress::Progress>,
+    ) -> Result<GenerateOperation, CommandError> {
+        let _flag = camcraft_motion::cancel::Scope::install(cancel);
+        let _sink = camcraft_motion::progress::Scope::install(std::sync::Arc::clone(&progress));
+        let result = self.finish();
+        if result.is_ok() {
+            progress.complete();
+        }
+        result
+    }
+
     pub(super) fn finish(self) -> Result<GenerateOperation, CommandError> {
         let (path, warnings) = operation::run_job(self.job).map_err(|e| machining(&self.name, &e))?;
         let stamp = self.stamp.ok_or_else(|| {

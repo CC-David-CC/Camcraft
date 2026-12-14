@@ -8,6 +8,8 @@
 
 #[path = "edit_params.rs"]
 mod params;
+#[path = "rest_patch.rs"]
+pub(super) mod rest_patch;
 use params::{fields_of, merged_key_context};
 
 use super::nested_keys::lost;
@@ -51,11 +53,16 @@ pub(super) fn find_op(env: &Env, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("no operation named '{name}'"))
 }
 
-/// Apply a params patch (JSON merge patch, RFC 7386, over the kind's
-/// field object) and read the result back as domain params. A key the
-/// kind does not have is refused by name - serde would drop it, and a
-/// silently dropped edit reads as "done as asked".
+/// Apply a params patch and read the result back as domain params; a
+/// 2D Pocket's `rest` group is a typed edit (#5857, `rest_patch`).
 pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
+    rest_patch::patched_with(base, patch, None)
+}
+
+/// The merge patch (JSON merge patch, RFC 7386, over the kind's field
+/// object). A key the kind does not have is refused by name - serde
+/// would drop it, and a silently dropped edit reads as "done as asked".
+fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     let Value::Object(patch) = patch else {
         return Err("\"params\" must be an object of fields".into());
     };
@@ -68,6 +75,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
     let mut patch_owned = patch.clone();
     project::migrate_legacy_patch(&key, &mut patch_owned);
     let patch = &patch_owned;
+    params::prepare_links_patch(base, patch, &mut fields)?;
     if patch.contains_key("pass_start") {
         let reason = match base {
             OpParams::Face { .. } => Some("Face has no pass order: its rows run edge to edge across the face, so there is no inside or outside to start from"),
@@ -85,6 +93,7 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
             fields.remove(k);
         }
     }
+    params::finalize_links_fields(base, patch, &mut fields)?;
     let mut tagged = Map::new();
     tagged.insert(key.clone(), Value::Object(fields));
     let tagged = Value::Object(tagged);
@@ -112,10 +121,10 @@ pub(super) fn patched(base: &OpParams, patch: &Value) -> Result<OpParams, String
         back.insert("size".into(), json!(size));
     }
     params::restore_override_defaults(&next, &mut back);
-    // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at
-    // their false/zero default, but a literal patch of that default is
-    // still a known field: it is kept when a true/positive probe would
-    // have come back.
+    // Opt-in fields (`blend_turns`, `minimum_cone_radius`) are omitted at their false/zero
+    // default, but a literal patch of that default is still a known field: it is kept when a
+    // true/positive probe would have come back.
+    super::links_stated::keep_contour_defaults(&key, patch, &mut back); // #6548
     for (k, v) in patch {
         let opt_in = (*v == Value::Bool(false) || v.as_f64() == Some(0.0))
             && opt_in_kept(&key, &fields_of(base), k, v.is_boolean());
@@ -288,7 +297,8 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     }
     let named_entry = a.get("params").and_then(Value::as_object).is_some_and(|p| p.contains_key("entry"));
     if let Some(patch) = a.get("params") {
-        params = patched(&params, patch)?;
+        let tool_d = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e)).map(|t| t.diameter);
+        params = rest_patch::patched_with(&params, patch, tool_d)?;
         super::stepover_unread::refuse_unread(&params, patch)?;
     }
     let cmd = CreateOperation::with_named_entry(&env.world, &name, tool, src, params, named_entry).map_err(cmd_err)?;
