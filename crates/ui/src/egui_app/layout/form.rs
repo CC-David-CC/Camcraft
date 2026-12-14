@@ -233,6 +233,14 @@ fn group_inner<R>(
     let semibold = egui::FontFamily::Name(solidcraft_ui_kit::type_face::SEMIBOLD_FAMILY.into());
     let kit_faces = ui.ctx().fonts(|f| f.definitions().families.get(&semibold).is_some_and(|v| !v.is_empty()));
     if enabled.is_none() && kit_faces {
+        // The kit keeps the fold as a bool under the same key; a fold the
+        // old heading stored (egui's collapsing state) carries over once.
+        let ctx = ui.ctx().clone();
+        if ctx.data_mut(|d| d.get_persisted::<bool>(id)).is_none()
+            && let Some(old) = egui::collapsing_header::CollapsingState::load(&ctx, id)
+        {
+            ctx.data_mut(|d| d.insert_persisted(id, old.is_open()));
+        }
         let inner = solidcraft_ui_kit::section_with_key(ui, id, title, default_open, |ui| super::field_ring::in_group(ui, id, add));
         ui.add_space(GROUP_GAP);
         return GroupOut { toggled: false, inner };

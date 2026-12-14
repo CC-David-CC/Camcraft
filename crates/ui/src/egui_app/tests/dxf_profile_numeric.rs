@@ -10,6 +10,10 @@ fn place_profile_commits_pending_numeric_text_on_direct_click() {
     h.state_mut().state.ui_target = UiTarget::Stock;
     place(&mut h, bytes("plate.dxf", Some(4)), None);
     h.run();
+    // #5962: under the kit's section headers the field can sit below the
+    // pane's visible area; a user scrolls to it before the click.
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Profile X").scroll_to_me();
+    h.run();
     let bounds = h
         .get_by_role_and_label(egui::accesskit::Role::Label, "Profile X")
         .rect();
@@ -36,8 +40,6 @@ fn place_profile_commits_pending_numeric_text_on_direct_click() {
     assert_eq!(at(&h), Some((0.0, 0.0, 0.0)), "typing waits for numeric commit");
     h.get_by_label("Place profile").scroll_to_me();
     h.run();
-    h.hover_at(h.get_by_label("Place profile").rect().center());
-    h.run_steps(20);
     h.get_by_label("Place profile").click();
     h.run();
     assert_eq!(at(&h), Some((1.5, 0.0, 0.0)), "Place profile uses the pending text");

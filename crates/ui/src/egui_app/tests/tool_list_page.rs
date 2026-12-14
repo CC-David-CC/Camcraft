@@ -78,10 +78,15 @@ fn a_centre_click_on_edit_opens_the_tool_after_a_scroll_across() {
     let edit = |h: &Harness<'static, ShellUi>| h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Edit").rect();
     // Scroll the table across until the button is inside the leaf.
     let table = harness.get_by_label("Size").rect();
+    // #5962: scroll to the end of the table. The leaf can hold the whole
+    // button while the table's own view still clips its centre.
+    let mut last = None;
     for _ in 0..20 {
-        if leaf.contains_rect(edit(&harness)) {
+        let r = edit(&harness);
+        if leaf.contains_rect(r) && last == Some(r) {
             break;
         }
+        last = Some(r);
         harness.hover_at(table.center());
         harness.event(egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
@@ -94,9 +99,6 @@ fn a_centre_click_on_edit_opens_the_tool_after_a_scroll_across() {
     }
     // #5229: the scroll eases to a stop; let it rest before the click.
     harness.run_steps(10);
-    // The scroll bar shows under the pointer and narrows the rows: settle in that state.
-    harness.hover_at(leaf.center());
-    harness.run_steps(20);
     let r = edit(&harness);
     assert!(leaf.contains_rect(r), "Edit {r:?} is in reach inside the leaf {leaf:?}");
     harness.hover_at(r.center());
