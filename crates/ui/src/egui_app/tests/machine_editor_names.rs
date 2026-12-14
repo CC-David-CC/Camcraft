@@ -58,15 +58,15 @@ fn the_machine_editor_shows_the_picomax_strokes_and_builds_them_once() {
     state.pending.push_back(CommandKind::LoadBuiltinMachine(picomax.name.clone()));
     state.drain_actions();
     let m = camcraft_app::machine::of(&state.world).1.expect("mounted");
-    let before = super::super::machine_stroke_row::BUILDS.with(std::cell::Cell::get);
+    let before = crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get);
     let mut h = super::machine_wire_edm::editor_harness(m, "stroke.mch");
     for text in ["stroke 500 mm", "stroke 255 mm", "stroke 147 mm"] {
         assert!(h.query_by_label(text).is_some(), "the editor shows {text}");
     }
-    let built = super::super::machine_stroke_row::BUILDS.with(std::cell::Cell::get);
+    let built = crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get);
     assert_eq!(built - before, 3, "one build for each stroke axis");
     h.run_steps(5);
-    assert_eq!(super::super::machine_stroke_row::BUILDS.with(std::cell::Cell::get), built, "a still frame builds nothing");
+    assert_eq!(crate::egui_app::machine_editor::machine_stroke_row::BUILDS.with(std::cell::Cell::get), built, "a still frame builds nothing");
 }
 
 /// #6595: a rotary or an axis that no check judges shows no stroke row.

@@ -28,7 +28,7 @@ struct Texts {
 #[cfg(test)]
 thread_local! {
     /// How many times this thread built the strings (a test reads it).
-    pub(super) static BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// A length in the display unit, rounded, without trailing zeros.
