@@ -29,11 +29,9 @@ fn row(failed: bool, site: &str, text: &str) -> IssueRow {
     }
 }
 
-/// The rows of the open tool library window; none when it is closed.
+/// The rows of the Tool-scope refusal of the last command: the tool library
+/// window, the tool shape window and the tool settings page show its word.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
-    if state.tool_library.is_none() && state.tool_shape_editor.is_none() {
-        return Vec::new();
-    };
     let mut out = Vec::new();
     if let Some(msg) = state.error_for(ErrorScope::Tool) {
         out.push(row(true, "refusal", msg));
