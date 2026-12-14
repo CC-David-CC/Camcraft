@@ -367,3 +367,22 @@ fn a_body_only_pick_says_so_and_offers_the_face_pick() {
     let edge = crate::pick_words::body_only("plate", "edge");
     assert!(edge.contains("no edge") && edge.contains("switch the pick to Faces"), "{edge}");
 }
+
+/// PR #6901 review: through the real viewport click and the real Ctrl+Z key,
+/// one undo after a face pick removes that pick and keeps the operation.
+#[test]
+fn one_ctrl_z_after_a_face_pick_removes_only_the_pick() {
+    let (mut h, name) = harness();
+    let before = picks(&h, &name);
+    let p = px_of(h.state(), top());
+    click_viewport(&mut h, egui::pos2(p[0], p[1]));
+    assert!(matches!(picks(&h, &name).as_slice(), [GeoSel { feature: FeatureSel::Face(_), .. }]), "the click picked the face");
+    let ctrl = egui::Modifiers::COMMAND;
+    h.input_mut().events.push(egui::Event::ModifiersChanged(ctrl));
+    h.input_mut().events.push(egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: ctrl });
+    h.run_steps(2);
+    h.state_mut().state.drain_actions();
+    h.run();
+    assert!(model::find_by_name(&h.state().state.world, &name).is_some(), "one Ctrl+Z keeps the operation");
+    assert_eq!(picks(&h, &name), before, "one Ctrl+Z removes the pick");
+}
