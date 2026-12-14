@@ -340,14 +340,14 @@ fn a_refused_verdict_draws_nothing() {
 #[test]
 fn the_cache_key_is_the_outline_and_the_verdict() {
     let mut slot = SideSlot::default();
-    let a = cached(&mut slot, &ring_hl(1, &SQUARE_CCW, true), true);
+    let a = cached_of(&mut slot, &ring_hl(1, &SQUARE_CCW, true), true);
     assert_eq!(slot.builds, 1);
-    let again = cached(&mut slot, &ring_hl(1, &SQUARE_CCW, true), true);
+    let again = cached_of(&mut slot, &ring_hl(1, &SQUARE_CCW, true), true);
     assert!(Arc::ptr_eq(&a, &again) && slot.builds == 1, "the same input reads the cache");
-    let flipped = cached(&mut slot, &ring_hl(1, &SQUARE_CCW, true), false);
+    let flipped = cached_of(&mut slot, &ring_hl(1, &SQUARE_CCW, true), false);
     assert_eq!(slot.builds, 2, "a new verdict rebuilds");
     assert_ne!(*a, *flipped, "and the arrows turn");
-    cached(&mut slot, &ring_hl(2, &SQUARE_CCW, true), false);
+    cached_of(&mut slot, &ring_hl(2, &SQUARE_CCW, true), false);
     assert_eq!(slot.builds, 3, "a new outline rebuilds");
 }
 

@@ -14,6 +14,7 @@
 use std::sync::Arc;
 
 use camcraft_app::model;
+use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::machining2d::Side;
 use camcraft_app::operation::{self, GeoSel, OpParams, SrcRef};
 use camcraft_app::schema::Operation;
@@ -65,55 +66,30 @@ fn verdict(state: &State, drawn: &[GeoSel]) -> Option<bool> {
     .flatten()
 }
 
-/// Whether the point `p` lies inside the XY shadow of ring `pts` (even-odd).
-fn ring_contains(pts: &[[f64; 3]], p: [f64; 3]) -> bool {
-    let n = pts.len();
-    let mut inside = false;
-    for i in 0..n {
-        let (a, b) = (pts[i], pts[(i + 1) % n]);
-        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
-            inside = !inside;
-        }
-    }
-    inside
-}
-
-/// The arrows of every closed ring of `hl`: the shaft and two head
-/// strokes each. `inside` is the side of the selected region: into its
-/// outer boundary and out of each hole in it. A ring held by an odd number
-/// of the other selected rings at its level is such a hole, so its arrows
-/// turn the other way round (the one nesting rule the region law uses).
-pub(crate) fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
+/// The arrows of every flat closed ring of `hl`: the shaft and two head
+/// strokes each. `region` is the generator's own region of the selection
+/// ([`operation::selection_side::region`]): at the middle of a ring's
+/// segment the region stands on one side only when that segment is a cut
+/// boundary, and the arrow points to the region side for `inside` and away
+/// from it otherwise. A segment the region borders on both sides or on
+/// neither (an inner edge of fused rings, say) gets no arrow. Holes,
+/// nesting and overlap are therefore the generator's, not a copy of its rule.
+pub(crate) fn build(hl: &ResolvedHighlights, inside: bool, region: &Region) -> Vec<Stroke3> {
     let mut out = Vec::new();
-    let flat: Vec<&Vec<[f64; 3]>> = hl
-        .polylines
-        .iter()
-        .filter(|p| p.closed && p.pts.len() >= 3)
-        .map(|p| &p.pts)
-        .filter(|pts| pts.iter().all(|p| p[2].is_finite() && (p[2] - pts[0][2]).abs() <= FLAT_EPS))
-        .collect();
-    for pts in flat.iter().copied() {
-        let depth = flat
-            .iter()
-            .filter(|o| !std::ptr::eq(**o, pts) && (o[0][2] - pts[0][2]).abs() <= FLAT_EPS && ring_contains(o, pts[0]))
-            .count();
-        let inside = inside != (depth % 2 == 1);
+    for poly in hl.polylines.iter().filter(|p| p.closed && p.pts.len() >= 3) {
+        let pts = &poly.pts;
         // A side mark that cannot be told from its XY shadow is worse than
         // none: only a horizontal ring draws (a tilted one draws nothing).
-        let n = pts.len();
-        let area: f64 = (0..n)
-            .map(|i| {
-                let (a, b) = (pts[i], pts[(i + 1) % n]);
-                a[0] * b[1] - b[0] * a[1]
-            })
-            .sum();
-        if !(area.is_finite() && area.abs() > 1e-9) {
+        if pts.iter().any(|p| !p[2].is_finite() || (p[2] - pts[0][2]).abs() > FLAT_EPS) {
             continue;
         }
+        let n = pts.len();
         let perim: f64 = (0..n).map(|i| (pts[(i + 1) % n][0] - pts[i][0]).hypot(pts[(i + 1) % n][1] - pts[i][1])).sum();
+        if !(perim.is_finite() && perim > 1e-9) {
+            continue;
+        }
         let len = (perim * 0.06).clamp(1.0, 12.0);
-        // The left of a counter-clockwise ring is its inside.
-        let left_is_in = area > 0.0;
+        let probe = (perim * 1e-3).clamp(1e-3, 0.05);
         let step = n.div_ceil(PER_RING).max(1);
         for i in (0..n).step_by(step) {
             let (a, b) = (pts[i], pts[(i + 1) % n]);
@@ -122,10 +98,16 @@ pub(crate) fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
             if !(l.is_finite() && l > 1e-9) {
                 continue;
             }
-            let to_left = inside == left_is_in;
-            let s = if to_left { 1.0 } else { -1.0 };
-            let dir = [-dy / l * s, dx / l * s];
+            let left = [-dy / l, dx / l];
             let m = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
+            let in_left = region.contains(Point2::new(m[0] + left[0] * probe, m[1] + left[1] * probe));
+            let in_right = region.contains(Point2::new(m[0] - left[0] * probe, m[1] - left[1] * probe));
+            if in_left == in_right {
+                continue;
+            }
+            // `region_left`: the region stands to the left of travel.
+            let s = if inside == in_left { 1.0 } else { -1.0 };
+            let dir = [left[0] * s, left[1] * s];
             let tip = [m[0] + dir[0] * len, m[1] + dir[1] * len, m[2]];
             out.push((m, tip));
             for turn in [2.6_f64, -2.6] {
@@ -140,14 +122,37 @@ pub(crate) fn build(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
 
 /// The slot's strokes for `(hl, inside)`: the held ones when the key is
 /// unchanged, else a rebuild stored under the new key.
-fn cached(slot: &mut SideSlot, hl: &ResolvedHighlights, inside: bool) -> Arc<Vec<Stroke3>> {
+fn cached(slot: &mut SideSlot, hl: &ResolvedHighlights, inside: bool, region: impl FnOnce() -> Option<Region>) -> Arc<Vec<Stroke3>> {
     let key = (hl.id, inside);
     if slot.key == Some(key) {
         return Arc::clone(&slot.strokes);
     }
-    let built = Arc::new(build(hl, inside));
+    let built = Arc::new(region().map(|r| build(hl, inside, &r)).unwrap_or_default());
     *slot = SideSlot { key: Some(key), strokes: Arc::clone(&built), builds: slot.builds.saturating_add(1) };
     built
+}
+
+/// The region of the closed rings of `hl` themselves (the generator's own
+/// `Region::new` law), for tests that have no document behind the rings.
+#[cfg(test)]
+pub(crate) fn ring_region(hl: &ResolvedHighlights) -> Region {
+    let loops = hl
+        .polylines
+        .iter()
+        .filter(|p| p.closed && p.pts.len() >= 3)
+        .filter_map(|p| camcraft_app::geo2d::Loop::new(p.pts.iter().map(|q| Point2::new(q[0], q[1])).collect()).ok())
+        .collect();
+    Region::new(loops).unwrap_or_default()
+}
+
+#[cfg(test)]
+pub(crate) fn build_of(hl: &ResolvedHighlights, inside: bool) -> Vec<Stroke3> {
+    build(hl, inside, &ring_region(hl))
+}
+
+#[cfg(test)]
+pub(crate) fn cached_of(slot: &mut SideSlot, hl: &ResolvedHighlights, inside: bool) -> Arc<Vec<Stroke3>> {
+    cached(slot, hl, inside, || Some(ring_region(hl)))
 }
 
 /// The cached strokes for this frame (empty when nothing draws).
@@ -165,7 +170,18 @@ fn current(state: &State) -> Option<Arc<Vec<Stroke3>>> {
     let inside = verdict(state, &drawn)?;
     let hl = pick_highlight::resolved_for(state, drawn);
     let mut inner = pick_highlight::lock(state);
-    Some(cached(&mut inner.side, &hl, inside))
+    // On a cache miss only: the generator's region of the open Chamfer's own
+    // committed picks (the drawn picks are equal to them, see `verdict`).
+    let region = || {
+        let e = model::find_by_name(&state.world, &state.op_ui.name)?;
+        e.entity_view(&state.world)
+            .try_get::<&Operation>(|op| match &op.src {
+                SrcRef::Selection(items) => operation::selection_side::region(&state.world, op.setup.as_deref(), items, &state.op_ui.params),
+                _ => None,
+            })
+            .flatten()
+    };
+    Some(cached(&mut inner.side, &hl, inside, region))
 }
 
 /// Calls `f(a, b, rgb)` for each arrow stroke, in viewport uv: the same
