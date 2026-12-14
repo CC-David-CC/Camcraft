@@ -70,7 +70,6 @@ mod geo_row_hover;
 mod selection_frame_cost;
 mod generate_progress;
 mod generate_cancel;
-mod generate_ownership;
 mod view_notices;
 mod frame_cost_caches;
 mod frame_cost_probe;

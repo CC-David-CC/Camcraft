@@ -11,7 +11,7 @@ use std::sync::mpsc;
 
 use camcraft_app::commands::GenerateOperation;
 
-use super::*;
+use super::super::*;
 
 const OP: &str = "Contour1";
 
