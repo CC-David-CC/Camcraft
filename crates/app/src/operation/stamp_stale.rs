@@ -97,6 +97,10 @@ pub(super) fn selection_stale_reason(world: &World, items: &[GeoSel]) -> Option<
     None
 }
 
+// #6387: the edit state reads the selection question above.
+#[path = "edit_state.rs"]
+pub(super) mod edit_state;
+
 #[cfg(test)]
 mod tests {
     use super::*;

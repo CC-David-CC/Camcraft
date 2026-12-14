@@ -642,8 +642,8 @@ pub(super) fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::h
     h.write_usize(chains.rejected.len());
 }
 
-#[path = "stamp_stale.rs"]
-mod stamp_stale;
+#[path = "stamp_stale.rs"] mod stamp_stale;
+pub use stamp_stale::edit_state::{EditState, edit_state_of, kept_overrides};
 
 #[path = "stamp_swarf.rs"]
 mod swarf;
