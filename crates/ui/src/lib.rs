@@ -97,6 +97,7 @@ pub(crate) mod pick_collectors;
 pub mod move_drag;
 pub mod turn_drag;
 pub mod machined;
+pub(crate) mod sim_readout;
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.
 pub(crate) mod work_turn;
@@ -174,6 +175,8 @@ mod helix_view_tests;
 mod field_view_tests;
 #[cfg(test)]
 mod play_precalc_tests;
+#[cfg(test)]
+mod sim_readout_tests;
 #[cfg(test)]
 mod play_layer_tests;
 #[cfg(test)]

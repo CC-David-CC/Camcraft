@@ -110,7 +110,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if let Some(note) = &auto_note {
                     consequence(ui, note);
                 }
-                super::super::rest_pocket_page::rest_group(ui, u, cx.tool_diameter, *strategy, &links.approach, rest);
+                super::super::rest_pocket_page::rest_group(ui, u, cx.tool_diameter, *strategy, &links.approach, rest, cx.rest_sources.as_deref());
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
