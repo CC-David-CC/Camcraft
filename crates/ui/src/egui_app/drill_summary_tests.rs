@@ -5,7 +5,7 @@
 //! Optional page renders for PR evidence: `CAMCRAFT_DRILL_SUMMARY_EVIDENCE_DIR`.
 //! Provenance: our own page law; no vendor material consulted.
 
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 
 use camcraft_app::commands::{AddTool, CreateOperation};
 use camcraft_app::model;
@@ -95,14 +95,20 @@ fn detect_fills_the_count_and_the_summary_tip_is_the_posted_one() {
     assert_eq!(said, "-2.803", "the public fixture, 6 mm 118 deg drill, 1 mm break-through from the full diameter");
 }
 
-/// What the page shows for the fixture hole after `edit` changed the draft.
-fn shown(edit: impl FnOnce(&mut State)) -> Vec<String> {
+/// The page after `edit` changed the draft of the fixture hole.
+fn shown(edit: impl FnOnce(&mut State)) -> Harness<'static, State> {
     let mut h = drill_page();
     h.state_mut().detect_holes("Op");
     h.state_mut().drain_actions();
     edit(h.state_mut());
     h.run();
-    h.query_all_by_label_contains("Deepest tip Z").map(|n| n.accesskit_node().label().unwrap_or_default()).collect()
+    h
+}
+
+/// `Some(tip line)` when the page shows a deepest tip, else `None`.
+fn tip_line(h: &Harness<'static, State>, want: &str) -> Option<bool> {
+    let any = h.query_by_label_contains("Deepest tip Z").is_some();
+    any.then(|| h.query_by_label(want).is_some())
 }
 
 fn drill_of(st: &mut State) -> (&mut Vec<camcraft_app::drilling::Hole>, &mut camcraft_app::drilling::CycleChoice, &mut Option<operation::Height>, &mut Vec<camcraft_app::drilling::CrossHole>) {
@@ -114,10 +120,13 @@ fn drill_of(st: &mut State) -> (&mut Vec<camcraft_app::drilling::Hole>, &mut cam
 /// and a blind hole deeper than the through tip.
 #[test]
 fn the_page_shows_only_depths_the_program_cuts() {
-    assert_eq!(shown(|_| {}), ["Deepest tip Z -2.803"], "the mill, Auto cycle");
-    assert!(shown(|st| *drill_of(st).1 = camcraft_app::drilling::CycleChoice::Spot).is_empty(), "Spot stops at the entry dimple");
-    assert!(shown(|st| *drill_of(st).2 = Some(operation::Height::fixed(-4.0))).is_empty(), "a stated Bottom sets the depth");
-    let tip_of_a_lathe = shown(|st| {
+    let h = shown(|_| {});
+    assert_eq!(tip_line(&h, "Deepest tip Z -2.803"), Some(true), "the mill, Auto cycle");
+    let h = shown(|st| *drill_of(st).1 = camcraft_app::drilling::CycleChoice::Spot);
+    assert_eq!(tip_line(&h, ""), None, "Spot stops at the entry dimple");
+    let h = shown(|st| *drill_of(st).2 = Some(operation::Height::fixed(-4.0)));
+    assert_eq!(tip_line(&h, ""), None, "a stated Bottom sets the depth");
+    let h = shown(|st| {
         let load = camcraft_app::commands::LoadMachine::new(
             &st.world,
             "lathe.mch".to_owned(),
@@ -126,7 +135,7 @@ fn the_page_shows_only_depths_the_program_cuts() {
         .expect("lathe machine");
         st.history.execute(&st.world, load);
     });
-    assert_eq!(tip_of_a_lathe, ["Deepest tip Z -1.000"], "a lathe measures to the tip");
+    assert_eq!(tip_line(&h, "Deepest tip Z -1.000"), Some(true), "a lathe measures to the tip");
     let radial = camcraft_app::drilling::CrossHole {
         origin: camcraft_app::geometry::Point3::new(0.0, 0.0, 0.0),
         dir: camcraft_app::geometry::Point3::new(1.0, 0.0, 0.0),
@@ -135,15 +144,16 @@ fn the_page_shows_only_depths_the_program_cuts() {
         floor_d: -5.0,
         through: false,
     };
-    assert!(shown(|st| drill_of(st).3.push(radial)).is_empty(), "a mixed list is refused at generate, so no summary");
-    let blind = shown(|st| {
+    let h = shown(|st| drill_of(st).3.push(radial));
+    assert_eq!(tip_line(&h, ""), None, "a mixed list is refused at generate, so no summary");
+    let h = shown(|st| {
         let mut deep = drill_of(st).0[0];
         deep.through = false;
         deep.floor_z = -10.0;
         deep.xy.x += 20.0;
         drill_of(st).0.push(deep);
     });
-    assert_eq!(blind, ["Deepest tip Z -10.000"], "the program drills the blind hole to its floor");
+    assert_eq!(tip_line(&h, "Deepest tip Z -10.000"), Some(true), "the program drills the blind hole to its floor");
 }
 
 /// The cache holds on a still frame and builds again when an input changes.
