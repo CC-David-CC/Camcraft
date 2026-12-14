@@ -104,7 +104,10 @@ fn a_closed_rest_group_shows_its_source_for_a_prior_tool_and_for_the_stock() {
     let mut h = page(opened_pocket(PocketStrategy::Auto, Some(stock)));
     h.run();
     fold_rest_group(&mut h);
-    assert!(h.query_by_label("Rest from previous operations").is_some(), "folded, the stock source shows");
+    assert!(
+        h.query_by_label("Rest from previous operations: no earlier operation has cut a path").is_some(),
+        "folded, the stock source shows"
+    );
     assert!(h.query_by_label(&tool_line).is_none(), "the entered tool is not read in that mode");
 
     let mut h = page(opened_pocket(PocketStrategy::Auto, None));
@@ -133,3 +136,6 @@ fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
     h.run_steps(2);
     assert!(h.query_by_label(&line(10.0, 4.0, 1.0)).is_some(), "the line follows the draft");
 }
+
+#[path = "rest_sources_page_tests.rs"]
+mod rest_sources_page_tests;
