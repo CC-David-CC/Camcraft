@@ -1,4 +1,4 @@
-//! Cached [`operation::stale_reason`] lookup for [`super::rows`].
+//! Cached [`operation::stale_reason`] and edit-state lookup for [`super::rows`].
 //!
 //! Frame cost law: keyed on the document revision and full stale-reason inputs
 //! (never `doc_version` alone), retaining zero still-frame rebuilds while
@@ -154,12 +154,7 @@ fn key_of(state: &State, e: &Entity, name: &str) -> (Key, Vec<Weak<[Triangle]>>)
     (key, weak_facets)
 }
 
-/// Cached stale reason for a `Word::Stale` operation row or pill.
-pub(crate) fn reason_of(state: &State, e: &Entity, name: &str) -> String {
-    words_of(state, e, name).why
-}
-
-/// Cached words of a `Word::Stale` operation row (#6387 slice 2).
+/// Cached reason and edit state of a `Word::Stale` operation row (#6387 slice 2).
 pub(crate) fn words_of(state: &State, e: &Entity, name: &str) -> StaleWords {
     let cache = &state.checks_cache.stale_reasons;
     let (key, weak_facets) = key_of(state, e, name);
