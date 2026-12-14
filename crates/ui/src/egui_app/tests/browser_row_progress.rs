@@ -170,6 +170,9 @@ fn a_batch_row_shows_its_own_sink_and_the_overlay_counts_the_round() {
     sink.add_steps(2);
     let name = sh.state.gen_jobs.batch.as_ref().and_then(|b| b.round_names().next().map(str::to_owned)).expect("a name");
     assert_eq!(live_of(&sh.state, &name).as_deref(), Some("Generating 50 %"));
+    let p = sh.state.generation_progress_of(&name).expect("the operation's own reading");
+    assert_eq!(p.percent, Some(50), "the operation page and the Jobs tab read the sink too");
+    assert_eq!(sh.state.generation_word(&name).as_deref(), Some("Generating 50 %"));
     let overlay = sh.state.gen_progress().expect("the overlay");
     assert!(overlay.label.contains("0 finished, round 1"), "{}", overlay.label);
     assert!(overlay_text(&GenProgress { secs: 0.0, ..overlay }).contains(" - 50 % - "), "the one operation's percent");
@@ -217,4 +220,17 @@ fn a_real_batch_counts_into_the_sinks_of_its_round() {
     assert!(!sinks.is_empty());
     sh.state.settle();
     assert!(sinks.iter().all(|s| s.reading().complete), "the worker installed each sink");
+}
+
+/// The next round keeps the flag and counts the earlier round's operations
+/// as finished.
+#[test]
+fn the_next_round_keeps_the_flag_and_counts_the_finished_operations() {
+    let first = crate::gen_batch::Watch::first(&["a".to_owned(), "b".to_owned()]);
+    let flag = std::sync::Arc::clone(&first.cancel);
+    assert_eq!((first.completed, first.round), (0, 1));
+    let next = first.next(&["c".to_owned()]);
+    assert_eq!((next.completed, next.round), (2, 2));
+    assert!(std::sync::Arc::ptr_eq(&flag, &next.cancel), "one flag for the whole batch");
+    assert_eq!(next.sinks.len(), 1);
 }

@@ -28,12 +28,12 @@ pub(crate) struct Watch {
 
 impl Watch {
     /// The first round of a batch whose operations are `names`.
-    pub(super) fn first(names: &[String]) -> Self {
+    pub(crate) fn first(names: &[String]) -> Self {
         Self { cancel: Arc::new(AtomicBool::new(false)), sinks: Vec::new(), completed: 0, round: 0 }.next(names)
     }
 
     /// The next round: the same flag, fresh sinks, the counts moved on.
-    pub(super) fn next(self, names: &[String]) -> Self {
+    pub(crate) fn next(self, names: &[String]) -> Self {
         let sinks = names.iter().map(|n| (n.clone(), Arc::new(GenerationProgress::new()))).collect();
         Self { cancel: self.cancel, sinks, completed: self.completed + self.sinks.len(), round: self.round + 1 }
     }
