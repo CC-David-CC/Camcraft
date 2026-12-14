@@ -20,7 +20,7 @@ pub struct Row {
     /// its weight and the hover reason.
     pub state: Option<RowState>,
     /// #6955: the words of a generation in work for this operation
-    /// ("Generating 42 %", "Waiting to generate"). They take the place of
+    /// ("42 %", "running", "waiting"). They take the place of
     /// the state word and bring a Cancel action.
     pub live: Option<String>,
     /// Selection band: the world's selection mirrored, never a local flag.

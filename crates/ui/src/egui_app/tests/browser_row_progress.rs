@@ -1,5 +1,5 @@
 //! #6955: an operation's Browser row says that it generates (its percent,
-//! "Generating", or "Waiting to generate") and offers a Cancel. Cancel of
+//! "running", or "waiting") and offers a Cancel. Cancel of
 //! one row stops that operation and keeps the queue; on a Regenerate batch
 //! it stops the batch's running jobs and writes nothing. The words come
 //! from one snapshot for each Browser pass, not one read for each row.
@@ -62,19 +62,19 @@ fn run_contour(st: &mut crate::state::State, total: u64, done: u64) -> (std::syn
 fn a_running_3d_job_shows_its_percent_on_its_row() {
     let mut sh = two_ops();
     let _job = run_contour(&mut sh.state, 4, 1);
-    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("Generating 25 %"));
+    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("25 %"));
     assert_eq!(live_of(&sh.state, "Contour2"), None, "an idle operation says nothing");
     // The percent grows with the job: a changed input shows at once.
     let (_, progress) = sh.state.gen_jobs.running_handles().expect("running");
     progress.add_steps(2);
-    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("Generating 75 %"));
+    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("75 %"));
 }
 
 #[test]
 fn a_2d_job_without_a_step_count_says_generating_only() {
     let mut sh = two_ops();
     let _job = run_contour(&mut sh.state, 0, 0);
-    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("Generating"));
+    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("running"));
 }
 
 #[test]
@@ -82,8 +82,8 @@ fn a_queued_operation_says_that_it_waits() {
     let mut sh = two_ops();
     let _job = run_contour(&mut sh.state, 0, 0);
     sh.state.gen_jobs.queue_for_test("Contour2");
-    assert_eq!(live_of(&sh.state, "Contour2").as_deref(), Some("Waiting to generate"));
-    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("Generating"), "the running one is not 'waiting'");
+    assert_eq!(live_of(&sh.state, "Contour2").as_deref(), Some("waiting"));
+    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("running"), "the running one is not 'waiting'");
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn live_row() -> Harness<'static, (BrowserState, Vec<Act>)> {
         kind: tree_rows::Kind::Op,
         icon: None,
         state: Some(row_state(Word::Stale, "2D Contour")),
-        live: Some("Generating 25 %".into()),
+        live: Some("25 %".into()),
         selected: false,
         hidden: false,
         depth: 2,
@@ -136,7 +136,7 @@ fn live_row() -> Harness<'static, (BrowserState, Vec<Act>)> {
 #[test]
 fn the_cancel_action_of_a_row_in_work_asks_to_cancel_that_row() {
     let mut h = live_row();
-    assert_eq!(h.get_by_label("Browser: Op").value().as_deref(), Some("Generating 25 %"), "the words are the row's value");
+    assert_eq!(h.get_by_label("Browser: Op").value().as_deref(), Some("25 %"), "the words are the row's value");
     h.get_by_label(&cancel_label("Op")).click();
     h.run_steps(2);
     assert_eq!(h.state().1, vec![Act::CancelGeneration(0)]);
@@ -169,11 +169,11 @@ fn a_batch_row_shows_its_own_sink_and_the_overlay_counts_the_round() {
     sink.add_total(4);
     sink.add_steps(2);
     let name = sh.state.gen_jobs.batch.as_ref().and_then(|b| b.round_names().next().map(str::to_owned)).expect("a name");
-    assert_eq!(live_of(&sh.state, &name).as_deref(), Some("Generating 50 %"));
+    assert_eq!(live_of(&sh.state, &name).as_deref(), Some("50 %"));
     let p = sh.state.generation_progress_of(&name).expect("the operation's own reading");
     assert_eq!(p.percent, Some(50), "the operation page and the Jobs tab read the sink too");
     assert_eq!(p.label, name, "the operation's own reading, not the round's overlay label");
-    assert_eq!(sh.state.generation_word(&name).as_deref(), Some("Generating 50 %"));
+    assert_eq!(sh.state.generation_word(&name).as_deref(), Some("Generating 50 %"), "the operation page keeps its longer words");
     let overlay = sh.state.gen_progress().expect("the overlay");
     assert!(overlay.label.contains("0 finished, round 1"), "{}", overlay.label);
     assert!(overlay_text(&GenProgress { secs: 0.0, ..overlay }).contains(" - 50 % - "), "the one operation's percent");
