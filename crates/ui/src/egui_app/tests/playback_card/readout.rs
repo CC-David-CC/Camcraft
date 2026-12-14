@@ -1,55 +1,148 @@
-//! #6372: the playback card states the tip Z, the work offset, the deepest
-//! cutting Z and the fixture verdict, from the caches the Checks tab and
-//! the script already use. The label is matched whole, so a value in the
-//! wrong place goes red.
+//! #6372: the playback card states the Z the POSTED program reads, in the
+//! frame of the current operation's own setup, with the work offset, the
+//! deepest cut of that operation and the Fixture verdict. The painted label
+//! is matched whole. The numbers are built from the world Z of the script
+//! and an origin set by hand, never from the readout's own functions; the
+//! law itself is pinned against real G-code in `crates/app/tests/one_wcs.rs`.
 //! Provenance: our own tests over our own playback card.
 
 use super::*;
 
+use camcraft_app::commands::SetWcsOrigin;
+use camcraft_app::schema::Location;
+use camcraft_app::units::len;
+
 use crate::egui_app::issues_card::checks::Check;
-use crate::sim_readout::deepest_cut_z;
+use crate::state::CommandKind;
 
-fn expected(h: &mut Harness<'static, ShellUi>) -> String {
+const FIXTURE: &str = "Fixture did not run"; // the seeded document has no machine
+
+fn mm(z: f64) -> String {
+    len(z, Unit::Millimeters, 3)
+}
+
+fn origin_z(h: &mut Harness<'static, ShellUi>, z: f64) {
     let st = &mut h.state_mut().state;
-    let sc = crate::egui_app::shell::cached_script(st);
-    let z = |v: f64| camcraft_app::units::len(v, Unit::Millimeters, 3);
-    let deepest = deepest_cut_z(&sc).expect("the seed cuts");
-    let f = sc.at(0.0);
-    let op = sc.ops[0].clone();
-    let setup = camcraft_app::model::find_by_name(&st.world, &op)
-        .and_then(|e| camcraft_app::model::operation_of(&st.world, &e))
-        .and_then(|o| o.setup);
-    let wcs = camcraft_app::setup::wcs_name(&st.world, setup.as_deref());
-    let fixture = st.check_rows().into_iter().find(|r| r.check == Check::Fixture).expect("a fixture row");
-    format!(
-        "Tip Z {} mm \u{b7} WCS {wcs} \u{b7} Deepest cut Z {} mm \u{b7} Fixture {}",
-        z(f.pos.z),
-        z(deepest),
-        fixture.verdict.word(),
-    )
+    let at = Location { pos: Point3::new(0.0, 0.0, z), ..Location::default() };
+    st.history.execute(&st.world, SetWcsOrigin::new(&st.world, at).expect("place the WCS"));
 }
 
-#[test]
-fn the_card_states_tip_z_wcs_deepest_cut_and_the_fixture_verdict() {
-    let mut h = card_at(1400.0);
-    let text = expected(&mut h);
-    assert!(h.query_by_label(&text).is_some(), "the readout line reads: {text}");
-    // The place keeps its own line: the op and the verb, nothing else.
-    assert!(h.query_by_label("Contour1 \u{b7} STANDBY").is_some(), "the place line is unchanged");
+fn run_cmd(h: &mut Harness<'static, ShellUi>, c: CommandKind) {
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(c);
+    st.drain_actions();
+    // The command may bump the document version, which would rebuild the real
+    // timeline: keep the script of the test.
+    st.sim_script_cache = Some((st.doc_version, std::sync::Arc::new(two_ops())));
 }
 
-#[test]
-fn a_still_frame_computes_the_readout_once() {
-    let mut h = card_at(1400.0);
-    let facts = h.state().state.sim_facts_cache.as_ref().map(|(_, f)| std::sync::Arc::clone(f)).expect("facts built");
-    let rows = h.state().state.checks_cache.computed();
-    h.run_steps(5);
-    let again = h.state().state.sim_facts_cache.as_ref().map(|(_, f)| std::sync::Arc::clone(f)).expect("facts kept");
-    assert!(std::sync::Arc::ptr_eq(&facts, &again), "the facts are the same Arc on a still frame");
-    assert_eq!(h.state().state.checks_cache.computed(), rows, "the Checks rows are not computed again");
-    // A changed document builds the facts again.
-    h.state_mut().state.doc_version += 1;
+/// The card on a script of our own at the playhead `t`; op 0 is the seeded
+/// Contour1, op 1 does not exist in the document.
+fn card_with(sc: Script, t: f64) -> Harness<'static, ShellUi> {
+    let mut sh = ShellUi::seeded();
+    sh.state.sim = Some(Sim { t, playing: false, speed: 4.0 });
+    sh.state.sim_script_cache = Some((sh.state.doc_version, std::sync::Arc::new(sc)));
+    let mut h = Harness::builder().with_size(Vec2::new(1440.0, 140.0)).build_ui_state(
+        move |ui, sh: &mut ShellUi| {
+            let card = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(1400.0, 90.0));
+            let sc = crate::egui_app::shell::cached_script(&mut sh.state);
+            let _ = playback_card::draw(ui, &mut sh.state, card, &sc);
+        },
+        sh,
+    );
     h.run_steps(3);
-    let changed = h.state().state.sim_facts_cache.as_ref().map(|(_, f)| std::sync::Arc::clone(f)).expect("facts rebuilt");
-    assert!(!std::sync::Arc::ptr_eq(&facts, &changed), "a new document version computes them again");
+    h
+}
+
+fn two_ops() -> Script {
+    let seg = |op: usize, z0: f64, z1: f64| camcraft_app::sim::Seg {
+        from: Point3::new(0.0, 0.0, z0),
+        to: Point3::new(0.0, 0.0, z1),
+        arc: None,
+        secs: 1.0,
+        dwell: 0.0,
+        feed: Some(300.0),
+        op,
+        abc: ([0.0; 3], [0.0; 3]),
+        pl: 1.0,
+        rl: 0.0,
+        rot: None,
+        work: None,
+    };
+    let mut sc = Script { ops: vec!["Contour1".into(), "Ghost".into()], ..Default::default() };
+    sc.segs = vec![seg(0, 5.0, -5.0), seg(1, 9.0, -9.0)];
+    sc.cum = vec![1.0, 2.0];
+    sc.total = 2.0;
+    sc
+}
+
+fn has(h: &Harness<'static, ShellUi>, text: &str) -> bool {
+    h.query_by_label(text).is_some()
+}
+
+#[test]
+fn a_work_offset_moved_without_an_edit_moves_the_readout_and_the_op_keeps_its_own_depth() {
+    let mut h = card_with(two_ops(), 0.5);
+    let docs = h.state().state.doc_version;
+    origin_z(&mut h, 2.0);
+    h.run_steps(3);
+    assert_eq!(h.state().state.doc_version, docs, "the offset moved with no document edit");
+    // Op 0 at 0.5 s is at world Z 0; its own deepest cut is world Z -5 (op 1's -9 is not its).
+    let want = format!("Tip Z {} mm \u{b7} WCS G54 \u{b7} Deepest cut Z {} mm \u{b7} {FIXTURE}", mm(0.0 - 2.0), mm(-5.0 - 2.0));
+    assert!(has(&h, &want), "world Z less the origin z of 2: {want}");
+    origin_z(&mut h, 20.0);
+    h.run_steps(3);
+    let want = format!("Tip Z {} mm \u{b7} WCS G54 \u{b7} Deepest cut Z {} mm \u{b7} {FIXTURE}", mm(0.0 - 20.0), mm(-5.0 - 20.0));
+    assert!(has(&h, &want), "the readout follows the offset at once: {want}");
+}
+
+#[test]
+fn an_operation_the_document_does_not_have_is_not_posted_never_a_world_number() {
+    let h = card_with(two_ops(), 1.5);
+    assert!(has(&h, &format!("Tip Z not posted (flipped Z or tilted WCS) \u{b7} Deepest cut Z not posted \u{b7} {FIXTURE}")));
+}
+
+#[test]
+fn a_flipped_z_is_not_posted_and_a_flipped_x_leaves_the_numbers() {
+    let mut h = card_with(two_ops(), 0.5);
+    origin_z(&mut h, 2.0);
+    run_cmd(&mut h, CommandKind::SetWcsFlip { flip: [true, false, false] });
+    h.run_steps(3);
+    let want = format!("Tip Z {} mm \u{b7} WCS G54 \u{b7} Deepest cut Z {} mm \u{b7} {FIXTURE}", mm(-2.0), mm(-7.0));
+    assert!(has(&h, &want), "a flipped X moves no Z: {want}");
+    run_cmd(&mut h, CommandKind::SetWcsFlip { flip: [false, false, true] });
+    h.run_steps(3);
+    let want = format!("Tip Z not posted (flipped Z or tilted WCS) \u{b7} WCS G54 \u{b7} Deepest cut Z not posted \u{b7} {FIXTURE}");
+    assert!(has(&h, &want), "a flipped Z is named, not guessed: {want}");
+}
+
+#[test]
+fn a_still_frame_builds_nothing_and_each_changed_input_builds_its_own_part() {
+    let mut h = card_with(two_ops(), 0.5);
+    let built = h.state().state.sim_readout_cache.built;
+    h.run_steps(5);
+    assert_eq!(h.state().state.sim_readout_cache.built, built, "a still frame builds neither the depths nor the line");
+    origin_z(&mut h, 3.0);
+    h.run_steps(3);
+    let after = h.state().state.sim_readout_cache.built;
+    assert_eq!((after.0, after.1), (built.0, built.1 + 1), "a work offset change rebuilds the line only");
+    h.state_mut().state.sim_script_cache = Some((h.state().state.doc_version, std::sync::Arc::new(two_ops())));
+    h.run_steps(3);
+    assert_eq!(h.state().state.sim_readout_cache.built.0, after.0 + 1, "a new script builds the depths again");
+}
+
+#[test]
+fn the_fixture_word_is_the_checks_row_and_is_read_again_only_when_the_document_changes() {
+    let mut h = card_with(two_ops(), 0.5);
+    let st = &mut h.state_mut().state;
+    let row = st.check_rows().into_iter().find(|r| r.check == Check::Fixture).map(|r| r.verdict);
+    assert!(row.is_some(), "the Checks tab has a Fixture row");
+    let computed = st.checks_cache.computed();
+    for _ in 0..5 {
+        assert_eq!(st.fixture_verdict(), row, "the word is the row's verdict");
+    }
+    assert_eq!(st.checks_cache.computed(), computed, "asking again computes nothing");
+    st.doc_version += 1;
+    assert_eq!(st.fixture_verdict(), row);
+    assert_eq!(st.checks_cache.computed(), computed + 1, "an edited document reads the rows again, once");
 }

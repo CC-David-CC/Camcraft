@@ -152,19 +152,15 @@ pub(crate) fn speed_text(speed: f64) -> String {
 /// Draw the card in `card` and apply its controls to the playhead.
 /// `sc` is the frame's script. Returns true when Stop was pressed: the shell then leaves the
 /// simulation.
-pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> bool {
+pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::Arc<Script>) -> bool {
     let _s = crate::frame_cost::span("ui/viewport.playback_card");
     let pal = theme::current();
     let starts = cached_op_starts(state);
     let unit = camcraft_app::units::of(&state.world);
     let held = crate::play_precalc::holds_playhead(state);
-    // #6372: the readout's per-script facts and the Checks rows both come
-    // from caches keyed on their inputs; a still frame computes neither.
-    let (facts, rows) = if sc.is_empty() {
-        (std::sync::Arc::default(), Vec::new())
-    } else {
-        (crate::sim_readout::cached_facts(state, sc), state.check_rows())
-    };
+    // #6372: the Fixture verdict is one stored word of the Checks cache; the
+    // rest of the readout is cached in `sim_readout` (nothing is cloned).
+    let fixture = if sc.is_empty() { None } else { state.fixture_verdict() };
     let Some(sim) = state.sim.as_mut() else { return false };
     let m = Measure::of(ui, &pal);
     paint_card(ui, card, &pal);
@@ -224,7 +220,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
         timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
-        readout = crate::sim_readout::line(sc, sim.t, unit, &facts, &rows);
+        readout = crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture);
         sim_place(sc, sim.t, unit)
     } else if sc.truncated {
         // #5741: one message - the strip at the top of the view says it
@@ -237,8 +233,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
         ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());
         if !readout.is_empty() {
             // The whole line is the hover, so a narrow card loses nothing.
-            let hover = readout.clone();
-            ui.add(egui::Label::new(RichText::new(readout).size(pal.font_row).color(pal.text_dim)).truncate()).on_hover_text(hover);
+            let r = ui.add(egui::Label::new(RichText::new(readout.as_str()).size(pal.font_row).color(pal.text_dim)).truncate());
+            r.on_hover_ui(|ui| {
+                ui.label(readout.as_str());
+            });
         }
     });
     stop

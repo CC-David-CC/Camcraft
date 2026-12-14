@@ -1,80 +1,82 @@
 //! The playback readout of #6372: the tip's Z, the work offset the
-//! operation posts in, the deepest cutting Z and the fixture check's
-//! verdict, shown beside the playback place.
+//! operation posts in, the deepest cutting Z of that operation and the
+//! fixture check's verdict, shown beside the playback place.
 //!
-//! One source: the tip Z is `Script::at(t).pos.z` and the deepest cut is a
-//! fold over the same `Script` segments the playhead walks, so the two
-//! numbers cannot disagree. The fixture verdict is the Checks tab's own
-//! row (`State::check_rows`), never a second walk. The per-script facts
-//! (deepest cut, work offset per operation) are computed once per
-//! `doc_version` (crates/ui/AGENTS.md "Frame cost"); a frame only reads.
-//! Display only: no verify check, collision check or post reads this.
+//! One source. The Z numbers are the Z the POSTED program reads: the
+//! script's world Z through `camcraft_app::posting_program_z::program_z`
+//! (the post's own origin law; pinned against real G-code in the app crate),
+//! in the frame of the operation's own setup. The deepest cut is a fold over
+//! the fed segments of that operation in the same `Script` the playhead
+//! walks, so the tip and the deepest cut cannot disagree. A setup frame
+//! that law does not carry (flipped Z, tilted WCS) shows "not posted",
+//! never a guessed number. The fixture verdict is the Checks tab's own row
+//! (`State::fixture_verdict`), never a second walk.
+//!
+//! Frame cost (crates/ui/AGENTS.md): the per-operation world depths are
+//! keyed on the `Script` itself (an `Arc` that a change replaces). The
+//! work offset is read live for the one current operation each frame (a few
+//! lookups, no `doc_version` key), so a work offset moved by any writer is
+//! seen at once. The static part of the line is rebuilt only when one of
+//! its inputs changes. Display only: no verify check, collision check or
+//! post reads this.
 //! Provenance: our own display code; behaviour from Autodesk's public
 //! simulation help (what a playback shows), no vendor material copied.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use camcraft_app::sim::{Readout, Script};
 use camcraft_app::units::Unit;
+use flecs_ecs::prelude::World;
 
-use crate::egui_app::issues_card::checks::{Check, CheckRow};
-use crate::state::State;
+use crate::egui_app::issues_card::checks::Verdict;
 
-/// The facts that belong to one script, not to one frame.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct SimFacts {
-    /// The lowest Z any cutting (fed) move reaches, `None` with no cut.
-    pub deepest_cut_z: Option<f64>,
-    /// The work offset name each operation posts in, by `Script::ops`
-    /// index (`None` when the operation is not found).
-    pub wcs: Vec<Option<String>>,
+/// What the readout keeps between frames.
+#[derive(Default)]
+pub(crate) struct ReadoutCache {
+    /// The script the depths belong to (its identity is the key).
+    script: Weak<Script>,
+    /// The lowest world Z of the fed moves of each operation, by
+    /// `Script::ops` index.
+    deepest: Vec<Option<f64>>,
+    /// The static part of the line and the inputs it was built from.
+    tail: Option<(Tail, String)>,
+    /// How many times the depths and the tail were built (counter tests).
+    #[cfg(test)]
+    pub(crate) built: (usize, usize),
 }
 
-/// The lowest Z of the fed moves of `sc`; a rapid never counts. A
-/// non-finite point is skipped, so the answer is always finite or `None`.
+/// How the deepest cut reads in the program.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Deepest {
+    Z(f64),
+    NoCut,
+    NotPosted,
+}
+
+/// The inputs of the static part of the line.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Tail {
+    pub wcs: Option<String>,
+    pub deepest: Option<Deepest>,
+    pub fixture: Option<Verdict>,
+    pub unit: Unit,
+}
+
+/// The lowest world Z of the fed moves of each operation of `sc`, by
+/// operation index; a rapid never counts and a non-finite point is skipped.
 /// A vertical-plane arc is Z-monotone (`cl::plane` splits it at an
 /// extremum) and a helix is linear in Z, so a move's Z range is its
-/// endpoints'.
+/// endpoints'; a `Script` is built from such paths only.
 #[must_use]
-pub(crate) fn deepest_cut_z(sc: &Script) -> Option<f64> {
-    let mut low: Option<f64> = None;
-    let mut take = |z: f64| {
-        if z.is_finite() {
-            low = Some(low.map_or(z, |l| l.min(z)));
-        }
-    };
+pub(crate) fn deepest_by_op(sc: &Script) -> Vec<Option<f64>> {
+    let mut low: Vec<Option<f64>> = vec![None; sc.ops.len()];
     for s in sc.segs.iter().filter(|s| s.feed.is_some()) {
-        take(s.from.z);
-        take(s.to.z);
+        let Some(slot) = low.get_mut(s.op) else { continue };
+        for z in [s.from.z, s.to.z].into_iter().filter(|z| z.is_finite()) {
+            *slot = Some(slot.map_or(z, |l| l.min(z)));
+        }
     }
     low
-}
-
-fn facts_of(state: &State, sc: &Script) -> SimFacts {
-    use camcraft_app::{model, setup};
-    let wcs = sc
-        .ops
-        .iter()
-        .map(|name| {
-            let e = model::find_by_name(&state.world, name)?;
-            let op = model::operation_of(&state.world, &e)?;
-            Some(setup::wcs_name(&state.world, op.setup.as_deref()))
-        })
-        .collect();
-    SimFacts { deepest_cut_z: deepest_cut_z(sc), wcs }
-}
-
-/// The script's facts: from the cache while `doc_version` is unchanged.
-pub(crate) fn cached_facts(state: &mut State, sc: &Script) -> Arc<SimFacts> {
-    if let Some((v, f)) = &state.sim_facts_cache
-        && *v == state.doc_version
-    {
-        return Arc::clone(f);
-    }
-    let _s = crate::frame_cost::span("ui/sim_readout.facts");
-    let f = Arc::new(facts_of(state, sc));
-    state.sim_facts_cache = Some((state.doc_version, Arc::clone(&f)));
-    f
 }
 
 fn suffix(unit: Unit) -> &'static str {
@@ -88,31 +90,82 @@ fn z_text(z: f64, unit: Unit) -> String {
     format!("{} {}", camcraft_app::units::len(z, unit, 3), suffix(unit))
 }
 
-/// The fixture row as a short phrase, or `None` with no such row.
+/// The tip field: the program Z, "(rapid)" on a rapid, or "not posted".
 #[must_use]
-pub(crate) fn fixture_phrase(rows: &[CheckRow]) -> Option<String> {
-    let r = rows.iter().find(|r| r.check == Check::Fixture)?;
-    Some(format!("Fixture {}", r.verdict.word()))
+pub(crate) fn tip_text(z: Option<f64>, rapid: bool, unit: Unit) -> String {
+    match z {
+        Some(z) => format!("Tip Z {}{}", z_text(z, unit), if rapid { " (rapid)" } else { "" }),
+        None => "Tip Z not posted (flipped Z or tilted WCS)".to_owned(),
+    }
 }
 
-/// The readout line: `Tip Z .. · WCS .. · Deepest cut Z .. · Fixture ..`.
-/// A rapid says so in the tip field, so a move that is not a cut is never
-/// read as one.
+/// The static part of the line, after the tip field.
 #[must_use]
-pub(crate) fn line(sc: &Script, t: f64, unit: Unit, facts: &SimFacts, rows: &[CheckRow]) -> String {
-    let f = sc.at(t);
+pub(crate) fn tail_text(t: &Tail) -> String {
     let mut parts = Vec::new();
-    let rapid = if matches!(f.readout, Readout::Rapid) { " (rapid)" } else { "" };
-    parts.push(format!("Tip Z {}{rapid}", z_text(f.pos.z, unit)));
-    if let Some(w) = f.op.and_then(|i| facts.wcs.get(i)).and_then(|w| w.as_deref()) {
+    if let Some(w) = &t.wcs {
         parts.push(format!("WCS {w}"));
     }
-    parts.push(match facts.deepest_cut_z {
-        Some(z) => format!("Deepest cut Z {}", z_text(z, unit)),
-        None => "Deepest cut Z none".to_owned(),
-    });
-    if let Some(p) = fixture_phrase(rows) {
-        parts.push(p);
+    match t.deepest {
+        Some(Deepest::Z(z)) => parts.push(format!("Deepest cut Z {}", z_text(z, t.unit))),
+        Some(Deepest::NoCut) => parts.push("Deepest cut Z none".to_owned()),
+        Some(Deepest::NotPosted) => parts.push("Deepest cut Z not posted".to_owned()),
+        None => {}
     }
-    parts.join(" \u{b7} ")
+    if let Some(v) = t.fixture {
+        parts.push(format!("Fixture {}", v.word()));
+    }
+    parts.iter().fold(String::new(), |acc, p| if acc.is_empty() { p.clone() } else { format!("{acc} \u{b7} {p}") })
+}
+
+/// The setup an operation of the script belongs to, `None` for an
+/// operation the document no longer has.
+fn setup_of(world: &World, name: &str) -> Option<Option<String>> {
+    let e = camcraft_app::model::find_by_name(world, name)?;
+    camcraft_app::model::operation_of(world, &e).map(|op| op.setup)
+}
+
+/// The readout line at time `t`: `Tip Z .. [(rapid)] · WCS .. · Deepest cut
+/// Z .. · Fixture ..`. `fixture` is the Checks row's verdict.
+pub(crate) fn line(cache: &mut ReadoutCache, world: &World, sc: &Arc<Script>, t: f64, unit: Unit, fixture: Option<Verdict>) -> String {
+    use camcraft_app::posting_program_z::program_z;
+    if cache.script.as_ptr() != Arc::as_ptr(sc) {
+        let _s = crate::frame_cost::span("ui/sim_readout.depths");
+        cache.script = Arc::downgrade(sc);
+        cache.deepest = deepest_by_op(sc);
+        cache.tail = None;
+        #[cfg(test)]
+        {
+            cache.built.0 += 1;
+        }
+    }
+    let f = sc.at(t);
+    let idx = f.op.filter(|i| *i < sc.ops.len());
+    // The operation's own setup; the active one before the first move.
+    let setup = match idx {
+        Some(i) => setup_of(world, &sc.ops[i]),
+        None => Some(None),
+    };
+    let to_program = |z: f64| setup.as_ref().and_then(|s| program_z(world, s.as_deref(), z));
+    let rapid = matches!(f.readout, Readout::Rapid);
+    let tip = tip_text(to_program(f.pos.z), rapid, unit);
+    let wcs = setup.as_ref().filter(|_| idx.is_some()).map(|s| camcraft_app::setup::wcs_name(world, s.as_deref()));
+    let deepest = idx.map(|i| match cache.deepest.get(i).copied().flatten() {
+        None => Deepest::NoCut,
+        Some(z) => to_program(z).map_or(Deepest::NotPosted, Deepest::Z),
+    });
+    let key = Tail { wcs, deepest, fixture, unit };
+    if cache.tail.as_ref().map(|(k, _)| k) != Some(&key) {
+        let _s = crate::frame_cost::span("ui/sim_readout.tail");
+        let text = tail_text(&key);
+        cache.tail = Some((key, text));
+        #[cfg(test)]
+        {
+            cache.built.1 += 1;
+        }
+    }
+    match cache.tail.as_ref().map(|(_, s)| s.as_str()).filter(|s| !s.is_empty()) {
+        Some(rest) => format!("{tip} \u{b7} {rest}"),
+        None => tip,
+    }
 }

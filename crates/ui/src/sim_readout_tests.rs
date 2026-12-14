@@ -1,16 +1,19 @@
-//! #6372: the playback readout (tip Z, work offset, deepest cut, fixture
-//! verdict). Every assertion reads the whole text, so a value in the wrong
-//! place goes red.
+//! #6372: the pure parts of the playback readout (depth per operation, the
+//! text of each field). Every assertion reads the whole text or the whole
+//! vector, so a value in the wrong place goes red. The world-backed
+//! readout is tested in `egui_app/tests/playback_card/readout.rs`.
 //! Provenance: our own tests over our own readout.
 
+use camcraft_app::cl::{ArcMove, ArcPlane};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
 use camcraft_app::sim::{Script, Seg};
 use camcraft_app::units::Unit;
 
-use crate::egui_app::issues_card::checks::{Check, CheckRow, Verdict};
-use crate::sim_readout::{SimFacts, deepest_cut_z, fixture_phrase, line};
+use crate::egui_app::issues_card::checks::Verdict;
+use crate::sim_readout::{Deepest, Tail, deepest_by_op, tail_text, tip_text};
 
-fn seg(from: [f64; 3], to: [f64; 3], feed: Option<f64>) -> Seg {
+fn seg(op: usize, from: [f64; 3], to: [f64; 3], feed: Option<f64>) -> Seg {
     Seg {
         from: Point3::new(from[0], from[1], from[2]),
         to: Point3::new(to[0], to[1], to[2]),
@@ -18,7 +21,7 @@ fn seg(from: [f64; 3], to: [f64; 3], feed: Option<f64>) -> Seg {
         secs: 1.0,
         dwell: 0.0,
         feed,
-        op: 0,
+        op,
         abc: ([0.0; 3], [0.0; 3]),
         pl: 1.0,
         rl: 0.0,
@@ -27,74 +30,71 @@ fn seg(from: [f64; 3], to: [f64; 3], feed: Option<f64>) -> Seg {
     }
 }
 
-/// A rapid to Z-10 (not a cut), a cut to Z-3, a cut on down to Z-5.
-fn script() -> Script {
-    let mut sc = Script { ops: vec!["Pocket1".into()], ..Default::default() };
-    sc.segs.push(seg([0.0, 0.0, 5.0], [0.0, 0.0, -10.0], None));
-    sc.segs.push(seg([0.0, 0.0, 5.0], [0.0, 0.0, -3.0], Some(300.0)));
-    sc.segs.push(seg([0.0, 0.0, -3.0], [0.0, 0.0, -5.0], Some(300.0)));
-    sc.cum = vec![1.0, 2.0, 3.0];
-    sc.total = 3.0;
+fn script(ops: usize, segs: Vec<Seg>) -> Script {
+    let mut sc = Script { ops: (0..ops).map(|i| format!("Op{i}")).collect(), ..Default::default() };
+    sc.segs = segs;
     sc
 }
 
-fn facts() -> SimFacts {
-    SimFacts { deepest_cut_z: deepest_cut_z(&script()), wcs: vec![Some("G55".into())] }
-}
-
-fn row(check: Check, verdict: Verdict) -> CheckRow {
-    CheckRow { check, verdict, cause: String::new() }
+#[test]
+fn each_operation_keeps_its_own_lowest_fed_z_and_a_rapid_never_counts() {
+    let sc = script(
+        3,
+        vec![
+            seg(0, [0.0, 0.0, 5.0], [0.0, 0.0, -10.0], None),
+            seg(0, [0.0, 0.0, 5.0], [0.0, 0.0, -3.0], Some(300.0)),
+            seg(0, [0.0, 0.0, -3.0], [0.0, 0.0, -5.0], Some(300.0)),
+            seg(1, [0.0, 0.0, 9.0], [0.0, 0.0, -1.0], Some(300.0)),
+            seg(2, [0.0, 0.0, 0.0], [0.0, 0.0, -20.0], None),
+        ],
+    );
+    assert_eq!(deepest_by_op(&sc), vec![Some(-5.0), Some(-1.0), None], "op 2 only rapids: no cut");
 }
 
 #[test]
-fn the_deepest_cut_ignores_a_rapid_and_reads_the_lowest_fed_move() {
-    assert_eq!(deepest_cut_z(&script()), Some(-5.0), "the rapid's -10 is not a cut");
-    let mut rapid_only = Script::default();
-    rapid_only.segs.push(seg([0.0; 3], [0.0, 0.0, -9.0], None));
-    assert_eq!(deepest_cut_z(&rapid_only), None, "no cut, no depth");
-    let mut nan = Script::default();
-    nan.segs.push(seg([0.0; 3], [0.0, 0.0, f64::NAN], Some(1.0)));
-    assert_eq!(deepest_cut_z(&nan), Some(0.0), "a non-finite point is skipped");
+fn a_move_of_another_operation_index_is_ignored_not_misfiled() {
+    let sc = script(1, vec![seg(0, [0.0; 3], [0.0, 0.0, -2.0], Some(1.0)), seg(7, [0.0; 3], [0.0, 0.0, -9.0], Some(1.0))]);
+    assert_eq!(deepest_by_op(&sc), vec![Some(-2.0)], "a seg that names no operation of the script is skipped");
 }
 
 #[test]
-fn the_tip_z_and_the_deepest_cut_read_one_script() {
-    let sc = script();
-    // At the end of the last cut the tip is at the deepest Z: the same
-    // number, from the same segments.
-    let l = line(&sc, 3.0, Unit::Millimeters, &facts(), &[]);
-    assert_eq!(l, "Tip Z -5.000 mm \u{b7} WCS G55 \u{b7} Deepest cut Z -5.000 mm");
-    // Mid second cut: the tip is above the deepest cut.
-    let m = line(&sc, 1.5, Unit::Millimeters, &facts(), &[]);
-    assert_eq!(m, "Tip Z 1.000 mm \u{b7} WCS G55 \u{b7} Deepest cut Z -5.000 mm");
+fn a_non_finite_point_is_skipped_and_never_the_depth() {
+    let nan = f64::NAN;
+    let all_nan = script(1, vec![seg(0, [0.0, 0.0, nan], [0.0, 0.0, nan], Some(1.0))]);
+    assert_eq!(deepest_by_op(&all_nan), vec![None], "only non-finite points: no depth, not NaN");
+    let low = script(1, vec![seg(0, [0.0, 0.0, f64::NEG_INFINITY], [0.0, 0.0, -4.0], Some(1.0))]);
+    assert_eq!(deepest_by_op(&low), vec![Some(-4.0)], "-inf is not a depth");
+    let from_nan = script(1, vec![seg(0, [0.0, 0.0, nan], [0.0, 0.0, -4.0], Some(1.0))]);
+    assert_eq!(deepest_by_op(&from_nan), vec![Some(-4.0)]);
 }
 
 #[test]
-fn a_rapid_is_named_and_a_cut_is_not() {
-    let sc = script();
-    let r = line(&sc, 0.5, Unit::Millimeters, &facts(), &[]);
-    assert_eq!(r, "Tip Z -2.500 mm (rapid) \u{b7} WCS G55 \u{b7} Deepest cut Z -5.000 mm");
-    let c = line(&sc, 1.5, Unit::Millimeters, &facts(), &[]);
-    assert!(!c.contains("(rapid)"), "{c}");
+fn a_helix_and_a_vertical_arc_read_their_endpoint_low() {
+    let mut helix = seg(0, [10.0, 0.0, 2.0], [0.0, 10.0, -3.0], Some(1.0));
+    helix.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
+    let mut vertical = seg(1, [10.0, 0.0, 0.0], [0.0, 0.0, -4.0], Some(1.0));
+    vertical.arc = Some(ArcMove { center: Point2::new(-4.0, 0.0), ccw: false, plane: ArcPlane::Xz });
+    assert_eq!(deepest_by_op(&script(2, vec![helix, vertical])), vec![Some(-3.0), Some(-4.0)]);
 }
 
 #[test]
-fn the_readout_rides_the_unit_lens_and_says_when_nothing_cuts() {
-    let sc = script();
-    let i = line(&sc, 3.0, Unit::Inches, &facts(), &[]);
-    assert!(i.starts_with("Tip Z -0.19685 in") && i.contains("Deepest cut Z -0.19685 in"), "{i}");
-    let none = SimFacts { deepest_cut_z: None, wcs: vec![None] };
-    let n = line(&sc, 3.0, Unit::Millimeters, &none, &[]);
-    assert_eq!(n, "Tip Z -5.000 mm \u{b7} Deepest cut Z none", "no WCS is left out, not guessed");
+fn the_tip_field_names_a_rapid_and_refuses_a_frame_it_cannot_state() {
+    assert_eq!(tip_text(Some(-2.5), true, Unit::Millimeters), "Tip Z -2.500 mm (rapid)");
+    assert_eq!(tip_text(Some(1.0), false, Unit::Millimeters), "Tip Z 1.000 mm");
+    assert_eq!(tip_text(Some(-5.0), false, Unit::Inches), "Tip Z -0.19685 in");
+    assert_eq!(tip_text(None, false, Unit::Millimeters), "Tip Z not posted (flipped Z or tilted WCS)");
 }
 
 #[test]
-fn the_fixture_verdict_is_the_fixture_row_and_no_other() {
-    let rows = [row(Check::Collision, Verdict::Failed), row(Check::Travel, Verdict::DidNotRun), row(Check::Fixture, Verdict::Passed)];
-    assert_eq!(fixture_phrase(&rows).as_deref(), Some("Fixture passed"));
-    let rows = [row(Check::Collision, Verdict::Passed), row(Check::Fixture, Verdict::DidNotRun)];
-    assert_eq!(fixture_phrase(&rows).as_deref(), Some("Fixture did not run"));
-    assert_eq!(fixture_phrase(&[row(Check::Collision, Verdict::Failed)]), None);
-    let l = line(&script(), 3.0, Unit::Millimeters, &facts(), &rows);
-    assert!(l.ends_with("Deepest cut Z -5.000 mm \u{b7} Fixture did not run"), "{l}");
+fn the_tail_states_each_field_in_order_and_leaves_out_what_it_does_not_know() {
+    let full = Tail { wcs: Some("G55".into()), deepest: Some(Deepest::Z(-15.0)), fixture: Some(Verdict::DidNotRun), unit: Unit::Millimeters };
+    assert_eq!(tail_text(&full), "WCS G55 \u{b7} Deepest cut Z -15.000 mm \u{b7} Fixture did not run");
+    let none = Tail { deepest: Some(Deepest::NoCut), fixture: Some(Verdict::Passed), ..full.clone() };
+    assert_eq!(tail_text(&none), "WCS G55 \u{b7} Deepest cut Z none \u{b7} Fixture passed");
+    let unposted = Tail { deepest: Some(Deepest::NotPosted), fixture: Some(Verdict::Failed), ..full.clone() };
+    assert_eq!(tail_text(&unposted), "WCS G55 \u{b7} Deepest cut Z not posted \u{b7} Fixture failed");
+    let bare = Tail { wcs: None, deepest: None, fixture: None, unit: Unit::Millimeters };
+    assert_eq!(tail_text(&bare), "", "before the first move there is nothing to add");
+    let inch = Tail { unit: Unit::Inches, ..full };
+    assert!(inch.deepest == Some(Deepest::Z(-15.0)) && tail_text(&inch).contains("Deepest cut Z -0.59055 in"), "{}", tail_text(&inch));
 }
