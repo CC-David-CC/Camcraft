@@ -7,7 +7,6 @@ impl State {
         if self.undo_selection_click() {
             return;
         }
-        self.selection_undo = None;
         *self.status = match self.history.try_undo(&self.world) {
             Ok(true) => {
                 self.doc_version += 1;
@@ -20,7 +19,6 @@ impl State {
     }
 
     pub(crate) fn apply_redo(&mut self) {
-        self.selection_undo = None;
         *self.status = if self.history.redo(&self.world) {
             self.doc_version += 1;
             self.clear_pick_highlight();

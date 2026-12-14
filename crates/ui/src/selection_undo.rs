@@ -10,10 +10,13 @@ use camcraft_app::model;
 
 use crate::state::State;
 
-/// The selection before a Models click, and the newest history step then.
+/// The selection before a Models click, the selection that the click set,
+/// the open operation and the newest history step then.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SelectionUndo {
     prev: Option<String>,
+    set: Option<String>,
+    op: String,
     top: Option<u64>,
 }
 
@@ -27,17 +30,24 @@ impl State {
         }
         let prev = model::selected_names(&self.world).into_iter().next();
         if prev.as_deref() != next {
-            self.selection_undo = Some(SelectionUndo { prev, top: self.history.top_id() });
+            self.selection_undo = Some(SelectionUndo {
+                prev,
+                set: next.map(str::to_owned),
+                op: self.op_ui.name.clone(),
+                top: self.history.top_id(),
+            });
         }
     }
 
-    /// Undo the last Models click, when no history step came after it.
-    /// `true` when it did; the history is not touched then.
+    /// Undo the last Models click, when no history step came after it, the
+    /// same operation is open and the selection is still the click's. `true`
+    /// when it did; the history is not touched then. Else the memory drops.
     pub(crate) fn undo_selection_click(&mut self) -> bool {
         let Some(mem) = self.selection_undo.take() else {
             return false;
         };
-        if self.op_ui.name.is_empty() || mem.top != self.history.top_id() {
+        let now = model::selected_names(&self.world).into_iter().next();
+        if self.op_ui.name != mem.op || mem.top != self.history.top_id() || now != mem.set {
             return false;
         }
         History::execute_ephemeral(&self.world, SelectEntity::new(&self.world, mem.prev.as_deref()));
