@@ -24,6 +24,8 @@
 
 use std::sync::{Arc, Weak};
 
+use camcraft_app::cl::{ArcMove, ArcPlane};
+use camcraft_app::geometry::Point3;
 use camcraft_app::sim::{Readout, Script};
 use camcraft_app::units::Unit;
 use flecs_ecs::prelude::World;
@@ -35,44 +37,59 @@ use crate::egui_app::issues_card::checks::Verdict;
 pub(crate) struct ReadoutCache {
     /// The script the depths belong to (its identity is the key).
     script: Weak<Script>,
-    /// The lowest world Z of the fed moves of each operation, by
-    /// `Script::ops` index.
-    deepest: Vec<Option<f64>>,
-    /// The static part of the line and the inputs it was built from.
-    tail: Option<(Tail, String)>,
-    /// How many times the depths and the tail were built (counter tests).
-    #[cfg(test)]
-    pub(crate) built: (usize, usize),
-}
+    /// Samples along a vertical arc before the extremum is refined.
+const ARC_SAMPLES: usize = 720;
 
-/// How the deepest cut reads in the program.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Deepest {
-    Z(f64),
-    NoCut,
-    NotPosted,
-}
-
-/// The inputs of the static part of the line.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Tail {
-    pub wcs: Option<String>,
-    pub deepest: Option<Deepest>,
-    pub fixture: Option<Verdict>,
-    pub unit: Unit,
+/// The lowest Z an arc move reaches inside its sweep, `None` when it has no
+/// interior low to add. An XY arc is a helix, linear in Z, so its endpoints
+/// are its range. A vertical (XZ or YZ) arc can dip below both ends, so its
+/// points come from the very geometry the simulation draws
+/// (`ArcMove::point_at`): sampled, then the lowest sample's neighbourhood
+/// is refined. A degenerate vertical arc whose ends meet is a full circle:
+/// the lowest point is the circle's, a conservative reading (the sweep law
+/// has no sweep for it, so the simulation draws a point).
+fn arc_low(arc: &ArcMove, from: Point3, to: Point3) -> Option<f64> {
+    if arc.plane.is_xy() {
+        return None;
+    }
+    let at = |f: f64| arc.point_at(from, to, f).map(|p| p.z).filter(|z| z.is_finite());
+    let samples: Vec<Option<f64>> = (0..=ARC_SAMPLES).map(|i| at(i as f64 / ARC_SAMPLES as f64)).collect();
+    if samples.iter().all(Option::is_none) {
+        let meet = (from.x - to.x).abs().max((from.y - to.y).abs()).max((from.z - to.z).abs()) < 1e-9;
+        let (cu, cv) = arc.plane.center_uv(arc.center);
+        let (u, v, _) = arc.plane.uvw(from);
+        let r = (u - cu).hypot(v - cv);
+        // Z is `u` in the XZ plane and `v` in the YZ plane (`ArcPlane::uvw`).
+        let centre_z = if matches!(arc.plane, ArcPlane::Xz) { cu } else { cv };
+        return (meet && r.is_finite()).then_some(centre_z - r).filter(|z| z.is_finite());
+    }
+    let (k, mut low) = samples.iter().enumerate().filter_map(|(i, z)| z.map(|z| (i, z))).fold((0, f64::INFINITY), |m, (i, z)| if z < m.1 { (i, z) } else { m });
+    let step = 1.0 / ARC_SAMPLES as f64;
+    let (mut lo, mut hi) = ((k as f64 * step - step).max(0.0), (k as f64 * step + step).min(1.0));
+    for _ in 0..60 {
+        let (m1, m2) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+        match (at(m1), at(m2)) {
+            (Some(z1), Some(z2)) => {
+                low = low.min(z1).min(z2);
+                if z1 < z2 { hi = m2 } else { lo = m1 }
+            }
+            _ => break,
+        }
+    }
+    Some(low)
 }
 
 /// The lowest world Z of the fed moves of each operation of `sc`, by
 /// operation index; a rapid never counts and a non-finite point is skipped.
-/// A vertical-plane arc is Z-monotone (`cl::plane` splits it at an
-/// extremum) and a helix is linear in Z, so a move's Z range is its
-/// endpoints'; a `Script` is built from such paths only.
+/// A move's range is its endpoints' and, for a vertical arc, its interior
+/// low (`arc_low`).
 #[must_use]
 pub(crate) fn deepest_by_op(sc: &Script) -> Vec<Option<f64>> {
     let mut low: Vec<Option<f64>> = vec![None; sc.ops.len()];
     for s in sc.segs.iter().filter(|s| s.feed.is_some()) {
         let Some(slot) = low.get_mut(s.op) else { continue };
-        for z in [s.from.z, s.to.z].into_iter().filter(|z| z.is_finite()) {
+        let inner = s.arc.as_ref().and_then(|a| arc_low(a, s.from, s.to));
+        for z in [Some(s.from.z), Some(s.to.z), inner].into_iter().flatten().filter(|z| z.is_finite()) {
             *slot = Some(slot.map_or(z, |l| l.min(z)));
         }
     }

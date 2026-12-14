@@ -68,13 +68,47 @@ fn a_non_finite_point_is_skipped_and_never_the_depth() {
     assert_eq!(deepest_by_op(&from_nan), vec![Some(-4.0)]);
 }
 
+fn arc_seg(plane: ArcPlane, from: [f64; 3], to: [f64; 3], centre: [f64; 2], ccw: bool) -> Seg {
+    let mut s = seg(0, from, to, Some(1.0));
+    s.arc = Some(ArcMove { center: Point2::new(centre[0], centre[1]), ccw, plane });
+    s
+}
+
+fn low_of(s: Seg) -> f64 {
+    deepest_by_op(&script(1, vec![s]))[0].expect("a fed arc has a depth")
+}
+
 #[test]
-fn a_helix_and_a_vertical_arc_read_their_endpoint_low() {
-    let mut helix = seg(0, [10.0, 0.0, 2.0], [0.0, 10.0, -3.0], Some(1.0));
-    helix.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
-    let mut vertical = seg(1, [10.0, 0.0, 0.0], [0.0, 0.0, -4.0], Some(1.0));
-    vertical.arc = Some(ArcMove { center: Point2::new(-4.0, 0.0), ccw: false, plane: ArcPlane::Xz });
-    assert_eq!(deepest_by_op(&script(2, vec![helix, vertical])), vec![Some(-3.0), Some(-4.0)]);
+fn a_helix_is_linear_in_z_so_its_endpoints_are_its_range() {
+    let helix = arc_seg(ArcPlane::Xy, [10.0, 0.0, 2.0], [0.0, 10.0, -3.0], [0.0, 0.0], true);
+    assert_eq!(low_of(helix), -3.0);
+}
+
+#[test]
+fn a_vertical_arc_that_dips_below_both_ends_reports_its_interior_low() {
+    // The reviewer's case: XZ arc (1,0,0) to (-1,0,0) about (X0, Z0), ccw,
+    // reaches Z -1 at its midpoint; both ends are at Z 0.
+    let xz = arc_seg(ArcPlane::Xz, [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0], true);
+    assert!((low_of(xz) + 1.0).abs() < 1e-9, "XZ");
+    // The same in YZ (clockwise from +Y to -Y goes through the bottom).
+    let yz = arc_seg(ArcPlane::Yz, [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0], false);
+    assert!((low_of(yz) + 1.0).abs() < 1e-9, "YZ");
+    let over = arc_seg(ArcPlane::Xz, [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0], false);
+    assert_eq!(low_of(over), 0.0, "an arc over the top has its ends as its low");
+    // A dip that is not at a sample point: centre at Z 0.3, radius 2.5 about X 0.
+    let odd = arc_seg(ArcPlane::Xz, [2.0, 0.0, 1.8], [-2.0, 0.0, 1.8], [0.0, 0.3], true);
+    assert!((low_of(odd) - (0.3 - 2.5)).abs() < 1e-9, "the exact low, not the nearest sample");
+}
+
+#[test]
+fn a_full_vertical_circle_reports_the_bottom_of_the_circle() {
+    let circle = arc_seg(ArcPlane::Xz, [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0], true);
+    assert!((low_of(circle) + 1.0).abs() < 1e-9, "XZ circle");
+    let yz = arc_seg(ArcPlane::Yz, [0.0, 0.0, 2.0], [0.0, 0.0, 2.0], [0.0, 5.0], false);
+    assert!((low_of(yz) - 2.0).abs() < 1e-9, "YZ circle about (Y0, Z5) radius 3 reaches Z 2");
+    // A zero-radius "circle" (ends on the centre) has no depth below its point.
+    let point = arc_seg(ArcPlane::Xz, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0], true);
+    assert_eq!(low_of(point), 0.0);
 }
 
 #[test]
