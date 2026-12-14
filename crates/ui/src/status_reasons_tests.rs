@@ -146,3 +146,46 @@ fn the_same_area_working_again_removes_its_row() {
     state.remember_setup("Wide");
     assert!(row_of(&state, "Panel setup").is_none(), "a write without a store has nothing to fail");
 }
+
+fn asset(rel: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets").join(rel)).expect("a shipped asset")
+}
+
+fn pick(purpose: crate::file_pick::PickFor, name: &str, bytes: Vec<u8>) -> CommandKind {
+    CommandKind::OpenPicked(crate::file_pick::PickedFile { purpose, name: name.into(), bytes: Ok(bytes) })
+}
+
+/// Each area that has no pin of its own: a failure, then the same area
+/// working again, and its row is gone (a table of the areas that a State
+/// alone can reach: the others need a window).
+#[test]
+fn each_area_clears_its_row_when_it_works_again() {
+    use crate::file_pick::PickFor;
+    let mut state = State::new();
+    // Machine file: a bad file, then a good one.
+    run(&mut state, pick(PickFor::Machine, "bad-6300.mch", b"[]".to_vec()));
+    assert!(state.area_reason_off_bar("Machine file"), "{}", *state.status);
+    run(&mut state, pick(PickFor::Machine, "good-6300.mch", asset("machines/tormach-770mx.mch")));
+    assert!(row_of(&state, "Machine file").is_none(), "Machine file: {}", *state.status);
+    // Post file.
+    run(&mut state, pick(PickFor::Post, "bad-6300.cps", b"throw 1;".to_vec()));
+    assert!(state.area_reason_off_bar("Post file"), "{}", *state.status);
+    run(&mut state, pick(PickFor::Post, "good-6300.cps", asset("posts/grbl.cps")));
+    assert!(row_of(&state, "Post file").is_none(), "Post file: {}", *state.status);
+    // Drop of setup files: a refused one, then a clean set.
+    state.add_setup_files(vec![("bad2-6300.cps".into(), Ok(b"throw 1;".to_vec()))]);
+    assert!(state.area_reason_off_bar("Drop"), "{}", *state.status);
+    state.add_setup_files(vec![("good2-6300.cps".into(), Ok(asset("posts/grbl.cps")))]);
+    assert!(row_of(&state, "Drop").is_none(), "Drop: {}", *state.status);
+    // Delete: a model that is gone, then one that goes.
+    state.fail("Delete", "delete failed", "no such entity");
+    let cube = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/cube.stl");
+    run(&mut state, CommandKind::ImportFile(cube));
+    while state.import_in_progress() {
+        state.drain_actions();
+        std::thread::yield_now();
+    }
+    run(&mut state, CommandKind::Select(Some("cube".into())));
+    run(&mut state, CommandKind::DeleteSelected);
+    assert!(row_of(&state, "Delete").is_none(), "Delete: {}", *state.status);
+}
