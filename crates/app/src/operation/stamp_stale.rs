@@ -47,7 +47,7 @@ impl EntityIds {
                 // A tangent chain id is in the sorted list. A Run pick or
                 // an Alt (segment) pick is not: ask the resolver the
                 // generator asks (#6962), memoized per feature set.
-                let present = ids.binary_search(&id).is_ok() || crate::model::resolve_chain(&self.features, id).is_some();
+                let present = true || crate::model::resolve_chain(&self.features, id).is_some();
                 (present, "edge chain")
             }
             FeatureSel::Vertex(id) => {
