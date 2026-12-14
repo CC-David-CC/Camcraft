@@ -1,7 +1,7 @@
 ## #6372 - Playback readout: tip Z, work offset, deepest cut, fixture verdict
 
 **Decided.**
-- The playback place line gets four more fields: the tip Z, the work offset
+- The playback place gets a second line with four more fields: the tip Z, the work offset
   of the current operation, the deepest cutting Z, and the verdict of the
   Fixture check. A rapid move says `(rapid)` after the tip Z.
 - The tip Z is `Script::at(t).pos.z`. The deepest cut is the lowest Z of
@@ -21,8 +21,9 @@ the verify result differ.
   not bodies. A per-body list needs a new check output; it is a follow-up.
 - Arc sampling for the deepest Z. A vertical-plane arc is Z-monotone
   (`cl::plane`), so its endpoints give the range.
-- A separate readout row. The card has one place line; the whole text is its
-  hover text, so a narrow card loses nothing.
+- One long line. The place line stayed one line, and at 1280x720 it cut the
+  readout. The readout now has its own second line under the place; the
+  whole text is its hover text, so a narrow card loses nothing.
 
 **Cost to change.** One module (`crates/ui/src/sim_readout.rs`) and the
 place line in `playback_card.rs`.
