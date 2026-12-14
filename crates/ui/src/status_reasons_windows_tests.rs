@@ -29,6 +29,12 @@ fn library_dir(tag: &str) -> std::path::PathBuf {
     dir
 }
 
+fn insert(state: &mut State, rpy_deg: [f64; 3]) {
+    let k = CommandKind::InsertFixtureFromLibrary { entry: "Missing".into(), setup: None, pos: [0.0; 3], rpy_deg };
+    state.pending.push_back(k);
+    state.drain_actions();
+}
+
 fn insert_error(state: &State) -> Option<String> {
     match state.fixture_lib.as_ref() {
         Some(FixtureLibDialog::Insert(d)) => d.error.clone(),
@@ -63,7 +69,7 @@ fn a_refused_fixture_insert_is_a_word_in_the_dialog_and_a_row_in_the_card() {
     let mut state = State::new();
     state.fixture_lib_dir = Some(dir);
     state.open_fixture_library_insert("Setup1".into());
-    state.insert_fixture_from_library("Missing", None, [0.0; 3], [0.0; 3]);
+    insert(&mut state, [0.0; 3]);
     let page = insert_error(&state).expect("the dialog says a word");
     let reason = stored(&state, "Fixture library");
     assert!(reason.contains("Missing"), "{reason}");
@@ -71,7 +77,7 @@ fn a_refused_fixture_insert_is_a_word_in_the_dialog_and_a_row_in_the_card() {
     assert!(!state.status.contains("Missing"), "{}", *state.status);
     assert!(row_of(&state, "Fixture library").is_some());
     // The non-finite angle arm.
-    state.insert_fixture_from_library("Missing", None, [0.0; 3], [f64::NAN, 0.0, 0.0]);
+    insert(&mut state, [f64::NAN, 0.0, 0.0]);
     assert!(stored(&state, "Fixture library").contains("finite"));
     assert!(!state.status.contains("finite"), "{}", *state.status);
 }
@@ -117,8 +123,8 @@ fn a_failed_settings_write_is_a_word_in_the_window_and_a_row_in_the_card() {
     std::fs::write(&blocker, b"not a folder").expect("write the blocker");
     let mut state = State::new();
     state.load_prefs_from(blocker.join("prefs.json"));
-    state.prefs_hold.on = true;
-    state.prefs_hold.prefs.store(true, std::sync::atomic::Ordering::Relaxed);
+    state.hold_prefs();
+    state.persist_prefs();
     let result = state.write_held_prefs(true);
     let window = result.expect_err("the write is refused");
     let reason = stored(&state, "Settings write");
@@ -128,7 +134,7 @@ fn a_failed_settings_write_is_a_word_in_the_window_and_a_row_in_the_card() {
     assert!(row_of(&state, "Settings write").is_some());
     // The write lands: the row goes.
     state.prefs_store = Some(dir.join("good-prefs.json"));
-    state.prefs_hold.prefs.store(true, std::sync::atomic::Ordering::Relaxed);
+    state.persist_prefs();
     assert!(state.write_held_prefs(true).is_ok());
     assert!(row_of(&state, "Settings write").is_none());
 }
