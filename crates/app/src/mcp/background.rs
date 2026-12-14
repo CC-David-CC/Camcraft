@@ -164,7 +164,7 @@ impl Server {
                     continue;
                 }
             };
-            run.read = GenRead::At(staged.inputs_stamp());
+            run.read = staged.read();
             run.current = name;
             let Some(bg) = self.bg.as_mut() else {
                 return Some(answer(&run.id, tool_err("generate: the session has no background lane")));
