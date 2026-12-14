@@ -22,8 +22,7 @@ fn expected(h: &mut Harness<'static, ShellUi>) -> String {
     let wcs = camcraft_app::setup::wcs_name(&st.world, setup.as_deref());
     let fixture = st.check_rows().into_iter().find(|r| r.check == Check::Fixture).expect("a fixture row");
     format!(
-        "{} \u{b7} Tip Z {} mm \u{b7} WCS {wcs} \u{b7} Deepest cut Z {} mm \u{b7} Fixture check {}",
-        crate::egui_app::shell::sim_place(&sc, 0.0, Unit::Millimeters),
+        "Tip Z {} mm \u{b7} WCS {wcs} \u{b7} Deepest cut Z {} mm \u{b7} Fixture check {}",
         z(f.pos.z),
         z(deepest),
         fixture.verdict.word(),
@@ -34,7 +33,9 @@ fn expected(h: &mut Harness<'static, ShellUi>) -> String {
 fn the_card_states_tip_z_wcs_deepest_cut_and_the_fixture_verdict() {
     let mut h = card_at(1400.0);
     let text = expected(&mut h);
-    assert!(h.query_by_label(&text).is_some(), "the place line reads: {text}");
+    assert!(h.query_by_label(&text).is_some(), "the readout line reads: {text}");
+    // The place keeps its own line: the op and the verb, nothing else.
+    assert!(h.query_by_label("Contour1 \u{b7} STANDBY").is_some(), "the place line is unchanged");
 }
 
 #[test]

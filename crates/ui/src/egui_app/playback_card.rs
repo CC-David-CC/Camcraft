@@ -96,7 +96,7 @@ struct Measure {
 impl Measure {
     fn of(ui: &Ui, pal: &Tokens) -> Self {
         let line = |size: f32| ui.painter().layout_no_wrap("Ag".to_owned(), FontId::proportional(size), pal.text).size().y;
-        Self { pad: pal.window_margin, place_h: line(pal.font_row), names_h: line(pal.font_caption), bar_h: pal.control_height * BAR_SHARE }
+        Self { pad: pal.window_margin, place_h: 2.0 * line(pal.font_row), names_h: line(pal.font_caption), bar_h: pal.control_height * BAR_SHARE }
     }
 
     /// The room over the bar (the playhead's knob) and under it.
@@ -218,12 +218,14 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
     let place = Rect::from_min_size(pos2(middle.left(), top), vec2(middle.width().max(0.0), m.place_h));
     let bar = Rect::from_min_size(pos2(middle.left(), place.bottom() + over), vec2(middle.width().max(0.0), m.bar_h));
     let names = Rect::from_min_size(pos2(middle.left(), bar.bottom() + under), vec2(middle.width().max(0.0), m.names_h));
+    // #6372: the second line of the place: tip Z, work offset, deepest cut and fixture verdict.
+    let mut readout = String::new();
     let text = if total > 0.0 && !parts.bar {
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
         timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
-        let line = crate::sim_readout::line(sc, sim.t, unit, &facts, &rows);
-        format!("{} \u{b7} {line}", sim_place(sc, sim.t, unit))
+        readout = crate::sim_readout::line(sc, sim.t, unit, &facts, &rows);
+        sim_place(sc, sim.t, unit)
     } else if sc.truncated {
         // #5741: one message - the strip at the top of the view says it
         // on its own line (`play_precalc::TRUNCATED_NOTE`).
@@ -231,10 +233,13 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
     } else {
         "nothing to run".to_owned()
     };
-    ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::left_to_right(Align::Center)), |ui| {
-        // The whole line is the hover, so a narrow card loses nothing.
-        let hover = text.clone();
-        ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate()).on_hover_text(hover);
+    ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)), |ui| {
+        ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());
+        if !readout.is_empty() {
+            // The whole line is the hover, so a narrow card loses nothing.
+            let hover = readout.clone();
+            ui.add(egui::Label::new(RichText::new(readout).size(pal.font_row).color(pal.text_dim)).truncate()).on_hover_text(hover);
+        }
     });
     stop
 }
