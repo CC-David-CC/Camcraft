@@ -17,6 +17,7 @@ pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod prefs_reasons;
 pub(crate) mod rows;
+pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
 pub(crate) mod setup_refusals;
 pub(crate) mod sim_rows;
@@ -196,6 +197,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
+        Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
         Fix::ShowRefusal => "Show the Post refused details".to_owned(),
         Fix::ShowFixture(n) => format!("Open {n} to see how its steel is judged"),
         Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
@@ -216,6 +218,11 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
+        // #6385: the WCS page belongs to the active setup, so it becomes active first.
+        Fix::ChooseOffset(setup) => {
+            state.pending.push_back(CommandKind::ActivateSetup(Some(setup)));
+            actions::target(state, UiTarget::Wcs);
+        }
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ShowFixture(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
