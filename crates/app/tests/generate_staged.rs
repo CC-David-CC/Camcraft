@@ -196,6 +196,22 @@ fn recreated_operation_rejects_the_old_result() {
     let read = staged.read();
     assert!(staged.finish().expect("generates").still_current(&world), "its own target: current");
     assert!(record_refusal(&world, &mut h, OP, &refusal, read), "its own target: the failure is recorded");
+    // The Undo of a Delete spawns a new entity with the same operation,
+    // cache and failure: only the entity tells them apart. It is a new
+    // target, so a run that was out during the Delete and its Undo lands
+    // nothing (discarded, named, by the caller).
+    assert!(h.undo(&world), "the failure record goes");
+    let staged = StagedGeneration::new(&world, OP).expect("stages");
+    let read = staged.read();
+    let done = staged.finish().expect("generates");
+    h.execute(&world, DeleteOperation::new(&world, OP).expect("delete"));
+    assert!(h.undo(&world), "the delete is undone");
+    let e = model::find_by_name(&world, OP).expect("the op is back");
+    assert!(model::toolpath_of(&world, &e).is_none() && operation::failure_of(&world, &e).is_none(), "the same values as at staging");
+    assert!(!done.still_current(&world), "an undone delete is a new target: no old success");
+    let depth = h.done_len();
+    assert!(!record_refusal(&world, &mut h, OP, &refusal, read), "an undone delete is a new target: no old failure");
+    assert_eq!(h.done_len(), depth, "no history entry");
 }
 
 /// #4444 S2: A is staged, edits B and C land, then A's refusal arrives.
@@ -234,6 +250,10 @@ fn a_batch_round_after_a_stock_edit_is_not_current() {
     assert!(!batch.still_current(&world, &round), "the stock changed: the round is stale");
     assert!(h.undo(&world));
     assert!(batch.still_current(&world, &round), "the stock is back: current again");
+    // A Delete and its Undo put the same values back on a new entity.
+    h.execute(&world, DeleteOperation::new(&world, OP).expect("delete"));
+    assert!(h.undo(&world), "the delete is undone");
+    assert!(!batch.still_current(&world, &round), "an undone delete is a new target: the round is stale");
 }
 
 /// #4444 S2: Face1 in Setup1, and Face2 in Setup2 on the stock that
@@ -275,7 +295,23 @@ fn carried_setup_batch_matches_program_order() {
     h.execute(&world, batch.finish(&world));
     let stepped = paths(&world);
     assert!(stepped.iter().all(Option::is_some), "both faces generated");
+    let records = |world: &World| -> Vec<Option<Operation>> {
+        ["Face1", "Face2"].iter().map(|n| model::find_by_name(world, n).and_then(|e| model::operation_of(world, &e))).collect()
+    };
+    let stepped_ops = records(&world);
+    for n in ["Face1", "Face2"] {
+        let e = model::find_by_name(&world, n).expect("op");
+        assert_eq!(operation::status_of(&world, &e), operation::OpStatus::Ok, "{n} reads Ok after the batch");
+    }
     assert!(h.undo(&world));
     h.execute(&world, RegenerateAll::new(&world));
     assert_eq!(paths(&world), stepped, "the stepped batch lands the one-shot paths");
+    assert_eq!(records(&world), stepped_ops, "and the same records (stamps)");
+    // The serial program order: Face1, then Face2 on what Face1 leaves.
+    assert!(h.undo(&world));
+    for n in ["Face1", "Face2"] {
+        h.execute(&world, GenerateOperation::new(&world, n).expect("generate"));
+    }
+    assert_eq!(paths(&world), stepped, "the serial program order lands the same paths");
+    assert_eq!(records(&world), stepped_ops, "and the same records (stamps)");
 }

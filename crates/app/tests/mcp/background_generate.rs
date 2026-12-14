@@ -14,6 +14,8 @@ use std::io::{BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
+#[path = "background_target.rs"]
+mod background_target;
 
 /// The client's end of the input: each message is one chunk of bytes.
 struct Pipe {

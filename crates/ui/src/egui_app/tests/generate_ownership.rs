@@ -1,7 +1,8 @@
 //! #4444 S2: a background result lands only while its run owns it. A new
 //! request for the operation that runs takes the result over, also when
 //! an edit and its undo put the operation's values back. A selection
-//! change is no edit: the result still lands.
+//! change is no edit: the result still lands. A run reads its staged
+//! target (the entity), for the record of its refusal.
 //!
 //! Gate map: covers ui::gen_worker.
 //! Provenance: our own tests over our own UI; no HSMWorks material.
@@ -75,4 +76,24 @@ fn a_result_after_a_selection_change_still_lands() {
     let st = &h.state().state;
     assert!(!st.status.contains("discarded"), "{}", st.status);
     assert_eq!(st.history.done_len(), before + 1, "the result landed as one command");
+}
+
+/// #4444 S2: a run that starts on the worker reads its staged target, so
+/// its refusal cannot land on a new entity of the same name (a Delete,
+/// then its Undo, while the run is out).
+#[test]
+fn a_background_run_reads_its_staged_target() {
+    use camcraft_app::commands::GenRead;
+    let mut h = shell_harness();
+    h.run();
+    let st = &mut h.state_mut().state;
+    st.gen_jobs.background = true;
+    st.generate_now_or_queue(OP.into());
+    let live = model::find_by_name(&st.world, OP).expect("op");
+    match st.gen_jobs.running_read() {
+        Some(GenRead::Staged { entity, .. }) => assert_eq!(entity, live, "the staged entity is the live one"),
+        other => panic!("the run must read its staged target: {other:?}"),
+    }
+    st.settle();
+    assert!(!st.gen_jobs.busy(), "the run ended");
 }
