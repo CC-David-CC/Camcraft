@@ -1,4 +1,4 @@
-//! Typed parameter-patch fields and omitted defaults on the MCP surface.
+//! Typed parameter-patch fields and omitted defaults of the params-patch door (#6883).
 //! Provenance: existing CamCraft JSON merge-patch handling; explicit override clearing for #4717;
 //! the listed word of a default that the file skips, #5642.
 

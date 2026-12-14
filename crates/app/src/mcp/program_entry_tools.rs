@@ -9,7 +9,6 @@ use super::setup_tools::{cmd_err, obj};
 use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{AddProgramEntry, Command, CreateOperation, EditOperationParams, EditProgramEntry};
 use crate::operation::{AfterOperation, OpParams};
-use crate::model;
 use crate::program_entry;
 use crate::project;
 use crate::script::Env;
@@ -203,8 +202,9 @@ pub(super) fn apply_add(
     }
 }
 
-/// Build the `EditOperationParams` command for `edit_operation`, including
-/// the `#3476` wrapped-kind suggestion on error (#5802).
+/// Build the `EditOperationParams` command for `edit_operation` through
+/// the command's own patch door (#6883), adding the `#3476` wrapped-kind
+/// suggestion on error (#5802).
 pub(super) fn build_edit_patch(
     env: &Env,
     current: &OpParams,
@@ -212,15 +212,8 @@ pub(super) fn build_edit_patch(
     key: &str,
     patch: &Value,
 ) -> Result<EditOperationParams, String> {
-    let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
-    // #5857: the operation's tool seeds a rest group that is turned on.
-    let tool_d = model::find_by_name(&env.world, key)
-        .and_then(|e| model::operation_of(&env.world, &e))
-        .and_then(|op| model::find_by_name(&env.world, &op.tool))
-        .and_then(|t| model::tool_of(&env.world, &t))
-        .map(|t| t.diameter);
-    let patched = |p: &Value| super::edit::rest_patch::patched_with(current, p, tool_d);
-    let next = patched(patch).map_err(|error| {
+    EditOperationParams::with_params_patch(&env.world, key, patch).map_err(|error| {
+        let error = cmd_err(error);
         let tagged = project::params_to_json(current);
         let Some(fields) = tagged
             .as_object()
@@ -230,16 +223,10 @@ pub(super) fn build_edit_patch(
         else {
             return error;
         };
-        let Ok(next) = patched(fields) else {
-            return error;
-        };
-        let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));
-        if EditOperationParams::with_named_entry(&env.world, key, next, explicit_entry).is_err() {
+        if EditOperationParams::with_params_patch(&env.world, key, fields).is_err() {
             return error;
         }
         let call = json!({ "name": name, "params": fields });
         format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
-    })?;
-    super::stepover_unread::refuse_unread(&next, patch)?;
-    EditOperationParams::with_named_entry(&env.world, key, next, named_entry).map_err(cmd_err)
+    })
 }
