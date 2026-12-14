@@ -224,7 +224,7 @@ fn choose_group_row_adds_the_model_and_closes_the_chooser() {
     let mut harness = grouped_shell();
     harness.state_mut().state.open_model_group_choice("Block", 0);
     harness.run_steps(3);
-    assert!(harness.query_by_label("Choose a model group").is_some(), "the kit menu heading");
+    assert!(picker_open(&harness));
     harness.get_by_label("Assembly (0)").click();
     harness.run_steps(3);
     assert_eq!(
@@ -279,11 +279,10 @@ fn member_checklist_cancel_writes_nothing() {
     );
 }
 
-/// The old panel ignored Escape and, when it hung on no Browser row, a
-/// press outside. The kit menu reports both as a close; neither closes the
-/// picker here (#6302 keeps the behaviour).
+/// The old panel ignored Escape. The kit menu reports it as a close; the
+/// picker does not read that report (#6302 keeps the behaviour).
 #[test]
-fn escape_and_a_press_outside_keep_the_page_checklist_open() {
+fn escape_keeps_the_page_checklist_open() {
     let mut harness = grouped_shell();
     harness
         .state_mut()
