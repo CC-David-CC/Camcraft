@@ -1,12 +1,12 @@
 //! The Drill Geometry tab's head and depth summary (#6370): the selected-hole
 //! count with Detect holes beside it, and the deepest tip Z the posted program
 //! cuts with the floor, break-through basis and point extension behind it.
-//! The numbers come from `crate::drill_tip_cache` (the generator's own depth
+//! The numbers come from `crate::frame_cache::drill_tip_cache` (the generator's own depth
 //! rule, cached on the draft's inputs). Provenance: our own UI over the
 //! motion kernel's drill depth rule; no vendor material.
 
 use super::super::fields::{State, Ui, Unit, button, field, hint, list_row};
-use crate::drill_tip_cache::{TipInput, TipLines};
+use crate::frame_cache::drill_tip_cache::{TipInput, TipLines};
 use camcraft_app::machine::Kind;
 use camcraft_app::operation::OpParams;
 use camcraft_app::setup_mount;

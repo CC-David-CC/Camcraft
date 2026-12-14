@@ -12,7 +12,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{self, KindInfo, OpParams, SrcRef};
 
 use crate::egui_app::dialog_tests::{face, page};
-use crate::drill_tip_cache::{TipInput, lines, tip_summary};
+use crate::frame_cache::drill_tip_cache::{TipInput, lines, tip_summary};
 use crate::egui_app::holes_page::summary;
 use crate::egui_app::op_tabs::SEC_GEO;
 use crate::egui_app::test_harness::Harness;
