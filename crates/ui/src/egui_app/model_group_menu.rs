@@ -12,6 +12,7 @@ use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker, State};
 use super::browser_kit::Drawn;
 use super::browser_tree::Leaf;
 use super::theme::Tokens;
+use solidcraft_ui_kit::{Item, Menu, MenuAnchor};
 
 pub(crate) fn append_member(
     world: &flecs_ecs::prelude::World,
@@ -150,14 +151,54 @@ pub(super) fn tree_rename(
     Some(row)
 }
 
-fn draw_picker(
-    ui: &mut Ui,
-    state: &mut State,
-    pal: &Tokens,
-    draft: ModelGroupPicker,
-    anchor: Pos2,
-    width: f32,
-) {
+/// The kit item id of the "New model group" row, of "Cancel" and "Apply
+/// members"; a group row is `GROUP_ROW` + its key, a member row is
+/// `MEMBER_ROW` + the model name.
+const NEW_ROW: &str = "model-group-new";
+const CANCEL_ROW: &str = "model-group-cancel";
+const APPLY_ROW: &str = "model-group-apply";
+const GROUP_ROW: &str = "model-group-pick:";
+const MEMBER_ROW: &str = "model-group-member:";
+
+/// The picker as kit menu rows (#6302): a heading, one row for each choice
+/// or model, then the actions. A member row keeps the menu open, so the
+/// checklist is edited before one Apply.
+fn picker_items(state: &State, draft: &ModelGroupPicker) -> Vec<Item> {
+    let mut rows = Vec::new();
+    match draft {
+        ModelGroupPicker::ChooseGroup { model, .. } => {
+            rows.push(Item::heading("Choose a model group"));
+            let current = model_group::group_of_model(&state.world, model).map(|(key, _)| key);
+            for (key, def) in model_group::groups(&state.world) {
+                let is_current = Some(&key) == current.as_ref();
+                let label = format!("{} ({})", def.label, def.members.len());
+                let row = Item::action(&format!("{GROUP_ROW}{key}"), &label, "").checked(is_current);
+                // A click on the group that holds the model changes nothing.
+                rows.push(row.keep_open(is_current));
+            }
+            rows.push(Item::sep());
+            rows.push(Item::action(NEW_ROW, "New model group\u{2026}", ""));
+            rows.push(Item::action(CANCEL_ROW, "Cancel", ""));
+        }
+        ModelGroupPicker::Members { group, members, .. } => {
+            let label = model_group::group_label(&state.world, group).unwrap_or_else(|| group.clone());
+            rows.push(Item::heading(&format!("Members of {label}")));
+            for (name, _) in model::model_entities(&state.world) {
+                if !model_group::groupable_model(&state.world, &name) {
+                    continue;
+                }
+                let checked = members.iter().any(|member| member == &name);
+                rows.push(Item::action(&format!("{MEMBER_ROW}{name}"), &name, "").checked(checked).keep_open(true));
+            }
+            rows.push(Item::sep());
+            rows.push(Item::action(APPLY_ROW, "Apply members", ""));
+            rows.push(Item::action(CANCEL_ROW, "Cancel", ""));
+        }
+    }
+    rows
+}
+
+fn draw_picker(ui: &mut Ui, state: &mut State, _pal: &Tokens, draft: ModelGroupPicker, anchor: Pos2, _width: f32) {
     let id = match &draft {
         ModelGroupPicker::ChooseGroup { model, .. } => ui.scope_id().with(("model-group-choice", model)),
         ModelGroupPicker::Members { group, .. } => ui.scope_id().with(("model-group-members", group)),
@@ -171,74 +212,39 @@ fn draw_picker(
     let mut cancel = false;
     let mut create = false;
     let mut chosen: Option<String> = None;
-    let area = egui::Area::new(id)
-        .fixed_pos(anchor)
-        .order(egui::Order::Foreground)
-        .movable(false)
-        .show(ui.ctx(), |ui| {
-            egui::Frame::NONE
-                .fill(pal.ink)
-                .stroke(egui::Stroke::new(1.0, pal.border))
-                .inner_margin(8.0)
-                .show(ui, |ui| {
-                    ui.set_width((width - 16.0).max(1.0));
-                    match &mut next {
-                        ModelGroupPicker::ChooseGroup { model, .. } => {
-                            ui.heading("Choose a model group");
-                            let current = model_group::group_of_model(&state.world, model)
-                                .map(|(key, _)| key);
-                            for (key, def) in model_group::groups(&state.world) {
-                                let is_current = Some(&key) == current.as_ref();
-                                let label = format!("{} ({})", def.label, def.members.len());
-                                if ui.selectable_label(is_current, label).clicked() && !is_current {
-                                    chosen = Some(key);
-                                }
-                            }
-                            ui.separator();
-                            if ui.button("New model group…").clicked() {
-                                create = true;
-                            }
-                            cancel = ui.button("Cancel").clicked();
-                        }
-                        ModelGroupPicker::Members { group, members, .. } => {
-                            let label = model_group::group_label(&state.world, group)
-                                .unwrap_or_else(|| group.clone());
-                            ui.heading(format!("Members of {label}"));
-                            let candidates: Vec<String> = model::model_entities(&state.world)
-                                .into_iter()
-                                .filter_map(|(name, _)| {
-                                    model_group::groupable_model(&state.world, &name)
-                                        .then_some(name)
-                                })
-                                .collect();
-                            egui::ScrollArea::vertical()
-                                .max_height(220.0)
-                                .auto_shrink([false, true])
-                                .show(ui, |ui| {
-                                    for name in candidates {
-                                        let mut checked =
-                                            members.iter().any(|member| member == &name);
-                                        if ui.checkbox(&mut checked, name.as_str()).changed() {
-                                            if checked {
-                                                if !members.iter().any(|member| member == &name) {
-                                                    members.push(name);
-                                                }
-                                            } else {
-                                                members.retain(|member| member != &name);
-                                            }
-                                        }
-                                    }
-                                });
-                            ui.separator();
-                            ui.horizontal(|ui| {
-                                apply = ui.button("Apply members").clicked();
-                                cancel = ui.button("Cancel").clicked();
-                            });
-                        }
-                    }
-                });
-        });
-    let panel = area.response.rect;
+    let ctx = ui.ctx().clone();
+    let rows = picker_items(state, &draft);
+    let just_opened = !Menu::is_open(&ctx, id);
+    // The kit menu reports a close for a press outside, Escape and a lost
+    // window focus. The old panel closed only for a press outside, and only
+    // when it hung on a Browser row; the press test below keeps that and the
+    // kit's close report is not read (#6302).
+    let out = Menu::popup(&ctx, id, MenuAnchor::Point(anchor), &rows, just_opened);
+    if let Some(item) = &out.picked {
+        let item_id = item.id.as_str();
+        if item_id == CANCEL_ROW {
+            cancel = true;
+        } else if item_id == NEW_ROW {
+            create = true;
+        } else if item_id == APPLY_ROW {
+            apply = true;
+        } else if let Some(key) = item_id.strip_prefix(GROUP_ROW) {
+            if let ModelGroupPicker::ChooseGroup { model, .. } = &draft
+                && model_group::group_of_model(&state.world, model).map(|(held, _)| held).as_deref() != Some(key)
+            {
+                chosen = Some(key.to_owned());
+            }
+        } else if let Some(name) = item_id.strip_prefix(MEMBER_ROW)
+            && let ModelGroupPicker::Members { members, .. } = &mut next
+        {
+            if members.iter().any(|member| member == name) {
+                members.retain(|member| member != name);
+            } else {
+                members.push(name.to_owned());
+            }
+        }
+    }
+    let panel = out.rect.unwrap_or(egui::Rect::NOTHING);
 
     if cancel {
         state.model_groups.model_group_picker = None;

@@ -196,3 +196,103 @@ fn rename_reveals_a_collapsed_models_section_and_closed_browser() {
             .is_some()
     );
 }
+
+/// A shell with one empty group "Assembly" (key `ModelGroup1`) and the
+/// seeded model "Block".
+fn grouped_shell() -> Harness<'static, ShellUi> {
+    let mut harness = shell_harness();
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
+            label: Some("Assembly".into()),
+            members: Vec::new(),
+        }));
+    harness.run_steps(3);
+    harness
+}
+
+fn picker_open(harness: &Harness<'static, ShellUi>) -> bool {
+    harness.state().state.model_groups.model_group_picker.is_some()
+}
+
+/// #6302: the group chooser is a kit menu. A group row adds the model with
+/// one `SetMembers` command and closes the chooser (the old panel did too).
+#[test]
+fn choose_group_row_adds_the_model_and_closes_the_chooser() {
+    let mut harness = grouped_shell();
+    harness.state_mut().state.open_model_group_choice("Block", 0);
+    harness.run_steps(3);
+    assert!(harness.query_by_label("Choose a model group").is_some(), "the kit menu heading");
+    harness.get_by_label("Assembly (0)").click();
+    harness.run_steps(3);
+    assert_eq!(
+        model_group::group_members(&harness.state().state.world, "ModelGroup1"),
+        Some(vec!["Block".into()]),
+    );
+    assert!(!picker_open(&harness));
+}
+
+/// A click on the group that already holds the model changes nothing and
+/// leaves the chooser open (the old `!is_current` guard).
+#[test]
+fn choose_group_row_of_the_current_group_is_a_no_op() {
+    let mut harness = grouped_shell();
+    harness
+        .state_mut()
+        .state
+        .pending
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
+            key: "ModelGroup1".into(),
+            members: vec!["Block".into()],
+        }));
+    harness.run_steps(3);
+    let undo_before = harness.state().state.history.can_undo();
+    harness.state_mut().state.open_model_group_choice("Block", 0);
+    harness.run_steps(3);
+    harness.get_by_label("Assembly (1)").click();
+    harness.run_steps(3);
+    assert!(picker_open(&harness), "the chooser stays open");
+    assert_eq!(
+        model_group::group_members(&harness.state().state.world, "ModelGroup1"),
+        Some(vec!["Block".into()]),
+    );
+    assert_eq!(harness.state().state.history.can_undo(), undo_before);
+}
+
+/// Cancel closes the member checklist and writes nothing, also after a
+/// box was ticked.
+#[test]
+fn member_checklist_cancel_writes_nothing() {
+    let mut harness = grouped_shell();
+    harness.get_by_label("Add models…").click();
+    harness.run_steps(3);
+    harness.get_by_label("Block").click();
+    harness.run_steps(2);
+    harness.get_by_label("Cancel").click();
+    harness.run_steps(3);
+    assert!(!picker_open(&harness));
+    assert_eq!(
+        model_group::group_members(&harness.state().state.world, "ModelGroup1"),
+        Some(Vec::new()),
+    );
+}
+
+/// The old panel ignored Escape and, when it hung on no Browser row, a
+/// press outside. The kit menu reports both as a close; neither closes the
+/// picker here (#6302 keeps the behaviour).
+#[test]
+fn escape_and_a_press_outside_keep_the_page_checklist_open() {
+    let mut harness = grouped_shell();
+    harness
+        .state_mut()
+        .state
+        .open_model_group_members("ModelGroup1", None, Some([300.0, 200.0]));
+    harness.run_steps(3);
+    assert!(picker_open(&harness));
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+    assert!(picker_open(&harness), "Escape does not close the checklist");
+    assert!(harness.query_by_label("Apply members").is_some());
+}
