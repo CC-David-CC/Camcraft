@@ -23,7 +23,8 @@ mod provider_calls;
 mod fallback;
 // #3425: the system prompt of a Native chat turn.
 mod native_system;
-mod nested_keys;
+// #6883: the nested-key checks live with the operation commands' params patch.
+use crate::commands::operation::params_patch::nested_keys;
 mod schema_validation;
 
 mod align_tools;
@@ -40,9 +41,7 @@ mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
 mod document_tools;
-mod edit; mod links_stated;
-// #5619: a stated stepover under a strategy that spaces by load.
-mod stepover_unread;
+mod edit;
 // #3812: external stdio MCP servers - their tools' names, and the client.
 pub mod external_tools;
 #[cfg(not(target_arch = "wasm32"))]

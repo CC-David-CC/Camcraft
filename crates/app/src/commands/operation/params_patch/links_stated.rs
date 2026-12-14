@@ -1,6 +1,6 @@
 //! #6548: the file omits a stated Clearance link and a default ramp angle on a 2D Contour.
 //! Keep these known values when checking that the typed round trip honored a patch.
-//! Provenance: our own MCP patch check (`edit.rs`); no vendor material.
+//! Provenance: our own params-patch check (`params_patch`); no vendor material.
 
 use serde_json::{Map, Value};
 
