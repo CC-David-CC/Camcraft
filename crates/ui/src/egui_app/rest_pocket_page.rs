@@ -12,7 +12,24 @@ use camcraft_app::operation::{POCKET_ADAPTIVE_RETIRED, REST_PREDRILLED};
 use camcraft_app::units::Unit;
 
 use super::fields::{combo, num_row};
-use super::layout::{consequence, group, prop_row_hint};
+use super::layout::{consequence, consequence_wide, group, group_body_shown, prop_row_hint};
+
+const REST_GROUP: &str = "Rest machining";
+
+/// The one-line summary of the rest group under its closed header (#6369):
+/// the active source, from the group's own values; off says so.
+#[must_use]
+pub(super) fn rest_summary(rest: Option<&RestParams>, u: Unit) -> String {
+    match rest {
+        None => "Off: no rest source".to_owned(),
+        Some(r) => match r.source {
+            RestSource::PreviousOperations => "Rest from previous operations".to_owned(),
+            RestSource::EnteredTool => {
+                format!("Rest from entered tool \u{d8} {}", camcraft_app::units::len(r.previous_tool_diameter, u, 3))
+            }
+        },
+    }
+}
 
 /// Draws the optional "Rest machining" group inside 2D Pocket's `Passes` tab.
 /// Edits ride the page draft and commit via `EditOperationParams` on Apply.
@@ -25,7 +42,7 @@ pub(super) fn rest_group(
     rest: &mut Option<RestParams>,
 ) {
     let mut armed = rest.is_some();
-    let g = group(ui, "Rest machining", Some(&mut armed), |ui| {
+    let g = group(ui, REST_GROUP, Some(&mut armed), |ui| {
         if let Some(r) = rest.as_mut() {
             // #2033: which reading plans the rest area. The previous tool
             // rows are not read from the previous operations, so they hide.
@@ -81,6 +98,11 @@ pub(super) fn rest_group(
             }
         }
     });
+    // #6369: a closed group (off or folded) still says which rest source is
+    // active, so the choice is not hidden behind the fold.
+    if !group_body_shown(ui, REST_GROUP, armed, true) {
+        consequence_wide(ui, &rest_summary(rest.as_ref().filter(|_| armed), u));
+    }
     if g.toggled {
         // #5857: the switch is the same group edit as MCP's `rest`: on
         // starts from the defaults, off clears the group.

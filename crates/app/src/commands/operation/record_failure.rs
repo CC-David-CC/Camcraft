@@ -92,6 +92,20 @@ impl RecordGenerationFailure {
     }
 }
 
+impl RecordGenerationFailure {
+    /// The operation is still what it was when this record was made: it
+    /// exists, and its success stamp and failure record are the ones the
+    /// record replaces. A record that lands after a regenerate or an edit
+    /// would write an old failure over newer state.
+    #[must_use]
+    pub fn still_current(&self, world: &World) -> bool {
+        model::find_by_name(world, &self.name).is_some_and(|e| {
+            model::operation_of(world, &e).is_some_and(|op| op.stamp == self.prev_stamp)
+                && operation::failure_of(world, &e) == self.prev
+        })
+    }
+}
+
 impl Command for RecordGenerationFailure {
     fn apply(&self, world: &World) {
         let Some(entity) = model::find_by_name(world, &self.name) else {

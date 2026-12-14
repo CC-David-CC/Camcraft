@@ -93,12 +93,13 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
     if ahead.is_empty() {
         return Ok(StagedPrior::ready(PriorState { grid: None, digest: None }));
     }
-    let digest = digest_of(&ahead);
     if !ahead.iter().any(|a| a.cut) {
         // Nothing cut before us: the stock as it came is the rest as
-        // it stands, and no mask is a cheaper way to say that.
-        return Ok(StagedPrior::ready(PriorState { grid: None, digest: Some(digest) }));
+        // it stands, and no mask is a cheaper way to say that (#6551:
+        // no digest either, as `prior_digest` says for the stamp).
+        return Ok(StagedPrior::ready(PriorState { grid: None, digest: None }));
     }
+    let digest = digest_of(&ahead);
     let min_r = ahead.iter().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
     let refused = |e: String| GenError::Invalid(format!("rest from previous operations: {e}"));
     // #637: the stock on this thread's engine (the column grid by default).
