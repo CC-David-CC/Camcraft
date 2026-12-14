@@ -7,7 +7,7 @@
 use camcraft_app::model_group;
 use egui::{Event, Modifiers, Pos2};
 
-use super::*;
+use super::super::*;
 use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker};
 
 /// A shell with one empty group "Assembly" (key `ModelGroup1`).

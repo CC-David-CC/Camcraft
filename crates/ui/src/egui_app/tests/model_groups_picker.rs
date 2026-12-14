@@ -12,6 +12,9 @@ use super::super::shell::Tab;
 use super::super::browser_tree::BrowserSection;
 use super::*;
 
+#[path = "model_groups_picker_keys.rs"]
+mod keys;
+
 fn part(state: &mut State, name: &str) {
     let _ = model::spawn(&state.world, name);
 }

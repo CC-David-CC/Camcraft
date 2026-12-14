@@ -352,7 +352,6 @@ mod browser_kit_acts;
 mod browser_kit_menus;
 mod model_groups;
 mod model_groups_picker;
-mod model_groups_picker_keys;
 // #1450: a model file dropped on the window.
 mod file_drop;
 // #2950: the browser loads .mch and .cps files from a pick, a folder or a drop.
