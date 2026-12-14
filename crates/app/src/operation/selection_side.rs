@@ -11,7 +11,22 @@ use super::*;
 /// refuses (the arrows then draw nothing).
 #[must_use]
 pub fn region(world: &World, setup: Option<&str>, items: &[GeoSel], params: &OpParams) -> Option<Region> {
-    let (loops, _) = selection::selection_geometry(world, setup, items, params).ok()?;
+    // A drawn (sketch) Chamfer reads its closed chains one by one, as the
+    // sketch plan does; model picks go through the selection walk.
+    let src = SrcRef::Selection(items.to_vec());
+    let loops: Vec<Loop> = if super::chamfer_sketch::is_sketch_chamfer(world, &src, params) {
+        let OpParams::Chamfer2D { tolerance, side, climb, .. } = params else {
+            return None;
+        };
+        super::contour_sketch_pick::collect_chains(world, &src, *tolerance, *side, *climb, &[])
+            .ok()?
+            .into_iter()
+            .filter(|c| c.closed)
+            .filter_map(|c| Loop::new(c.pts.clone()).ok())
+            .collect()
+    } else {
+        selection::selection_geometry(world, setup, items, params).ok()?.0
+    };
     if loops.is_empty() {
         return None;
     }
