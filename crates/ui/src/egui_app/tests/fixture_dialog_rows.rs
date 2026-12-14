@@ -69,13 +69,14 @@ fn the_vise_yaw_row_names_the_quarter_turn_only_while_the_fit_is_on() {
         state,
     );
     h.run_steps(3);
-    assert_eq!(description(&h, "Turn about Z (yaw)"), None, "no hint while the fit is off");
-    assert!(h.query_by_label("Jaw opening").is_some(), "by pose the opening is typed");
-    h.get_by_label("Fit to the stock (jaws open to it)").click();
-    h.run_steps(3);
+    // With a stock the fit is on at first: the yaw row says why.
     let yaw = description(&h, "Turn about Z (yaw)").unwrap_or_default();
     assert!(yaw.contains("Quarter turn"), "yaw hint: {yaw:?}");
     assert!(h.query_by_label("Jaw opening").is_none(), "a fit hides the typed opening");
+    h.get_by_label("Fit to the stock (jaws open to it)").click();
+    h.run_steps(3);
+    assert_eq!(description(&h, "Turn about Z (yaw)"), None, "no hint while the fit is off");
+    assert!(h.query_by_label("Jaw opening").is_some(), "by pose the opening is typed");
 }
 
 /// The plate dialog's figure and placement rows are seam rows: each label is
@@ -86,5 +87,22 @@ fn the_plate_dialog_rows_name_their_fields() {
     for label in ["Length (X)", "Pitch X", "First hole Y", "Thread diameter", "Corner X", "Corner Y", "Top Z", "Turn about Z (yaw)"] {
         let field = h.get_all_by_role_and_label(Role::SpinButton, label).count();
         assert_eq!(field, 1, "{label}: one field named by its row");
+    }
+}
+
+/// A step block's Steps row and a jaw chuck's Grip row are seam rows too:
+/// the step count is a named field, the grip choices sit in the row.
+#[test]
+fn the_accessory_steps_and_grip_rows_are_drawn() {
+    let mut h = opened(CommandKind::AccessoryDialog(String::new()));
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Steps").is_none(), "parallels have no steps");
+    h.get_by_label("Step block").click();
+    h.run_steps(3);
+    assert_eq!(h.get_all_by_role_and_label(Role::SpinButton, "Steps").count(), 1, "the step count is a named field");
+    h.get_by_label("3-jaw chuck").click();
+    h.run_steps(3);
+    assert!(h.query_by_role_and_label(Role::SpinButton, "Steps").is_none(), "a chuck has no steps");
+    for choice in ["Outside", "Inside (in a bore)"] {
+        assert!(h.query_by_label(choice).is_some(), "the Grip row offers {choice}");
     }
 }
