@@ -26,6 +26,12 @@ const LIVE_REFUSED: &[(&str, &str)] = &[
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
     ),
     (super::nc_sim_tools::TOOL.name, super::nc_sim_tools::HEADLESS_ONLY),
+    // #6880: the same law for the blank - the window's New asks first.
+    (
+        "new_document",
+        "new_document is not available in a live app session - it would replace the user's document \
+without the app's unsaved-changes prompt; ask the user to start a new document (File > New)",
+    ),
 ];
 
 /// Why a live MCP tool call requires explicit user approval before dispatch (#1942).

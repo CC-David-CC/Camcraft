@@ -23,6 +23,30 @@ pub fn new_world() -> World {
     world
 }
 
+/// The blank document (#6880): a fresh [`new_world`], so every document
+/// singleton (units, machine, post, post options, program info, active
+/// setup, work offset, component table, material, ribbon pins, and any
+/// added later) is at its default by construction, never by a list kept
+/// by hand. Only the user's preferences carry over from `prev`
+/// ([`carry_preferences`]). The UI's New and MCP's `new_document` call
+/// this one function; the caller drops `prev` and its history.
+#[must_use]
+pub fn blank_document(prev: &World) -> World {
+    let blank = new_world();
+    carry_preferences(prev, &blank);
+    blank
+}
+
+/// Copy the window's preferences - the theme and the colour-vision remap
+/// (#877) - from the document being replaced into its replacement (a
+/// blank or an opened project). They belong to the user, not the
+/// document, so the project file neither saves nor loads them.
+pub fn carry_preferences(from: &World, to: &World) {
+    use crate::commands::{color_vision_of, color_vision_set, theme_of, theme_set};
+    theme_set(to, &theme_of(from));
+    color_vision_set(to, color_vision_of(from));
+}
+
 /// Drop every kept answer that names a released mesh: the model bounds
 /// in a setup's frame (#5933) and the selection Z span (#6629). Call it
 /// after a closed or replaced document's world and history let go of
