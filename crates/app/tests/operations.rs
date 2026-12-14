@@ -14,6 +14,10 @@
 //! -- --ignored`).
 
 mod common;
+#[path = "pocket_support/mod.rs"]
+mod pocket_support;
+#[path = "operations/chain_pick_stale.rs"]
+mod chain_pick_stale;
 #[path = "operations/regenerate_program.rs"] mod regenerate_program;
 #[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing;
 #[path = "operations/finish_entry_refusal.rs"]

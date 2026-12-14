@@ -4,9 +4,7 @@
 //! only a pick that is really gone reads "no longer exists".
 //! Provenance: our own fixtures (`pocket_support::block_with_pocket`).
 
-#[path = "pocket_support/mod.rs"]
-mod pocket_support;
-
+use super::pocket_support;
 use camcraft_app::commands::{
     AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, UpdateModel,
 };
