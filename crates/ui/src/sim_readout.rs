@@ -37,7 +37,34 @@ use crate::egui_app::issues_card::checks::Verdict;
 pub(crate) struct ReadoutCache {
     /// The script the depths belong to (its identity is the key).
     script: Weak<Script>,
-    /// Samples along a vertical arc before the extremum is refined.
+    /// The lowest world Z of the fed moves of each operation, by
+    /// `Script::ops` index.
+    deepest: Vec<Option<f64>>,
+    /// The static part of the line and the inputs it was built from.
+    tail: Option<(Tail, String)>,
+    /// How many times the depths and the tail were built (counter tests).
+    #[cfg(test)]
+    pub(crate) built: (usize, usize),
+}
+
+/// How the deepest cut reads in the program.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Deepest {
+    Z(f64),
+    NoCut,
+    NotPosted,
+}
+
+/// The inputs of the static part of the line.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Tail {
+    pub wcs: Option<String>,
+    pub deepest: Option<Deepest>,
+    pub fixture: Option<Verdict>,
+    pub unit: Unit,
+}
+
+/// Samples along a vertical arc before the extremum is refined.
 const ARC_SAMPLES: usize = 720;
 
 /// The lowest Z an arc move reaches inside its sweep, `None` when it has no
