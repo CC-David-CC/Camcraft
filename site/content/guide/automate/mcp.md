@@ -260,7 +260,7 @@ See the [Cursor MCP reference](https://cursor.com/docs/context/mcp).
 | `camcraft-cli: mcp --connect ...` reports connection refused | Start the app with `--mcp-port 7777` first. Match the port. Do not configure HTTP/SSE. |
 | Attached client waits or disconnects | Disconnect the other client. Reconnect after the five-minute idle timeout. Check the app log and the client's MCP log. |
 | No tools after a configuration edit | Check JSON/TOML syntax, restart or reconnect the client, and inspect its server status and permissions. |
-| A tool refuses a file path | Read the named reason. Use an absolute path on the computer running the server. Check access and the tool's restrictions. Live `open_project` refuses replacing the open document; use File > Open in the app. Do not weaken a refusal to make a test pass. |
+| A tool refuses a file path | Read the named reason. Use an absolute path on the computer running the server. Check access and the tool's restrictions. Live `open_project` and `new_document` refuse replacing the open document; use File > Open or File > New in the app. Do not weaken a refusal to make a test pass. |
 
 ## What an agent can do
 
@@ -273,7 +273,7 @@ time. The current, authoritative tool list is whatever the client's
 
 | Area | Tools |
 |---|---|
-| Document and history | `open_project`, `save_project`, `get_job`, `get_selection`, `set_units`, `undo`, `redo` |
+| Document and history | `open_project`, `new_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `undo`, `redo` |
 | Help | `list_tips` |
 | Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile` |
@@ -525,7 +525,7 @@ While a headless `generate` worker runs:
 - A second `generate` is refused while a worker is active, including while a
   cancelled worker is still stopping
   (`generate: another generate is running (<name>) - wait for its worker to finish`).
-- `open_project` is refused while a worker runs
+- `open_project` and `new_document` are refused while a worker runs
   (`open_project: refused while generate runs (<name>) - wait for its worker to finish`).
 - Editing or undoing the target operation while its worker runs is allowed,
   but when the worker finishes CamCraft checks that the operation and cached
