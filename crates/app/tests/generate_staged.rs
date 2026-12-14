@@ -217,19 +217,23 @@ fn late_failure_after_two_edits_does_not_replace_current_state() {
     assert!(path_of(&world).is_none(), "nothing landed");
 }
 
-/// #4444 S2: a held batch round whose operation is deleted and
-/// re-created with the same values is not current, and a round with no
-/// edit is.
+/// #4444 S2: a held batch round after a stock edit is not current (its
+/// operation record is unchanged), and current again after the undo.
 #[test]
-fn a_batch_round_for_a_recreated_operation_is_not_current() {
+fn a_batch_round_after_a_stock_edit_is_not_current() {
     use camcraft_app::commands::RegenerateBatch;
     let (world, mut h) = world_with_face();
+    // A generated face, then edited: it reads Stale.
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("generate"));
+    h.execute(&world, EditOperationParams::new(&world, OP, face(8.0)).expect("edit"));
     let mut batch = RegenerateBatch::new(&world);
     let round = batch.next_round(&world).expect("the face is stale").finish();
     assert!(batch.still_current(&world, &round), "no edit: current");
-    h.execute(&world, DeleteOperation::new(&world, OP).expect("delete"));
-    h.execute(&world, CreateOperation::new(&world, OP, TOOL, SrcRef::Stock, face(9.0)).expect("re-create"));
-    assert!(!batch.still_current(&world, &round), "a re-created operation takes no old round");
+    let stock = SetStock::new(&world, StockShape::Box { dx: 64.0, dy: 60.0, dz: 20.0 }, Location::default());
+    h.execute(&world, stock.expect("stock"));
+    assert!(!batch.still_current(&world, &round), "the stock changed: the round is stale");
+    assert!(h.undo(&world));
+    assert!(batch.still_current(&world, &round), "the stock is back: current again");
 }
 
 /// #4444 S2: Face1 in Setup1, and Face2 in Setup2 on the stock that
@@ -250,6 +254,11 @@ fn carried_setup_batch_matches_program_order() {
     h.execute(&world, CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face(17.0)).expect("Face1"));
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, face(16.0)).expect("Face2"));
+    // Generated in program order, then both edited: both read Stale.
+    for (name, cut) in [("Face1", 17.5), ("Face2", 15.5)] {
+        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        h.execute(&world, EditOperationParams::new(&world, name, face(cut)).expect("edit"));
+    }
     let paths = |world: &World| -> Vec<Option<camcraft_app::schema::Toolpath>> {
         ["Face1", "Face2"].iter().map(|n| model::find_by_name(world, n).and_then(|e| model::toolpath_of(world, &e))).collect()
     };
