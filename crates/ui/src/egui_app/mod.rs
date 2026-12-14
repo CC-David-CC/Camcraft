@@ -308,6 +308,7 @@ mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
 pub(crate) mod browser_tree;
 pub(crate) mod browser_kit;
+mod browser_live;
 mod browser_kit_fonts;
 pub(crate) mod tree_rows;
 // #155: Pause / Home entry rows and their menu.

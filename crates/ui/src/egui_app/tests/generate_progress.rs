@@ -134,7 +134,7 @@ fn background_generation_lands_the_same_toolpath() {
 }
 
 /// Make the seed's Contour1 Stale: a stepdown edit after its generation.
-fn stale_contour(st: &mut crate::state::State) {
+pub(super) fn stale_contour(st: &mut crate::state::State) {
     let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
     let mut params = model::operation_of(&st.world, &e).expect("op").params.clone();
     if let OpParams::Contour { stepdown, .. } = &mut params {

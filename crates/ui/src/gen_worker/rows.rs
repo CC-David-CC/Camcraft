@@ -1,0 +1,100 @@
+//! #6955: what the Browser rows say about generation, and the Cancel of
+//! one row. One snapshot is built for each Browser pass (not for each
+//! row): a running operation's words, the operations that wait, and the
+//! operations of a running Regenerate round. A still frame with nothing
+//! generating builds an empty one.
+//! Provenance: our own code over the #4444 progress readings; no HSMWorks
+//! material.
+
+use super::GenJobs;
+use crate::state::State;
+
+/// One row's generation words: what the count column says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RowGen {
+    /// "Generating 42 %", "Generating", or "Waiting to generate".
+    pub(crate) word: String,
+}
+
+/// The generation words of every operation in work, by name.
+#[derive(Debug, Default)]
+pub(crate) struct GenRows(Vec<(String, RowGen)>);
+
+impl GenRows {
+    /// The words of operation `name`, if a generation is in work for it.
+    #[must_use]
+    pub(crate) fn of(&self, name: &str) -> Option<&RowGen> {
+        self.0.iter().find(|(n, _)| n == name).map(|(_, g)| g)
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static ROW_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// For tests: how many snapshots were built on this thread.
+#[cfg(test)]
+pub(crate) fn row_builds() -> usize {
+    ROW_BUILDS.with(std::cell::Cell::get)
+}
+
+fn word(p: &crate::gen_worker::GenProgress) -> String {
+    let amount = p.amount_text();
+    if amount.is_empty() { "Generating".to_owned() } else { format!("Generating {amount}") }
+}
+
+impl State {
+    /// Built once for a Browser pass. It reads the progress counters and
+    /// the queue only; no world read, no label search.
+    #[must_use]
+    pub(crate) fn generation_rows(&self) -> GenRows {
+        #[cfg(test)]
+        ROW_BUILDS.with(|n| n.set(n.get() + 1));
+        let jobs: &GenJobs = &self.gen_jobs;
+        let mut out = Vec::new();
+        if let Some(run) = &jobs.batch {
+            for name in run.round_names() {
+                if let Some(p) = run.op_progress(name) {
+                    out.push((name.to_owned(), RowGen { word: word(&p) }));
+                }
+            }
+        }
+        if let Some(r) = &jobs.running {
+            let reading = r.progress.reading();
+            let p = crate::gen_worker::GenProgress {
+                percent: reading.percent.map(|p| p.min(99)),
+                steps: reading.steps.saturating_sub(reading.job),
+                ..Default::default()
+            };
+            out.push((r.name.clone(), RowGen { word: word(&p) }));
+        }
+        for name in &jobs.queue {
+            out.push((name.clone(), RowGen { word: "Waiting to generate".to_owned() }));
+        }
+        GenRows(out)
+    }
+
+    /// The Cancel on a Browser row (#6955), as the Jobs tab does it: a
+    /// queued operation leaves the queue; the running one stops and the
+    /// queue goes on; an operation of a Regenerate batch cancels the whole
+    /// batch (nothing was written, the old paths stay). Returns whether
+    /// anything was in work for `name`.
+    pub(crate) fn cancel_generation_of(&mut self, name: &str) -> bool {
+        if self.gen_jobs.batch.as_ref().is_some_and(|b| b.round_names().any(|n| n == name)) {
+            self.cancel_generation();
+            return true;
+        }
+        if self.gen_jobs.running.as_ref().is_some_and(|r| r.name == name) {
+            return self.gen_jobs.cancel_running().is_some_and(|n| {
+                *self.status = format!("generation of {n} cancelled - its old toolpath stays");
+                true
+            });
+        }
+        if self.gen_jobs.unqueue(name) {
+            *self.status = format!("generation of {name} taken out of the queue - its old toolpath stays");
+            return true;
+        }
+        false
+    }
+}

@@ -9,7 +9,7 @@ use super::*;
 
 /// The 10 x 10 x 5 part with two generated operations, Face1 (4 mm) and
 /// Contour1 (6 mm), both Stale after one model update.
-fn two_stale() -> (World, History) {
+pub(super) fn two_stale() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     add_tool(&world, &mut history, "EM-0400-2FL");
