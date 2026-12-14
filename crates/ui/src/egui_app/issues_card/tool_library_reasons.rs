@@ -31,7 +31,7 @@ fn row(failed: bool, site: &str, text: &str) -> IssueRow {
 
 /// The rows of the open tool library window; none when it is closed.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
-    if state.tool_library.is_none() {
+    if state.tool_library.is_none() && state.tool_shape_editor.is_none() {
         return Vec::new();
     };
     let mut out = Vec::new();

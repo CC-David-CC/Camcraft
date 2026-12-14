@@ -246,3 +246,23 @@ fn help_tips_window_matches_the_screens_os() {
         );
     }
 }
+
+/// #6300 slice D: a guide that did not open is a word in the window and a
+/// row of the Issues card; the reason is on no page.
+#[test]
+fn a_guide_that_did_not_open_is_a_word_and_a_row_of_the_card() {
+    const WHY: &str = "no browser found (6300)";
+    let mut h = shell_harness();
+    h.state_mut().state.tips_open = true;
+    h.run_steps(3);
+    let tips = camcraft_app::mcp::tips::all().unwrap();
+    let tip = tips.iter().find(|t| t.guide_link.is_some()).expect("a tip with a guide");
+    let id = egui::Id::unique(("tip-guide", &tip.id));
+    h.ctx.data_mut(|d| d.insert_temp(id, Some(Err::<(), String>(WHY.into()))));
+    h.run_steps(3);
+    assert!(h.query_all_by_label("Guide not opened - see Issues").count() >= 1, "the window says the word");
+    assert!(h.query_by_label_contains(WHY).is_none(), "the reason is on no page");
+    let st = &h.state().state;
+    assert!(st.issues_view.reasons.get("Tips").is_some_and(|r| r.contains(WHY)), "the reason is in the Issues store");
+    assert!(!st.status.contains(WHY), "{}", *st.status);
+}

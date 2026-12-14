@@ -157,10 +157,7 @@ impl State {
         }
         self.prefs_hold.on = keep;
         // The cadmpeg refusal is named where it happens.
-        for why in failed.iter().filter(|w| w.starts_with("settings not kept")) {
-            self.refuse(ErrorScope::Setup, why.clone());
-        }
-        if failed.is_empty() { Ok(()) } else { Err(failed.join("; ")) }
+        self.settings_write_result(&failed)
     }
 
     /// A theme or colour-vision pick of the window, made at once (a
