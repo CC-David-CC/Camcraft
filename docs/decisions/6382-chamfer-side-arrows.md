@@ -30,6 +30,22 @@ hit and the selection outline's key read, as the properties note and the
 outline already do each frame; a counting-allocator pin holds the draw path
 to that floor.
 
+**One rule, the generator's.** The arrows do not copy the region law. A new
+app function (`operation::selection_side::region`) returns the region that
+generation builds from the selection's closed loops (`Region::new`; for a
+drawn Chamfer its closed sketch chains). At the middle of each ring segment
+the viz asks that region which side stands on the segment: one side only
+means a cut boundary, and the arrow points to the region side for Inside and
+away from it for Outside. A hole, a ring at another level, overlapping rings
+that fuse, and a touching pair are the generator's own reading; a segment
+with the region on both sides or on neither gets no arrow. The region is
+built on a cache miss only (same key as the strokes).
+
+**Known limits.** A setup collector whose draft equals the Chamfer's own
+picks still shows the arrows: those rings are the ones this Chamfer cuts.
+The region is read in the frame of the selection walk; the arrows stand in
+the highlight's frame (equal for a setup without a rotation).
+
 **Dropped.** A tint of the ring: it would hide the pick colour and fails
 for colour-vision modes. A text label in the viewport: the page note keeps
 the words. Arrows for 2D Contour Auto: the issue names the Chamfer; the
