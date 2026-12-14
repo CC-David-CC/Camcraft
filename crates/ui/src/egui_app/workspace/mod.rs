@@ -143,6 +143,9 @@ impl Workspace {
 
     /// Note a refusal of the engine: once in the log, on the status line.
     fn note(&mut self, result: Result<(), String>) {
+        if result.is_ok() {
+            self.refusal = None;
+        }
         if let Err(why) = result
             && self.refusal.as_ref() != Some(&why)
         {
@@ -374,7 +377,9 @@ impl Workspace {
     /// strip, which says the card's state (`fold_header`).
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         if let Some(why) = self.tell.take() {
-            *state.status = format!("panel layout: {why}");
+            state.fail("Panel layout", "panel layout refused", why);
+        } else if self.refusal.is_none() {
+            state.clear_reason("Panel layout");
         }
         let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);

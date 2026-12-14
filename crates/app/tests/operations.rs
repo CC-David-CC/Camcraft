@@ -14,8 +14,8 @@
 //! -- --ignored`).
 
 mod common;
-#[path = "operations/regenerate_sparing.rs"]
-mod regenerate_sparing;
+#[path = "operations/regenerate_program.rs"] mod regenerate_program;
+#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing;
 #[path = "operations/finish_entry_refusal.rs"]
 mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.

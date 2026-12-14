@@ -49,9 +49,9 @@
 //!   bit-for-bit what it was before stage D, and an operation type
 //!   that reads no mask digests none - a `Face` op is no more affected
 //!   by an earlier pocket than it was yesterday.
-//! - **Never-generated predecessors cut nothing** and contribute only
-//!   their marker; the moment one generates, the dependent's digest
-//!   moves and it goes Stale - the same one-way ratchet the whole
+//! - **Never-generated predecessors cut nothing** and contribute nothing
+//!   (#6551: deleting one is no input); once one generates, the digest
+//!   moves and the dependent goes Stale - the one-way ratchet the whole
 //!   associativity chain runs on.
 
 mod across;
@@ -79,8 +79,8 @@ use flecs_ecs::prelude::World;
 /// What the program in front of one operation contributes: the grid it
 /// leaves standing (`None` when nothing before it has cut, so no mask
 /// is needed) and the digest of everything the mask depends on
-/// (`None` when there are no predecessors at all - the first-operation
-/// case, whose stamp must not churn).
+/// (`None` when no predecessor has cut - the first-operation case and
+/// #6551's uncut ones ahead, whose stamps must not churn).
 pub struct PriorState {
     pub grid: Option<Dexel>,
     pub digest: Option<u64>,
@@ -104,7 +104,7 @@ pub fn thicker_leave_ahead(world: &World, name: &str, params: &crate::operation:
 
 
 /// The cheap half of the story, for the stamp: `Some(digest)` exactly
-/// when this operation has predecessors whose work it may consume.
+/// when this operation has predecessors that cut (or a carry crosses).
 /// Reads names, stamps and tool diameters - no grid, no mesh, so
 /// `status_of` can ask every frame (M3.1 C's live-questions law).
 #[must_use]
@@ -123,7 +123,7 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
     };
     if !chain.crosses() {
         let ahead = chain.into_ops();
-        return (!ahead.is_empty()).then(|| digest_of(&ahead));
+        return ahead.iter().any(|a| a.cut).then(|| digest_of(&ahead));
     }
     let mut h = std::hash::DefaultHasher::new();
     chain.term(world, &mut h);
@@ -368,7 +368,7 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
 /// answer about its own inputs. If the dependent still reads Stale
 /// with all of those clean, its rest digest moved, and the only terms
 /// that can move are a cutting predecessor's path or atom: a never
-/// generated predecessor contributes a constant. So naming the first
+/// generated predecessor contributes nothing (#6551). So naming the first
 /// cutting predecessor IS the honest attribution, whether that
 /// operation itself reads Ok (it was generated after the dependent
 /// was) or Stale (something ahead moved it, or the batch simply has
