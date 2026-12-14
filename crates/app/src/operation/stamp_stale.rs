@@ -44,7 +44,11 @@ impl EntityIds {
             }
             FeatureSel::Chain(id) => {
                 let ids = self.chains.get_or_insert_with(|| revision::chain_ids(&self.features));
-                (ids.binary_search(&id).is_ok(), "edge chain")
+                // A tangent chain id is in the sorted list. A Run pick or
+                // an Alt (segment) pick is not: ask the resolver the
+                // generator asks (#6962), memoized per feature set.
+                let present = ids.binary_search(&id).is_ok() || crate::model::resolve_chain(&self.features, id).is_some();
+                (present, "edge chain")
             }
             FeatureSel::Vertex(id) => {
                 let ids = self.vertices.get_or_insert_with(|| feature::vertex_ids(&self.features));

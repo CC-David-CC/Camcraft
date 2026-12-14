@@ -7,6 +7,12 @@
 
 use super::*;
 
+// #6962: the stale-reason pins for Run and Alt picks ride this module.
+#[path = "../pocket_support/mod.rs"]
+mod pocket_support;
+#[path = "chain_pick_stale.rs"]
+mod chain_pick_stale;
+
 /// The 10 x 10 x 5 part with two generated operations, Face1 (4 mm) and
 /// Contour1 (6 mm), both Stale after one model update.
 pub(super) fn two_stale() -> (World, History) {
