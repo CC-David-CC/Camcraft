@@ -128,12 +128,10 @@ pub(crate) fn rows(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// One check row on the kit's block. `help` is the hover of the box; a
+/// One kit check box. `help` is the hover of the box; a
 /// disabled row says `NOT_IN_WIREFRAME`. Returns whether the value changed.
 fn switch_row(ui: &mut Ui, label: &str, value: &mut bool, help: &str) -> bool {
-    block(ui, label, Some(help), |ui| {
-        checkbox(ui, "", value).on_hover_text(help).on_disabled_hover_text(NOT_IN_WIREFRAME).changed()
-    })
+    checkbox(ui, label, value).on_hover_text(help).on_disabled_hover_text(NOT_IN_WIREFRAME).changed()
 }
 
 /// The kit's segments; true when a segment was picked.
