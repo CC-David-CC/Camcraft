@@ -95,8 +95,8 @@ fn a_vertical_arc_that_dips_below_both_ends_reports_its_interior_low() {
     assert!((low_of(yz) + 1.0).abs() < 1e-9, "YZ");
     let over = arc_seg(ArcPlane::Xz, [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0], false);
     assert_eq!(low_of(over), 0.0, "an arc over the top has its ends as its low");
-    // A dip that is not at a sample point: centre at Z 0.3, radius 2.5 about X 0.
-    let odd = arc_seg(ArcPlane::Xz, [2.0, 0.0, 1.8], [-2.0, 0.0, 1.8], [0.0, 0.3], true);
+    // A dip between sample points: centre at Z 0.3, radius 2.5 about X 0; the bottom is at 77.5 % of the sweep.
+    let odd = arc_seg(ArcPlane::Xz, [2.0, 0.0, 1.8], [-1.5, 0.0, -1.7], [0.0, 0.3], true);
     assert!((low_of(odd) - (0.3 - 2.5)).abs() < 1e-9, "the exact low, not the nearest sample");
 }
 
