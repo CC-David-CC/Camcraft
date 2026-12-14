@@ -146,3 +146,27 @@ fn a_stroke_on_a_rotary_axis_refuses_the_file_by_axis_name() {
     let e = machine::parse_mch(&file.to_string()).expect_err("a rotary stroke is refused");
     assert!(e.contains("axis A") && e.contains("rotary"), "{e}");
 }
+
+#[test]
+fn the_picomax_shows_the_stroke_the_span_check_judges_and_keeps_its_band() {
+    // #6595: the readout and the check read one value. No readout shows -147..147 as the travel.
+    let world = new_world();
+    History::default().execute(&world, LoadMachine::builtin(&world, NAME).expect("the built-in Picomax"));
+    let (_, m) = machine::of(&world);
+    let m = m.expect("mounted");
+    let ax = |n: &str| m.axes.iter().find(|a| a.name == n).expect("axis").clone();
+    assert_eq!(ax("Z").readout(), "stroke 147 mm");
+    assert_eq!(ax("X").readout(), "stroke 500 mm");
+    assert!(ax("Z").readout_detail().contains("up to 147 mm either way"));
+    // The check result is unchanged: the band is still -L..L about the work origin.
+    assert_eq!(ax("Z").travel, Some((-147.0, 147.0)));
+    assert_eq!(ax("X").travel, Some((-500.0, 500.0)));
+    // The span check judges the number that the readout shows.
+    let c = checked(&face_on_the_picomax(600.0));
+    let shown = ax("X").shown_stroke().expect("stroke");
+    assert!(
+        c.problems.iter().any(|p| p.contains(&format!("the slide is {shown:.3} mm long"))),
+        "{:?}",
+        c.problems
+    );
+}

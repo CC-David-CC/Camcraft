@@ -117,7 +117,8 @@ impl MachineCheck {
         }
         for k in 0..3 {
             let Some(ax) = machine.axis(k) else { continue };
-            let Some(stroke) = ax.stroke else { continue };
+            // #6595: the stroke that every readout shows is this value.
+            let Some(stroke) = ax.shown_stroke() else { continue };
             if k == 2 && !extent.unmeasured.is_empty() {
                 for tool in &extent.unmeasured {
                     say(self, format!("{label}: tool {tool} states no length; the {} span cannot be judged", ax.name));
