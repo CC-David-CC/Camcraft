@@ -12,7 +12,7 @@ use crate::state::State;
 /// One row's generation words: what the count column says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RowGen {
-    /// "42 %", "step 7", "running" or "waiting".
+    /// "42 %", "busy" or "wait".
     pub(crate) word: String,
 }
 
@@ -39,11 +39,10 @@ pub(crate) fn row_builds() -> usize {
     ROW_BUILDS.with(std::cell::Cell::get)
 }
 
-/// The short words of a row ("42 %", "step 7", "running"): the Browser row
-/// is narrow, and a long word cuts the operation's name.
+/// The short words of a row ("42 %" or "busy"): the Browser row is narrow,
+/// and a longer word cuts the operation's name.
 fn word(p: &crate::gen_worker::GenProgress) -> String {
-    let amount = p.amount_text();
-    if amount.is_empty() { "running".to_owned() } else { amount }
+    p.percent.map_or_else(|| "busy".to_owned(), |pc| format!("{pc} %"))
 }
 
 impl State {
@@ -72,7 +71,7 @@ impl State {
             out.push((r.name.clone(), RowGen { word: word(&p) }));
         }
         for name in &jobs.queue {
-            out.push((name.clone(), RowGen { word: "waiting".to_owned() }));
+            out.push((name.clone(), RowGen { word: "wait".to_owned() }));
         }
         GenRows(out)
     }

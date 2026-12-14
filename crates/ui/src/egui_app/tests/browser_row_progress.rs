@@ -1,5 +1,5 @@
 //! #6955: an operation's Browser row says that it generates (its percent,
-//! "running", or "waiting") and offers a Cancel. Cancel of
+//! "busy", or "wait") and offers a Cancel. Cancel of
 //! one row stops that operation and keeps the queue; on a Regenerate batch
 //! it stops the batch's running jobs and writes nothing. The words come
 //! from one snapshot for each Browser pass, not one read for each row.
@@ -74,7 +74,7 @@ fn a_running_3d_job_shows_its_percent_on_its_row() {
 fn a_2d_job_without_a_step_count_says_generating_only() {
     let mut sh = two_ops();
     let _job = run_contour(&mut sh.state, 0, 0);
-    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("running"));
+    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("busy"));
 }
 
 #[test]
@@ -82,8 +82,8 @@ fn a_queued_operation_says_that_it_waits() {
     let mut sh = two_ops();
     let _job = run_contour(&mut sh.state, 0, 0);
     sh.state.gen_jobs.queue_for_test("Contour2");
-    assert_eq!(live_of(&sh.state, "Contour2").as_deref(), Some("waiting"));
-    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("running"), "the running one is not 'waiting'");
+    assert_eq!(live_of(&sh.state, "Contour2").as_deref(), Some("wait"));
+    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("busy"), "the running one is not 'waiting'");
 }
 
 #[test]

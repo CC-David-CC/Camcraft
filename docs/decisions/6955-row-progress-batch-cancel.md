@@ -3,10 +3,10 @@
 **Decided.**
 - An operation row in the Browser shows the generation words of that
   operation in its state column: "42 %" when the generator announced a step
-  count ("step 7" when it counts steps only), "running" when it did not, and
-  "waiting" while it waits in the queue. The words are short on purpose: the
-  longer "Generating 42 %" cut the operation name to one letter at the
-  248 pt Browser width (seen in the screenshots). The operation page, the
+  count, "busy" when it did not, and "wait" while it waits in the queue. The
+  words are short on purpose: the longer "Generating 42 %" cut the operation
+  name to one letter at the 248 pt Browser width (seen in the screenshots).
+  The Cancel action shows on hover, so it takes no width from the name. The operation page, the
   overlay and the Jobs tab keep their longer words. The row gets a Cancel
   action ("Cancel generation of <name>") while it is in work.
 - Cancel of one row does what the Jobs tab does. A queued operation leaves the queue. The
