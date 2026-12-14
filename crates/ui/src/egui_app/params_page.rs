@@ -35,6 +35,8 @@ pub(super) struct Cx<'a> {
     pub slot_fit: &'a Option<Result<String, String>>,
     /// #1815: diameter of the currently selected tool for seeding rest params.
     pub tool_diameter: Option<f64>,
+    /// #6386: the earlier operations that supply a previous-operations rest.
+    pub rest_sources: Option<super::rest_pocket_page::RestSources>,
     /// #2528: the selected tool itself - Drill's Break-through from asks
     /// the generator's rule (`drilling::through_tip_run`) if it adds a point.
     pub tool: Option<&'a camcraft_app::tools::Tool>,
@@ -246,6 +248,16 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         .and_then(|t| model::tool_of(&state.world, t));
     let tool_diameter = tool.as_ref().map(|t| t.diameter);
     let tool_name = state.op_ui.tool.clone();
+    // #6386: the generator's own chain, for a saved pocket with rest
+    // machining on; a draft that does not exist yet has none.
+    let rest_sources = match &state.op_ui.params {
+        OpParams::Pocket { rest: Some(_), .. } if tab == SEC_PASSES => {
+            model::find_by_name(&state.world, &nm)
+                .and_then(|e| model::operation_of(&state.world, &e))
+                .map(|o| state.frame_cache.rest_sources.read(&state.world, &nm, o.setup.as_deref()))
+        }
+        _ => None,
+    };
     let draft_src = state.op_ui.src();
     if tab == SEC_PASSES
         && matches!(
@@ -281,6 +293,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         circle_fit: &circle_fit,
         slot_fit: &slot_fit,
         tool_diameter,
+        rest_sources,
         tool: tool.as_ref(),
         tool_name: &tool_name,
         op_src: &draft_src,
