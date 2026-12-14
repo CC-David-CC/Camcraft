@@ -208,7 +208,7 @@ fn draw_axes(ui: &mut Ui, u: Unit, m: &mut Machine) {
             }
             // #6595: the stroke, not the derived band, is the axis travel.
             if a.shown_stroke().is_some() {
-                list_row(ui, &a.readout()).on_hover_text(a.readout_detail());
+                list_row(ui, a.readout()).on_hover_text(a.readout_detail());
             }
             list_row(ui, "res");
             opt(ui, &format!("Axis {ax} resolution"), |ui, v, n| fields::num_named(ui, u, v, n), &mut a.resolution);
