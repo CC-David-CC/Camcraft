@@ -45,7 +45,7 @@ pub(super) fn stroke_row(ui: &mut Ui, a: &AxisLimits, i: usize, u: Unit) {
     if key.shown.is_none() {
         return;
     }
-    let id = ui.id().with(("stroke_row", i));
+    let id = egui::Id::new(("machine_stroke_row", i));
     let texts = match ui.data_mut(|d| d.get_temp::<Texts>(id)) {
         Some(t) if t.key == key => t,
         _ => {
