@@ -16,7 +16,7 @@
 
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
-use camcraft_app::view::{Antialias, LineWidth, UiScale};
+use camcraft_app::view::{Antialias, UiScale};
 use egui::{ComboBox, Ui};
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
@@ -139,7 +139,7 @@ pub(crate) fn press(state: &mut State, button: prefs_window::Button) -> Result<(
 /// a test pins that the two agree).
 #[cfg(test)]
 #[must_use]
-pub(crate) fn line_label(w: LineWidth) -> String {
+pub(crate) fn line_label(w: camcraft_app::view::LineWidth) -> String {
     format!("{} pt", w.word())
 }
 
