@@ -20,6 +20,7 @@ mod gates;
 mod gates_heights;
 mod generate;
 mod geometry;
+mod spindle_gate;
 mod meta;
 // #6883: the params patch of the create and edit doors.
 pub(crate) mod params_patch;

@@ -113,6 +113,9 @@ mod floor_stock_version;
 pub use floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
 mod corner_relief_dto;
 pub use corner_relief_dto::*;
+// #5172: the per-operation spindle speed step (v101).
+mod op_spindle_version;
+pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -247,6 +250,10 @@ mod swing_note;
 mod units_migrate;
 mod validate;
 use validate::*;
+// #5172: load checks of the per-operation spindle speed override.
+mod validate_spindle;
+// The cross-entity load checks, before any world write.
+mod cross_checks;
 // #4779: placement and unique names, over all rows.
 mod row_checks;
 mod wcs_migrate;

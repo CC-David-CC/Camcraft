@@ -105,6 +105,7 @@ fn ring_op(chains: &[ChainId], lead: Lead, bottom: f64) -> Operation {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     }
 }
 

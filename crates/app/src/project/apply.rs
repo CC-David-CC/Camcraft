@@ -5,8 +5,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
-    // #3368: a tip-form file reads as the v78 file it is (file.rs).
-    file.version = super::tip_form_read_version(file.version);
+    // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101 reads natively.
+    file.version = super::op_spindle_version::read_natively(super::tip_form_read_version(file.version));
+    // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
@@ -681,9 +682,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             notes.push(format!("Tool '{}' is held because {why}. Correct it before generating or posting.", dto.name));
         }
     }
-    super::pattern_dto::validate_members(&file.entities)?; // #3012
-    super::model_group_dto::validate_members(&file.entities)?; // #4596
-    super::shared_geometry_dto::validate_all(&file.entities)?; // #5985
+    super::cross_checks::validate_all(&file.entities)?;
     // #3645: the component table and every tool's stack, read whole.
     let (components, mut assemblies) = super::assembly_wire::read_all(&file).map_err(corrupt)?;
     freeze_legacy_tool_numbers(&mut file.entities);
@@ -956,6 +955,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     coolant: odto.coolant,
                     after: odto.after,
                     suppressed: odto.suppressed,
+                    spindle_rpm: odto.spindle_rpm,
                 });
                 if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() {
                     entity.entity_view(world).set(OperationMeta {

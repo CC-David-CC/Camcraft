@@ -56,27 +56,8 @@ pub enum ArcPlaneDto {
     Yz,
 }
 
-impl ArcPlaneDto {
-    fn is_xy(&self) -> bool {
-        *self == ArcPlaneDto::Xy
-    }
-
-    fn from_plane(p: ArcPlane) -> Self {
-        match p {
-            ArcPlane::Xy => ArcPlaneDto::Xy,
-            ArcPlane::Xz => ArcPlaneDto::Xz,
-            ArcPlane::Yz => ArcPlaneDto::Yz,
-        }
-    }
-
-    fn to_plane(self) -> ArcPlane {
-        match self {
-            ArcPlaneDto::Xy => ArcPlane::Xy,
-            ArcPlaneDto::Xz => ArcPlane::Xz,
-            ArcPlaneDto::Yz => ArcPlane::Yz,
-        }
-    }
-}
+#[path = "entity_arc_plane.rs"]
+mod arc_plane;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -504,6 +485,10 @@ pub struct OperationDto {
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// Optional per-operation spindle speed override in rpm (#5172);
+    /// absent uses the tool's rpm (byte-identical to earlier saves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spindle_rpm: Option<f64>,
     /// Why the last generation failed (#4480); absent - no record, so no
     /// version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "Option::is_none")]

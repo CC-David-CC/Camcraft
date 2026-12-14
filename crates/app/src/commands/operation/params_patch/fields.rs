@@ -174,3 +174,23 @@ pub(super) fn fields_of(p: &OpParams) -> Map<String, Value> {
     }
     .unwrap_or_default()
 }
+
+/// Extract an optional `spindle_rpm` override from a JSON `params` patch (#5172),
+/// returning `(Some(Option<f64>) if present, remaining patch without `spindle_rpm`)`.
+pub(super) fn split_spindle_rpm(patch: &Value) -> Result<(Option<Option<f64>>, Value), String> {
+    let Value::Object(map) = patch else {
+        return Err("\"params\" must be an object of fields".into());
+    };
+    let mut rest = map.clone();
+    let rpm = match rest.remove("spindle_rpm") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(v) => {
+            let r = v.as_f64().ok_or_else(|| {
+                "bad params patch: spindle_rpm must be a positive number or null".to_owned()
+            })?;
+            Some(Some(r))
+        }
+    };
+    Ok((rpm, Value::Object(rest)))
+}

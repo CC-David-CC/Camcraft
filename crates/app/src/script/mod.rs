@@ -28,6 +28,7 @@
 
 pub(crate) mod api;
 mod generate;
+mod op_view;
 mod model_import;
 mod call;
 // #1862: `cam.importDxf` and the profile view.

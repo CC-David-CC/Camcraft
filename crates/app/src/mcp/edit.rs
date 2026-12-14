@@ -143,6 +143,10 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
+    // #5172: the command took the override; report it back.
+    if let Some(rpm) = a.get("params").and_then(|p| p.get("spindle_rpm")).and_then(Value::as_f64) {
+        out["spindle_rpm"] = json!(rpm);
+    }
     if let Some(act) = after {
         out["after"] = json!(act);
     }
@@ -166,9 +170,11 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     super::program_entry_tools::apply_edit(env, pcmd, &key, after)?;
     let updated = model::operation_of(&env.world, &e);
     let params = updated.as_ref().map(|o| project::params_to_json(&o.params));
+    let status = crate::operation::status_of(&env.world, &e);
     let mut out = json!({
         "operation": key,
-        "status": "stale",
+        "status": crate::script::api::st_str(status),
+        "spindle_rpm": updated.as_ref().and_then(|o| o.spindle_rpm),
         "params": params,
         "after": updated.as_ref().map(|o| o.after),
     });
