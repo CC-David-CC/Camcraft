@@ -16,6 +16,7 @@ pub(crate) mod checks_cache;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod prefs_reasons;
+pub(crate) mod status_reasons;
 pub(crate) mod rows;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
@@ -205,6 +206,7 @@ fn hover(fix: &Fix) -> String {
         Fix::SetSeparation(_) => "Open the setup's Post page".to_owned(),
         Fix::ShowChecks => "Open the Checks tab, where the stock simulation's verdict is".to_owned(),
         Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
+        Fix::Dismiss(_) => "Remove this row; the failure stays in the log".to_owned(),
     }
 }
 
@@ -240,5 +242,6 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ShowChecks => {}
         // #6303: the Settings window is the place a pick or Apply retries.
         Fix::OpenSettings => super::settings_window::open(state),
+        Fix::Dismiss(area) => state.dismiss_reason(&area),
     }
 }
