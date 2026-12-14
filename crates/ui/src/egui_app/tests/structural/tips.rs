@@ -65,16 +65,14 @@ fn a_guide_launcher_refusal_is_named_and_a_success_clears_it() {
     let before = h.state().state.doc_version;
     crate::egui_app::browser_open::record_result(&h.ctx, id, Err("test launcher failure".into()));
     h.run_steps(2);
-    assert!(
-        h.query_by_label("Guide not opened: test launcher failure")
-            .is_some()
-    );
+    assert!(h.query_by_label("Guide not opened - see Issues").is_some(), "the window says the word");
+    assert!(h.query_by_label_contains("test launcher failure").is_none(), "the reason is on no page");
+    let kept = h.state().state.issues_view.reasons.get("Tips").unwrap_or_default().to_owned();
+    assert!(kept.contains("test launcher failure"), "the reason is a row of the card: {kept}");
     crate::egui_app::browser_open::record_result(&h.ctx, id, Ok(()));
     h.run_steps(2);
-    assert!(
-        h.query_by_label("Guide not opened: test launcher failure")
-            .is_none()
-    );
+    assert!(h.query_by_label("Guide not opened - see Issues").is_none());
+    assert!(h.state().state.issues_view.reasons.get("Tips").is_none(), "a good launch removes the row");
     assert_eq!(h.state().state.doc_version, before);
 }
 

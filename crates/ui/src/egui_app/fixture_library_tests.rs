@@ -148,7 +148,9 @@ fn a_corrupt_library_is_named_in_the_dialog_not_listed_as_empty() {
     state.fixture_lib_dir = Some(dir.clone());
     state.open_fixture_library_insert(String::new());
     let Some(FixtureLibDialog::Insert(d)) = &state.fixture_lib else { panic!("open") };
-    assert!(d.error.as_deref().is_some_and(|e| e.contains("version 9")), "{:?}", d.error);
+    assert!(d.error.as_deref().is_some_and(|e| e.contains("see Issues") && !e.contains("version 9")), "{:?}", d.error);
+    let kept = state.issues_view.reasons.get("Fixture library").unwrap_or_default();
+    assert!(kept.contains("version 9"), "the reason is a row of the card: {kept}");
     assert!(insert_command(d).is_none(), "nothing to insert");
     let _ = std::fs::remove_dir_all(&dir);
 }
