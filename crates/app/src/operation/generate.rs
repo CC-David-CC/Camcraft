@@ -133,6 +133,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         part_solid,
         around_part,
         mut keep_parts,
+        keep_bodies,
         mut neighbour_parts,
         mut area,
         avoid,
@@ -3694,6 +3695,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 };
                 if lathe_axial {
                     drilling::axial_doors(&material.facets, holes, d, hl.bottom, drilling::THROUGH_CLEAR)?;
+                } else if part_solid {
+                    // #6853: no part solid over a stored hole's mouth.
+                    drilling::stored_holes_in_air(holes, &material.facets, &material.bodies)?;
+                } else {
+                    drilling::stored_holes_in_air(holes, &keep_parts, &keep_bodies)?;
                 }
                 let run = break_through.unwrap_or(drilling::THROUGH_CLEAR);
                 // The tap cycle: stated, or Auto with a tap (`auto_kind`).
