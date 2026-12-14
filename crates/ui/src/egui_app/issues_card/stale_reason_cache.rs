@@ -154,6 +154,12 @@ fn key_of(state: &State, e: &Entity, name: &str) -> (Key, Vec<Weak<[Triangle]>>)
     (key, weak_facets)
 }
 
+/// Cached stale reason (the lifecycle tests read it alone).
+#[cfg(test)]
+pub(crate) fn reason_of(state: &State, e: &Entity, name: &str) -> String {
+    words_of(state, e, name).why
+}
+
 /// Cached reason and edit state of a `Word::Stale` operation row (#6387 slice 2).
 pub(crate) fn words_of(state: &State, e: &Entity, name: &str) -> StaleWords {
     let cache = &state.checks_cache.stale_reasons;
