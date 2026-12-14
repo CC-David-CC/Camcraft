@@ -55,13 +55,13 @@ fn card_with(sc: Script, t: f64) -> Harness<'static, ShellUi> {
 }
 
 fn two_ops() -> Script {
-    let seg = |op: usize, z0: f64, z1: f64| camcraft_app::sim::Seg {
+    let seg = |op: usize, z0: f64, z1: f64, feed: Option<f64>| camcraft_app::sim::Seg {
         from: Point3::new(0.0, 0.0, z0),
         to: Point3::new(0.0, 0.0, z1),
         arc: None,
         secs: 1.0,
         dwell: 0.0,
-        feed: Some(300.0),
+        feed,
         op,
         abc: ([0.0; 3], [0.0; 3]),
         pl: 1.0,
@@ -69,10 +69,17 @@ fn two_ops() -> Script {
         rot: None,
         work: None,
     };
-    let mut sc = Script { ops: vec!["Contour1".into(), "Ghost".into()], ..Default::default() };
-    sc.segs = vec![seg(0, 5.0, -5.0), seg(1, 9.0, -9.0)];
-    sc.cum = vec![1.0, 2.0];
-    sc.total = 2.0;
+    // Op 0 (Contour1): a rapid, then a cut to -5. Op 1: not in the document.
+    // Op 2 (Contour1 again, so a real op at index 2): a cut to -13.
+    let mut sc = Script { ops: vec!["Contour1".into(), "Ghost".into(), "Contour1".into()], ..Default::default() };
+    sc.segs = vec![
+        seg(0, 20.0, 5.0, None),
+        seg(0, 5.0, -5.0, Some(300.0)),
+        seg(1, 9.0, -9.0, Some(300.0)),
+        seg(2, 7.0, -13.0, Some(300.0)),
+    ];
+    sc.cum = vec![1.0, 2.0, 3.0, 4.0];
+    sc.total = 4.0;
     sc
 }
 
@@ -82,12 +89,12 @@ fn has(h: &Harness<'static, ShellUi>, text: &str) -> bool {
 
 #[test]
 fn a_work_offset_moved_without_an_edit_moves_the_readout_and_the_op_keeps_its_own_depth() {
-    let mut h = card_with(two_ops(), 0.5);
+    let mut h = card_with(two_ops(), 1.5);
     let docs = h.state().state.doc_version;
     origin_z(&mut h, 2.0);
     h.run_steps(3);
     assert_eq!(h.state().state.doc_version, docs, "the offset moved with no document edit");
-    // Op 0 at 0.5 s is at world Z 0; its own deepest cut is world Z -5 (op 1's -9 is not its).
+    // Op 0 at 1.5 s is at world Z 0; its own deepest cut is world Z -5 (op 1's -9 is not its).
     let want = format!("Tip Z {} mm \u{b7} WCS G54 \u{b7} Deepest cut Z {} mm \u{b7} {FIXTURE}", mm(0.0 - 2.0), mm(-5.0 - 2.0));
     assert!(has(&h, &want), "world Z less the origin z of 2: {want}");
     origin_z(&mut h, 20.0);
@@ -97,14 +104,41 @@ fn a_work_offset_moved_without_an_edit_moves_the_readout_and_the_op_keeps_its_ow
 }
 
 #[test]
+fn a_rapid_is_named_and_a_later_operation_keeps_its_own_depth() {
+    let mut h = card_with(two_ops(), 0.5);
+    origin_z(&mut h, 2.0);
+    h.run_steps(3);
+    // Half way down the opening rapid: world Z 12.5. The rapid is not a cut.
+    let want = format!("Tip Z {} mm (rapid) \u{b7} WCS G54 \u{b7} Deepest cut Z {} mm \u{b7} {FIXTURE}", mm(12.5 - 2.0), mm(-5.0 - 2.0));
+    assert!(has(&h, &want), "{want}");
+    // Op 2 is the third operation: its own world depth -13 (op 0's is -5).
+    let mut h = card_with(two_ops(), 3.5);
+    origin_z(&mut h, 2.0);
+    h.run_steps(3);
+    let want = format!("Tip Z {} mm \u{b7} WCS G54 \u{b7} Deepest cut Z {} mm \u{b7} {FIXTURE}", mm(-3.0 - 2.0), mm(-13.0 - 2.0));
+    assert!(has(&h, &want), "{want}");
+}
+
+#[test]
+fn before_any_operation_the_tip_has_no_work_offset_beside_it() {
+    let mut h = card_with(two_ops(), 0.0);
+    origin_z(&mut h, 2.0);
+    let st = &mut h.state_mut().state;
+    let mut cache = crate::sim_readout::ReadoutCache::default();
+    let empty = std::sync::Arc::new(Script::default());
+    let text = crate::sim_readout::line(&mut cache, &st.world, &empty, 0.0, Unit::Millimeters, None);
+    assert_eq!(text, format!("Tip Z {} mm", mm(0.0 - 2.0)), "the active setup's origin, and no WCS or depth of an operation");
+}
+
+#[test]
 fn an_operation_the_document_does_not_have_is_not_posted_never_a_world_number() {
-    let h = card_with(two_ops(), 1.5);
+    let h = card_with(two_ops(), 2.5);
     assert!(has(&h, &format!("Tip Z not posted (flipped Z or tilted WCS) \u{b7} Deepest cut Z not posted \u{b7} {FIXTURE}")));
 }
 
 #[test]
 fn a_flipped_z_is_not_posted_and_a_flipped_x_leaves_the_numbers() {
-    let mut h = card_with(two_ops(), 0.5);
+    let mut h = card_with(two_ops(), 1.5);
     origin_z(&mut h, 2.0);
     run_cmd(&mut h, CommandKind::SetWcsFlip { flip: [true, false, false] });
     h.run_steps(3);
@@ -118,7 +152,7 @@ fn a_flipped_z_is_not_posted_and_a_flipped_x_leaves_the_numbers() {
 
 #[test]
 fn a_still_frame_builds_nothing_and_each_changed_input_builds_its_own_part() {
-    let mut h = card_with(two_ops(), 0.5);
+    let mut h = card_with(two_ops(), 1.5);
     let built = h.state().state.sim_readout_cache.built;
     h.run_steps(5);
     assert_eq!(h.state().state.sim_readout_cache.built, built, "a still frame builds neither the depths nor the line");
@@ -133,7 +167,7 @@ fn a_still_frame_builds_nothing_and_each_changed_input_builds_its_own_part() {
 
 #[test]
 fn the_fixture_word_is_the_checks_row_and_is_read_again_only_when_the_document_changes() {
-    let mut h = card_with(two_ops(), 0.5);
+    let mut h = card_with(two_ops(), 1.5);
     let st = &mut h.state_mut().state;
     let row = st.check_rows().into_iter().find(|r| r.check == Check::Fixture).map(|r| r.verdict);
     assert!(row.is_some(), "the Checks tab has a Fixture row");
