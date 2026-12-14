@@ -25,3 +25,17 @@ fn a_refused_finish_is_a_word_in_the_window_and_a_row_in_the_card() {
     assert!(window.contains("see Issues") && !window.contains(&reason), "{window}");
     assert!(!state.status.contains(&reason), "{}", *state.status);
 }
+
+#[test]
+fn a_finish_that_works_removes_the_row() {
+    let mut state = State::new();
+    state.fail("Guided setup", "Setup not created", "old reason");
+    let mut guide = GuidedSetup::new(&state, Vec::new());
+    guide.step = Step::Review;
+    let check = guide.check(&state);
+    guide.checked = Some((check, Ok("ready".into())));
+    state.setups_ui.guide = Some(guide);
+    state.finish_guided_setup();
+    assert!(state.setups_ui.guide.as_ref().is_none_or(|g| g.finish_error.is_none()), "the finish worked");
+    assert!(state.issues_view.reasons.get("Guided setup").is_none(), "the area worked: its row goes");
+}

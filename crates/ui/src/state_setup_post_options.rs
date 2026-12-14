@@ -114,8 +114,9 @@ impl State {
                     self.history.execute(&self.world, cmd);
                     self.doc_version += 1;
                     *self.status = String::from("post settings applied");
-                    self.clear_reason("Post settings");
                 }
+                // Valid settings (also an empty edit): the area worked.
+                self.clear_reason("Post settings");
                 if self.feedback.as_ref().is_some_and(|(s, _)| *s == ErrorScope::Setup) {
                     self.feedback = None;
                 }

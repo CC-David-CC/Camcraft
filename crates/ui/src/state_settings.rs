@@ -131,8 +131,8 @@ impl State {
     }
 
     /// Write what the hold kept back; `keep` holds again after (Apply,
-    /// OK). A refused preferences write is named in the Issues card and on
-    /// the status line; a refused view write is named on the status line.
+    /// OK). A refused write is the row "Settings write" of the Issues card;
+    /// the status line and the returned text say the word.
     /// Both are returned; with `keep` they stay held, so the next Apply or
     /// OK tries them again.
     pub(crate) fn write_held_prefs(&mut self, keep: bool) -> Result<(), String> {

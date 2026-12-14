@@ -151,3 +151,13 @@ fn a_new_document_keeps_the_reasons_of_the_windows_of_slice_d() {
         assert!(row_of(&state, area).is_some(), "{area} belongs to a window: a new document keeps it");
     }
 }
+
+#[test]
+fn the_tool_refusal_row_exists_only_while_a_surface_shows_its_word() {
+    let mut state = State::new();
+    state.refuse(crate::state::ErrorScope::Tool, "tool not updated: boom-6300".into());
+    let row = |s: &State| rows::collect(s).into_iter().any(|r| r.fix == Fix::ToolLibrary("refusal".into()));
+    assert!(!row(&state), "no tool window and no tool page: no word, so no row");
+    state.new_tool_form = true;
+    assert!(row(&state), "the tool page shows the word: the row exists");
+}

@@ -52,3 +52,12 @@ fn a_refused_folder_post_is_a_word_in_the_footer_and_the_reason_is_in_the_card()
     assert!(!state.status.contains(&reason), "{}", *state.status);
     assert!(crate::egui_app::issues_card::rows::collect(&state).iter().any(|r| r.cause.contains(&reason)), "the reason is a row of the card");
 }
+
+#[test]
+fn valid_post_settings_clear_the_row_also_for_an_empty_edit() {
+    let mut state = State::new();
+    state.post_dialog = Some(PostDialogState::open(&state));
+    state.fail("Post settings", "post settings not applied", "old reason");
+    state.apply_post_dialog(PostSettingsEdit::default(), None, None, None);
+    assert!(state.issues_view.reasons.get("Post settings").is_none(), "the area worked: its row goes");
+}

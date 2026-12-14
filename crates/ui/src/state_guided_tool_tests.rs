@@ -27,3 +27,18 @@ fn a_refused_finish_is_a_word_in_the_window_and_a_row_in_the_card() {
     assert!(window.contains("see Issues") && !window.contains(&reason), "{window}");
     assert!(!state.status.contains(&reason), "{}", *state.status);
 }
+
+#[test]
+fn a_finish_that_works_removes_the_row() {
+    let mut state = State::new();
+    state.fail("Guided tool", "tool not added", "old reason");
+    let mut guide = GuidedTool::new(&state);
+    guide.step = Step::Review;
+    guide.draft.name = "Fine6300".into();
+    let input = guide.input(&state);
+    let review = input.command(&state).map(|c| Review { number: c.number(), holder: None, note: None, warning: None });
+    guide.checked = Some((input, review.map_err(|e| e.to_string())));
+    state.guided_tool = Some(guide);
+    state.finish_guided_tool();
+    assert!(state.issues_view.reasons.get("Guided tool").is_none(), "the area worked: its row goes");
+}
