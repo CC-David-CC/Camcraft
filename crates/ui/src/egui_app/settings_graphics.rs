@@ -36,10 +36,10 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let labels: Vec<String> = LineWidth::ALL.iter().map(|&w| line_label(w)).collect();
     let names: Vec<&str> = labels.iter().map(String::as_str).collect();
     let mut at = LineWidth::ALL.iter().position(|&w| w == state.line_width).unwrap_or(usize::MAX);
-    if block(ui, LINE_WIDTH, Some(help), |ui| segments(ui, &mut at, &names, Segments::default())) {
-        if let Some(&w) = LineWidth::ALL.get(at) {
-            state.select_line_width(w);
-        }
+    if block(ui, LINE_WIDTH, Some(help), |ui| segments(ui, &mut at, &names, Segments::default()))
+        && let Some(&w) = LineWidth::ALL.get(at)
+    {
+        state.select_line_width(w);
     }
     let help = "Smooths the edges of models and stock. 4x uses the most graphics memory.";
     let words: Vec<&str> = Antialias::ALL.iter().map(|a| a.word()).collect();
@@ -48,10 +48,10 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let enabled: Vec<bool> = why.iter().map(Option::is_none).collect();
     let mut at = Antialias::ALL.iter().position(|&a| a == state.antialias).unwrap_or(usize::MAX);
     let config = Segments { enabled: &enabled, disabled_reasons: &why_ref, ..Segments::default() };
-    if block(ui, ANTIALIAS, Some(help), |ui| segments(ui, &mut at, &words, config)) {
-        if let Some(&a) = Antialias::ALL.get(at) {
-            state.select_antialias(a);
-        }
+    if block(ui, ANTIALIAS, Some(help), |ui| segments(ui, &mut at, &words, config))
+        && let Some(&a) = Antialias::ALL.get(at)
+    {
+        state.select_antialias(a);
     }
     rows(ui, state);
     super::settings_moved::origin_names_row(ui, state);
@@ -109,11 +109,11 @@ pub(crate) fn rows(ui: &mut Ui, state: &mut State) {
     let names: Vec<&str> = QualityPreset::ALL.iter().map(|p| p.label()).collect();
     let active = QualityPreset::active(state.effects());
     let mut at = QualityPreset::ALL.iter().position(|&p| Some(p) == active).unwrap_or(usize::MAX);
-    if block(ui, PRESET, Some(help), |ui| segments(ui, &mut at, &names, Segments::default())) {
-        if let Some(&preset) = QualityPreset::ALL.get(at) {
-            preset.apply(state);
-            kept = true;
-        }
+    if block(ui, PRESET, Some(help), |ui| segments(ui, &mut at, &names, Segments::default()))
+        && let Some(&preset) = QualityPreset::ALL.get(at)
+    {
+        preset.apply(state);
+        kept = true;
     }
     // The switches keep their values for the next shaded mode.
     let shaded = !state.display.is_wireframe();
