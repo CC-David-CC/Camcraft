@@ -108,3 +108,35 @@ fn the_accessory_steps_and_grip_rows_are_drawn() {
         assert!(h.query_by_label(choice).is_some(), "the Grip row offers {choice}");
     }
 }
+
+/// Each label is one named field, and the fields stand in this order down
+/// the dialog (strictly increasing top edge).
+fn assert_rows_in_order(h: &Harness<'static, State>, what: &str, labels: &[&str]) {
+    let mut last = f32::NEG_INFINITY;
+    for label in labels {
+        let fields: Vec<_> = h.query_all_by_role_and_label(Role::SpinButton, label).collect();
+        assert_eq!(fields.len(), 1, "{what}: one field named {label:?}");
+        let top = fields[0].rect().top();
+        assert!(top > last, "{what}: {label:?} stands below the row before it ({top} vs {last})");
+        last = top;
+    }
+}
+
+/// The placement rows of the plate, accessory and profile dialogs and the
+/// datum rows of the library insert dialog keep their rows and their order.
+#[test]
+fn the_pose_rows_of_the_fixture_dialogs_keep_their_order() {
+    let h = opened(CommandKind::FixturePlateDialog(String::new()));
+    assert_rows_in_order(&h, "plate", &["Corner X", "Corner Y", "Top Z", "Turn about Z (yaw)"]);
+    let h = opened(CommandKind::AccessoryDialog(String::new()));
+    assert_rows_in_order(&h, "accessory", &["Origin X", "Origin Y", "Origin Z", "Turn about Z (yaw)"]);
+    let h = opened(CommandKind::ProfileFixtureDialog(String::new()));
+    assert_rows_in_order(&h, "profile", &["Origin X", "Origin Y", "Origin Z", "Turn about Z (yaw)"]);
+
+    let mut state = State::new();
+    state.fixture_lib_dir = Some(std::env::temp_dir().join(format!("camcraft-ui-fixrows-{}", std::process::id())));
+    state.open_fixture_library_insert(String::new());
+    let mut h = Harness::builder().with_size(Vec2::new(900.0, 1100.0)).build_ui_state(|ui, st: &mut State| window(ui.ctx(), st), state);
+    h.run_steps(3);
+    assert_rows_in_order(&h, "library datum", &["X", "Y", "Z", "Tilt about X (roll)", "Tilt about Y (pitch)", "Turn about Z (yaw)"]);
+}
