@@ -133,6 +133,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         part_solid,
         around_part,
         mut keep_parts,
+        keep_bodies,
         mut neighbour_parts,
         mut area,
         avoid,
@@ -605,9 +606,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let keep_at = |z: f64| -> Result<Region, GenError> {
                 match &avoid_spec {
                     Some(spec) => {
-                        let ko = spec
-                            .keepout_region(z, fparams.clearance_z.max(z), verify::AVOID_PAD)
-                            .map_err(GenError::Invalid)?;
+                        let ko = spec.keepout_region(z, fparams.clearance_z.max(z), verify::AVOID_PAD).map_err(GenError::Invalid)?;
+                        // #3527: the items stand in Setup S; under a turned WCS the facer works in `W_gen`.
+                        let ko = match &yaw_ctx { Some((yw, _)) => yw.enter_region(&ko)?, None => ko };
                         boundary_turn::turn_region(&ko, turn)
                     }
                     None => Ok(Region::empty()),
@@ -752,7 +753,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 if frame.is_none() { stock_aabb.map(|(lo, _)| lo.z) } else { None },
             );
             cp.tab_height += tab_under;
-            let cp = cp;
+            cp.links.approach.tool_flute = tool.flute_len;
             // #5611 review: only a closed loop carries tabs; an open run cuts
             // none (`contour_along_chain`). Each way into this arm says whether
             // its closed loops cut a tab, read from the path it generated
@@ -3007,6 +3008,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 climb: *climb,
                 link_style: *link_style,
                 lateral_shift: *lateral_shift,
+                // #6762: the operation's lead field lands with its plumbing.
+                pass_lead: crate::multiaxis::RotaryLead::None,
             };
             // M13.5 B: the letter is the machine's. The line the
             // kernel will turn the part about - stated (#2772) or
@@ -3692,6 +3695,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 };
                 if lathe_axial {
                     drilling::axial_doors(&material.facets, holes, d, hl.bottom, drilling::THROUGH_CLEAR)?;
+                } else if part_solid {
+                    // #6853: no part solid over a stored hole's mouth.
+                    drilling::stored_holes_in_air(holes, &material.facets, &material.bodies)?;
+                } else {
+                    drilling::stored_holes_in_air(holes, &keep_parts, &keep_bodies)?;
                 }
                 let run = break_through.unwrap_or(drilling::THROUGH_CLEAR);
                 // The tap cycle: stated, or Auto with a tap (`auto_kind`).

@@ -51,6 +51,8 @@ pub(crate) enum Fix {
     ChooseMachine(String),
     /// Open the setup's Post page (`""`: the implicit setup, #6132).
     ChoosePost(String),
+    /// #6385: open the setup's WCS page, where its work offset is picked.
+    ChooseOffset(String),
     /// Open the "Post refused" details notice.
     ShowRefusal,
     /// The tool library window, where the cause is (#6300): the site's key.
@@ -66,6 +68,9 @@ pub(crate) enum Fix {
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
+    /// #6300 slice A: remove the row of a failed action (its area); the
+    /// failure stays in the log.
+    Dismiss(String),
 }
 
 impl Fix {
@@ -77,6 +82,7 @@ impl Fix {
             Fix::Open(_) => "Show warnings",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ChoosePost(_) => "Choose post",
+            Fix::ChooseOffset(_) => "Choose offset",
             Fix::ShowRefusal => "Show refusal",
             Fix::ToolLibrary(_) => "Open tool library",
             Fix::ShowFixture(_) => "Show fixture",
@@ -84,6 +90,7 @@ impl Fix {
             Fix::SetSeparation(_) => "Set separation",
             Fix::ShowChecks => "Show checks",
             Fix::OpenSettings => "Open settings",
+            Fix::Dismiss(_) => "Dismiss",
         }
     }
 }
@@ -107,12 +114,14 @@ impl IssueRow {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
             Fix::ChooseMachine(_)
             | Fix::ChoosePost(_)
+            | Fix::ChooseOffset(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
             | Fix::ShowImportFailure
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
             | Fix::OpenSettings
+            | Fix::Dismiss(_)
             | Fix::ToolLibrary(_) => None,
         })
     }
@@ -123,7 +132,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) => Some(n),
@@ -131,6 +140,7 @@ impl IssueRow {
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
             Fix::OpenSettings => Some("Preferences"),
+            Fix::Dismiss(area) => Some(area.as_str()),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
     }
@@ -302,6 +312,8 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::separation_reason::collect(state, &mut out);
     // #6303: the failed preferences write stands as one row until it lands.
     out.extend(super::prefs_reasons::rows(state));
+    // #6300 slice A: the reasons of failed actions (open, save, export, ...).
+    out.extend(super::status_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }

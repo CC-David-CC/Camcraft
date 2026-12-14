@@ -7,7 +7,7 @@
 //! from the Jobs log.
 //! Provenance: our own code; no HSMWorks material.
 
-use camcraft_app::commands::{CommandError, GenerateOperation, RecordGenerationFailure};
+use camcraft_app::commands::{record_refusal, CommandError, GenRead, GenerateOperation};
 use camcraft_app::{model, operation};
 
 use super::{GENERATE_FAILED, Read};
@@ -59,12 +59,12 @@ impl State {
                 // A staged run records only against the inputs it read: an
                 // edit while it ran leaves the new inputs untried (the
                 // success path discards a stale result the same way).
-                let record = match read {
-                    Read::Now => RecordGenerationFailure::new(&self.world, name, &err),
-                    Read::At(stamp) => RecordGenerationFailure::for_inputs(&self.world, name, &err, stamp),
+                // #6876: the one app helper that MCP, the CLI and scripts use too.
+                let read = match read {
+                    Read::Now => GenRead::Now,
+                    Read::At(stamp) => GenRead::At(stamp),
                 };
-                if let Ok(record) = record {
-                    self.history.execute(&self.world, record);
+                if record_refusal(&self.world, &mut self.history, name, &err, read) {
                     self.doc_version += 1;
                 }
                 // #5504: a failure that the operation does not record (its

@@ -77,7 +77,7 @@ fn armed_operation(kind: OpType) -> Harness<'static, ShellUi> {
     }
     h.run_steps(3);
     let boundary = h.get_by_label("Boundary").rect();
-    click(&mut h, egui::pos2(boundary.left() - 10.0, boundary.center().y));
+    click(&mut h, boundary.center());
     h.get_by_label("Pick protected").scroll_to_me();
     h.run_steps(4);
     h.get_by_label("Pick protected").click();

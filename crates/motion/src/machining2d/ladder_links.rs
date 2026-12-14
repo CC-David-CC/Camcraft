@@ -189,7 +189,7 @@ pub(super) fn level_link(
         crate::fed_retract::lift_approach(b, to, lv.lift_mat_top, m.hop_z, &m.links.approach);
     };
     let dove = match (m.links.level, cert) {
-        (Link::Clearance, _) => {
+        (Link::Clearance | Link::Auto, _) => {
             lift(b, m.clearance_z);
             descend(b, arm, zig, cert, lv, m.clearance_z, m)
         }

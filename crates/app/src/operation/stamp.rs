@@ -208,7 +208,8 @@ fn stamp_full(
     // silhouette; only those caches read Stale once.
     super::stamp_air_stock::write(world, setup, params, &mut h);
     traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
-    super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
+    super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
+    super::stamp_6168::write(params, &mut h); // #6168: Rotary Offset uncut stock
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
@@ -572,23 +573,8 @@ pub fn stale_reason(
     {
         return Some(why);
     }
-    match &op.src {
-        SrcRef::Stock => {
-            let stock_name = crate::setup::stock_entity_name(world, op.setup.as_deref());
-            if model::find_by_name(world, &stock_name).is_none() {
-                return Some("the stock no longer exists - set it up again".into());
-            }
-        }
-        SrcRef::Entity(name) => {
-            if model::find_by_name(world, name).is_none() {
-                return Some(format!("its geometry source '{name}' was deleted"));
-            }
-        }
-        SrcRef::Selection(items) => {
-            if let Some(why) = stamp_stale::selection_stale_reason(world, items) {
-                return Some(why);
-            }
-        }
+    if let Some(why) = stamp_stale::source_stale_reason(world, op.setup.as_deref(), &op.src) {
+        return Some(why);
     }
     for h in collect_heights(&op.params) {
         if let Some(missing) =
@@ -642,8 +628,8 @@ pub(super) fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::h
     h.write_usize(chains.rejected.len());
 }
 
-#[path = "stamp_stale.rs"]
-mod stamp_stale;
+#[path = "stamp_stale.rs"] mod stamp_stale;
+pub use stamp_stale::edit_state::{EditState, edit_state_of, kept_overrides};
 
 #[path = "stamp_swarf.rs"]
 mod swarf;
