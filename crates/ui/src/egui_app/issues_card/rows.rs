@@ -126,7 +126,9 @@ impl IssueRow {
             | Fix::SetSeparation(_)
             | Fix::OpenSettings
             | Fix::Dismiss(_)
-            | Fix::ToolLibrary(_) => None,
+            | Fix::ToolLibrary(_)
+            // #6387: the row of a lost selection names its operation in `op`.
+            | Fix::Reselect(_) => None,
         })
     }
 }

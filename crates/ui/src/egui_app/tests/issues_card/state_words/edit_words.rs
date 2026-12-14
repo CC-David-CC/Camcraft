@@ -7,7 +7,7 @@
 
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::{Point3, cube};
-use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType};
+use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
@@ -91,7 +91,7 @@ fn a_stock_edit_and_a_tool_change_each_read_regenerate() {
     h.state_mut().state.pending.push_back(CommandKind::GenerateOperation(FACE.into()));
     h.run_steps(4);
     assert!(rows_of(&h).iter().all(|r| r.operation() != Some(FACE)), "generated again: {:?}", rows_of(&h));
-    h.state_mut().state.pending.push_back(CommandKind::ChangeTool { name: FACE.into(), tool: "Second".into() });
+    h.state_mut().state.pending.push_back(CommandKind::EditOperationLinks { name: FACE.into(), tool: Some("Second".into()), src: None });
     h.run_steps(3);
     let row = stale_row(&h);
     assert_eq!(row.fix, Fix::Regenerate(FACE.into()), "tool change: {row:?}");
