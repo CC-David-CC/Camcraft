@@ -59,12 +59,12 @@ pub(super) fn tree_picker(
     let Some(row) = drawn.anchor(row) else {
         return;
     };
-    let (anchor, width) = pal.dropdown().tree_anchor(row, ui.ctx().content_rect(), 0, row.height());
-    draw_picker(ui, state, pal, draft, anchor, width);
+    let (anchor, _) = pal.dropdown().tree_anchor(row, ui.ctx().content_rect(), 0, row.height());
+    draw_picker(ui, state, draft, anchor);
 }
 
 /// Draw a member checklist opened by the Model Group page.
-pub(super) fn page_picker(ui: &mut Ui, state: &mut State, pal: &Tokens) {
+pub(super) fn page_picker(ui: &mut Ui, state: &mut State, _pal: &Tokens) {
     let Some(
         draft @ ModelGroupPicker::Members {
             row: None,
@@ -83,7 +83,7 @@ pub(super) fn page_picker(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         anchor[0].min(x_max).max(content.left()),
         anchor[1].max(content.top()).min(y_max),
     );
-    draw_picker(ui, state, pal, draft, anchor, width);
+    draw_picker(ui, state, draft, anchor);
 }
 
 /// Edit the active group name in its Browser row, over the kit row's name
@@ -163,7 +163,7 @@ const MEMBER_ROW: &str = "model-group-member:";
 /// The picker as kit menu rows (#6302): a heading, one row for each choice
 /// or model, then the actions. A member row keeps the menu open, so the
 /// checklist is edited before one Apply.
-fn picker_items(state: &State, draft: &ModelGroupPicker) -> Vec<Item> {
+pub(super) fn picker_items(state: &State, draft: &ModelGroupPicker) -> Vec<Item> {
     let mut rows = Vec::new();
     match draft {
         ModelGroupPicker::ChooseGroup { model, .. } => {
@@ -173,8 +173,8 @@ fn picker_items(state: &State, draft: &ModelGroupPicker) -> Vec<Item> {
                 let is_current = Some(&key) == current.as_ref();
                 let label = format!("{} ({})", def.label, def.members.len());
                 let row = Item::action(&format!("{GROUP_ROW}{key}"), &label, "").checked(is_current);
-                // A click on the group that holds the model changes nothing.
-                rows.push(row.keep_open(is_current));
+                // A click on the group that holds the model changes nothing (see `draw_picker`).
+                rows.push(row);
             }
             rows.push(Item::sep());
             rows.push(Item::action(NEW_ROW, "New model group\u{2026}", ""));
@@ -198,7 +198,7 @@ fn picker_items(state: &State, draft: &ModelGroupPicker) -> Vec<Item> {
     rows
 }
 
-fn draw_picker(ui: &mut Ui, state: &mut State, _pal: &Tokens, draft: ModelGroupPicker, anchor: Pos2, _width: f32) {
+fn draw_picker(ui: &mut Ui, state: &mut State, draft: ModelGroupPicker, anchor: Pos2) {
     let id = match &draft {
         ModelGroupPicker::ChooseGroup { model, .. } => ui.scope_id().with(("model-group-choice", model)),
         ModelGroupPicker::Members { group, .. } => ui.scope_id().with(("model-group-members", group)),
@@ -215,10 +215,13 @@ fn draw_picker(ui: &mut Ui, state: &mut State, _pal: &Tokens, draft: ModelGroupP
     let ctx = ui.ctx().clone();
     let rows = picker_items(state, &draft);
     let just_opened = !Menu::is_open(&ctx, id);
-    // The kit menu reports a close for a press outside, Escape and a lost
-    // window focus. The old panel closed only for a press outside, and only
-    // when it hung on a Browser row; the press test below keeps that and the
-    // kit's close report is not read (#6302).
+    // The kit menu takes Escape and the arrow keys while it is open and
+    // reports a close for Escape, a press outside and a lost window focus.
+    // Escape is Cancel (docs/ui/structure.md): the picker reads the close
+    // report for Escape only. A press outside keeps the old rule below
+    // (closes only a picker on a Browser row); a lost window focus closes
+    // nothing (#6302).
+    let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
     let out = Menu::popup(&ctx, id, MenuAnchor::Point(anchor), &rows, just_opened);
     if let Some(item) = &out.picked {
         let item_id = item.id.as_str();
@@ -243,6 +246,9 @@ fn draw_picker(ui: &mut Ui, state: &mut State, _pal: &Tokens, draft: ModelGroupP
                 members.push(name.to_owned());
             }
         }
+    }
+    if out.close && escape {
+        cancel = true;
     }
     let panel = out.rect.unwrap_or(egui::Rect::NOTHING);
 

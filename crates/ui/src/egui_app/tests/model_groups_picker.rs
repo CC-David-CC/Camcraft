@@ -278,20 +278,3 @@ fn member_checklist_cancel_writes_nothing() {
         Some(Vec::new()),
     );
 }
-
-/// The old panel ignored Escape. The kit menu reports it as a close; the
-/// picker does not read that report (#6302 keeps the behaviour).
-#[test]
-fn escape_keeps_the_page_checklist_open() {
-    let mut harness = grouped_shell();
-    harness
-        .state_mut()
-        .state
-        .open_model_group_members("ModelGroup1", None, Some([300.0, 200.0]));
-    harness.run_steps(3);
-    assert!(picker_open(&harness));
-    harness.key_press(egui::Key::Escape);
-    harness.run_steps(3);
-    assert!(picker_open(&harness), "Escape does not close the checklist");
-    assert!(harness.query_by_label("Apply members").is_some());
-}
