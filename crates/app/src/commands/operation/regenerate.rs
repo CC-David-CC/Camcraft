@@ -236,6 +236,32 @@ impl RegenerateRound {
         self.0.iter().map(|s| s.name.as_str())
     }
 
+    /// #6955: as [`finish`](Self::finish), with one cancel flag for the
+    /// whole round and one progress sink for each operation (in the order
+    /// of [`names`](Self::names)). Each parallel task installs both on its
+    /// own thread. A set flag stops each running job at its next cancel
+    /// point and starts no job that has not begun.
+    #[must_use]
+    pub fn finish_watched(
+        self,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        sinks: Vec<std::sync::Arc<crate::commands::GenerationProgress>>,
+    ) -> FinishedRound {
+        use rayon::prelude::*;
+        let sinks = &sinks;
+        FinishedRound(
+            self.0
+                .into_par_iter()
+                .enumerate()
+                .map(|(ix, job)| {
+                    let name = job.name.clone();
+                    let sink = sinks.get(ix).cloned().unwrap_or_default();
+                    (name, job.finish_watched(std::sync::Arc::clone(&cancel), sink))
+                })
+                .collect(),
+        )
+    }
+
     /// Run the round's generators in parallel. Reads no world.
     #[must_use]
     pub fn finish(self) -> FinishedRound {

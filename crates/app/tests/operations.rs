@@ -19,7 +19,7 @@ mod pocket_support;
 #[path = "operations/chain_pick_stale.rs"]
 mod chain_pick_stale;
 #[path = "operations/regenerate_program.rs"] mod regenerate_program;
-#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing;
+#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing; #[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
 #[path = "operations/finish_entry_refusal.rs"]
 mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.

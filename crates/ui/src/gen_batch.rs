@@ -20,6 +20,11 @@ use camcraft_app::commands::{
 use crate::gen_worker::GenProgress;
 use crate::state::{ErrorScope, State};
 
+mod watch;
+pub(crate) use watch::Watch;
+#[cfg(test)]
+pub(crate) use watch::sink_finds;
+
 /// The batch on the worker. Ephemeral UI state: never in the history
 /// until the whole batch lands.
 pub(crate) struct BatchRun {
@@ -27,6 +32,8 @@ pub(crate) struct BatchRun {
     started: Instant,
     /// The running round's operations, for the overlay.
     label: String,
+    /// #6955: the cancel flag and the progress sinks of the running round.
+    pub(crate) watch: Watch,
 }
 
 /// Keep each receiver paired with the batch that knows how to land it.
@@ -39,7 +46,7 @@ enum Pending {
 /// browser) returns the job to the caller for synchronous generation.
 fn submit<R: Send + 'static, T: Send + 'static>(
     round: R,
-    finish: fn(R) -> T,
+    finish: impl FnOnce(R) -> T + Send + 'static,
 ) -> Result<Receiver<T>, Option<R>> {
     let (tx, rx) = mpsc::channel();
     let slot = Arc::new(Mutex::new(Some(round)));
@@ -106,7 +113,7 @@ impl State {
         }
         if self.can_start_batch() {
             let batch = RegenerateBatch::new(&self.world).sparing(spared);
-            self.run_batch(batch, Instant::now());
+            self.run_batch(batch, Instant::now(), None);
         }
     }
 
@@ -125,7 +132,7 @@ impl State {
         if !self.gen_jobs.background {
             self.land_program(RegenerateProgram::new(&self.world));
         } else if self.can_start_batch() {
-            self.run_program(ProgramBatch::new(&self.world), Instant::now());
+            self.run_program(ProgramBatch::new(&self.world), Instant::now(), None);
         }
     }
 
@@ -137,13 +144,15 @@ impl State {
         let round = batch.next_round(&self.world).expect("a Stale operation to regenerate");
         let (tx, rx) = mpsc::channel();
         let label = round_label(round.names());
-        self.gen_jobs.batch = Some(BatchRun { pending: Pending::Stale(batch, rx), started: Instant::now(), label });
+        let watch = Watch::first(&round.names().map(str::to_owned).collect::<Vec<_>>());
+        self.gen_jobs.batch = Some(BatchRun { pending: Pending::Stale(batch, rx), started: Instant::now(), label, watch });
         (round, tx)
     }
 
     /// Stage the next round and give it to a worker, or land the batch
     /// when no round is left.
-    fn run_batch(&mut self, mut batch: RegenerateBatch, started: Instant) {
+    fn run_batch(&mut self, mut batch: RegenerateBatch, started: Instant, prev: Option<Watch>) {
+        let mut prev = prev;
         loop {
             let Some(round) = batch.next_round(&self.world) else {
                 let command = batch.finish(&self.world);
@@ -151,28 +160,40 @@ impl State {
                 return;
             };
             let label = round_label(round.names());
-            match submit(round, RegenerateRound::finish) {
+            let names: Vec<String> = round.names().map(str::to_owned).collect();
+            let watch = prev.take().map_or_else(|| Watch::first(&names), |p| p.next(&names));
+            let (cancel, sinks) = watch.handles();
+            match submit(round, move |round: RegenerateRound| round.finish_watched(cancel, sinks)) {
                 Ok(rx) => {
                     let pending = Pending::Stale(batch, rx);
-                    self.gen_jobs.batch = Some(BatchRun { pending, started, label });
+                    self.gen_jobs.batch = Some(BatchRun { pending, started, label, watch });
                     return;
                 }
-                Err(Some(round)) => batch.land(round.finish()),
+                Err(Some(round)) => {
+                    batch.land(round.finish());
+                    prev = Some(watch);
+                }
                 Err(None) => return self.worker_failed(),
             }
         }
     }
 
-    fn run_program(&mut self, mut batch: ProgramBatch, started: Instant) {
+    fn run_program(&mut self, mut batch: ProgramBatch, started: Instant, prev: Option<Watch>) {
+        let mut prev = prev;
         while let Some(round) = batch.next_round(&self.world) {
             let label = round_label(round.names());
+            // The program batch installs no flag and has no sinks (#6955 covers Regenerate stale / all).
+            let watch = prev.take().map_or_else(|| Watch::first(&[]), |p| p.next(&[]));
             match submit(round, ProgramRound::finish) {
                 Ok(rx) => {
                     let pending = Pending::Program(batch, rx, self.doc_version);
-                    self.gen_jobs.batch = Some(BatchRun { pending, started, label });
+                    self.gen_jobs.batch = Some(BatchRun { pending, started, label, watch });
                     return;
                 }
-                Err(Some(round)) => batch.land(&self.world, round.finish()),
+                Err(Some(round)) => {
+                    batch.land(&self.world, round.finish());
+                    prev = Some(watch);
+                }
                 Err(None) => return self.worker_failed(),
             }
         }
@@ -217,8 +238,8 @@ impl State {
                 );
             }
             Ok(true) => match run.pending {
-                Pending::Stale(batch, _) => self.run_batch(batch, started),
-                Pending::Program(batch, _, _) => self.run_program(batch, started),
+                Pending::Stale(batch, _) => self.run_batch(batch, started, Some(run.watch)),
+                Pending::Program(batch, _, _) => self.run_program(batch, started, Some(run.watch)),
             },
         }
     }
@@ -238,20 +259,11 @@ impl State {
         }
     }
 
-    /// The overlay's readout while the batch runs.
+    /// The overlay's readout while the batch runs (#6955: the round and
+    /// the finished count; the amount only when one operation runs).
     #[must_use]
     pub(crate) fn batch_progress(&self) -> Option<GenProgress> {
-        let run = self.gen_jobs.batch.as_ref()?;
-        // #4444: a batch round has no live counter and installs no progress
-        // sink; its name is the round's label, and no amount is shown.
-        Some(GenProgress {
-            name: run.label.clone(),
-            label: run.label.clone(),
-            index: 1,
-            total: 1,
-            secs: run.started.elapsed().as_secs_f64(),
-            ..GenProgress::default()
-        })
+        self.gen_jobs.batch.as_ref().map(BatchRun::overlay)
     }
 
     /// Write the batch through the history as one undo step, or say why
