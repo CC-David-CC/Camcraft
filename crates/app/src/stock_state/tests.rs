@@ -4,6 +4,7 @@ mod identity;
 mod parity;
 mod publication;
 mod read_cost;
+mod rest_sources;
 
 use crate::cl::{Move, MoveKind, Toolpath as ClPath};
 use crate::commands::{History, SetStock};

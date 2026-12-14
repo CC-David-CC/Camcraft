@@ -53,7 +53,7 @@ pub(super) fn seed_part_and_offset(st: &mut State, kind: OpType) -> (GeoSel, Geo
 
 pub(super) fn expand_boundary(h: &mut Harness<'static, ShellUi>) {
     let rect = h.get_by_label("Boundary").rect();
-    let p = egui::pos2(rect.left() - 10.0, rect.center().y);
+    let p = rect.center();
     h.input_mut().events.push(Event::PointerMoved(p));
     h.run();
     for pressed in [true, false] {
