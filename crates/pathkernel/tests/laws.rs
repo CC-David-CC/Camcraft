@@ -40,6 +40,8 @@ mod guide_kit;
 mod guide_laws;
 #[path = "laws/guide_medial.rs"]
 mod guide_medial;
+#[path = "laws/guide_parts.rs"]
+mod guide_parts;
 #[path = "laws/guide_rings.rs"]
 mod guide_rings;
 #[path = "laws/guide_rows.rs"]
