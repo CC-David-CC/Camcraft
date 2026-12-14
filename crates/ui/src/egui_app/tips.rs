@@ -62,7 +62,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
             }
             Err(why) => {
                 // The word here; the reason is a row of the Issues card.
-                if state.issues_view.reasons.get("Tips").is_none_or(|r| r != why.to_string()) {
+                if state.issues_view.reasons.get("Tips").is_none_or(|r| r != why) {
                     state.fail("Tips", "Tips unavailable", why.to_string());
                 }
                 layout::list_row(ui, crate::status_reasons::word_line("Tips unavailable"));
