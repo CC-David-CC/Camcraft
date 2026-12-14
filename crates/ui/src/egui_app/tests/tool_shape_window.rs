@@ -144,8 +144,12 @@ fn a_refusal_in_the_tool_shape_window_is_a_word_and_a_row_of_the_card() {
     use crate::state::ErrorScope;
     const WHY: &str = "tool not updated: boom-6300";
     let mut h = shell_harness();
-    h.state_mut().state.tool_shape_editor = Some("Tool1".into());
+    begin_new_tool_from_the_library_door(&mut h);
+    h.get_by_label("Add tool").click_accesskit();
     h.run_steps(3);
+    h.get_by_label("Edit tool shape").click_accesskit();
+    h.run_steps(3);
+    assert!(h.state().state.tool_shape_editor.is_some(), "the shape window is open");
     h.state_mut().state.refuse(ErrorScope::Tool, WHY.into());
     // The status line of a Tool refusal is the area of an other slice.
     *h.state_mut().state.status = String::new();

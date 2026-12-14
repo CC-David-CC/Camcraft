@@ -27,7 +27,11 @@ fn a_refused_post_is_a_word_in_the_footer_and_the_reason_is_in_the_card() {
 fn refused_post_settings_are_a_word_in_the_footer_and_a_row_in_the_card() {
     let mut state = State::new();
     state.post_dialog = Some(PostDialogState::open(&state));
-    let edit = PostSettingsEdit { setup: Some("NoSuchSetup6300".into()), ..PostSettingsEdit::default() };
+    let edit = PostSettingsEdit {
+        setup: Some("NoSuchSetup6300".into()),
+        post_options: Some(camcraft_app::schema::PostOptions::default()),
+        ..PostSettingsEdit::default()
+    };
     state.apply_post_dialog(edit, None, None, None);
     let word = footer(&state);
     let reason = state.issues_view.reasons.get("Post settings").unwrap_or_default().to_owned();
