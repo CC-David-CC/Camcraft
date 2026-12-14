@@ -6,7 +6,8 @@ A CAM system that turns 3D models into NC programs (G-code) for CNC milling
 machines and lathes. Written in Rust on a Flecs ECS core with an egui
 interface.
 
-**Website: [camcraft.cc](https://www.camcraft.cc/)**
+**Website: [camcraft.cc](https://www.camcraft.cc/)** ·
+**Video tutorials: [CamCraft Tutorials on YouTube](https://www.youtube.com/@CamCraftTutorials/)**
 
 CamCraft is a clean-room implementation of HSMWorks' user-visible behavior:
 its operation types, parameters and workflow, specced from published
