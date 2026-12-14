@@ -101,14 +101,22 @@ fn shown(edit: impl FnOnce(&mut State)) -> Harness<'static, State> {
     h.state_mut().detect_holes("Op");
     h.state_mut().drain_actions();
     edit(h.state_mut());
-    h.run();
+    h.run_steps(3);
     h
 }
 
-/// `Some(tip line)` when the page shows a deepest tip, else `None`.
+/// `Some(tip line shown)` when the page shows a deepest tip, else `None`.
 fn tip_line(h: &Harness<'static, State>, want: &str) -> Option<bool> {
     let any = h.query_by_label_contains("Deepest tip Z").is_some();
     any.then(|| h.query_by_label(want).is_some())
+}
+
+/// The draft's inputs, for a failure message.
+fn draft_of(h: &Harness<'static, State>) -> String {
+    match &h.state().op_ui.params {
+        OpParams::Drill { cycle, bottom_z, cross, holes, .. } => format!("{cycle:?} {bottom_z:?} cross {} holes {}", cross.len(), holes.len()),
+        _ => String::new(),
+    }
 }
 
 fn drill_of(st: &mut State) -> (&mut Vec<camcraft_app::drilling::Hole>, &mut camcraft_app::drilling::CycleChoice, &mut Option<operation::Height>, &mut Vec<camcraft_app::drilling::CrossHole>) {
@@ -123,7 +131,7 @@ fn the_page_shows_only_depths_the_program_cuts() {
     let h = shown(|_| {});
     assert_eq!(tip_line(&h, "Deepest tip Z -2.803"), Some(true), "the mill, Auto cycle");
     let h = shown(|st| *drill_of(st).1 = camcraft_app::drilling::CycleChoice::Spot);
-    assert_eq!(tip_line(&h, ""), None, "Spot stops at the entry dimple");
+    assert_eq!(tip_line(&h, ""), None, "Spot stops at the entry dimple; {}", draft_of(&h));
     let h = shown(|st| *drill_of(st).2 = Some(operation::Height::fixed(-4.0)));
     assert_eq!(tip_line(&h, ""), None, "a stated Bottom sets the depth");
     let h = shown(|st| {
