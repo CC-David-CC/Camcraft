@@ -13,7 +13,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use crate::egui_app::test_harness::Harness;
 use crate::state::{CommandKind, State};
 
-use super::fixture_library_dialog::window;
+use crate::egui_app::fixture_library_dialog::window;
 
 fn opened(cmd: CommandKind) -> Harness<'static, State> {
     let mut state = State::new();
