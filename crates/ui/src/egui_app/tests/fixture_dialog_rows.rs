@@ -30,8 +30,10 @@ fn opened(cmd: CommandKind) -> Harness<'static, State> {
     h
 }
 
+/// The help on a row's label. A kit row without help describes its label by
+/// its own text, which is no help.
 fn description(h: &Harness<'static, State>, label: &str) -> Option<String> {
-    h.get_by_role_and_label(Role::Label, label).accesskit_node().description()
+    h.get_by_role_and_label(Role::Label, label).accesskit_node().description().filter(|d| d != label)
 }
 
 /// A self-centering vise's dovetail and grip rows carry their help on the
