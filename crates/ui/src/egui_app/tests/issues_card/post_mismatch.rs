@@ -93,5 +93,7 @@ fn post_mismatch_note_persists_in_issues_after_toast_change_and_clears_when_fixe
     state.drain_actions();
     assert!(out.exists(), "the matching post writes its program: {}", *state.status);
     let _ = std::fs::remove_file(&out);
-    assert!(state.issues_view.reasons.get("Post warning").is_none(), "{:?}", state.issues_view.reasons);
+    // The stored warnings are those of the last post: the mismatch is gone, the
+    // machine's own spindle note (a warning of every post) stays.
+    assert!(!state.issues_view.reasons.text().contains("Fanuc"), "{:?}", state.issues_view.reasons);
 }
