@@ -4,6 +4,9 @@ use crate::state::State;
 
 impl State {
     pub(crate) fn apply_undo(&mut self) {
+        if self.undo_selection_click() {
+            return;
+        }
         *self.status = match self.history.try_undo(&self.world) {
             Ok(true) => {
                 self.doc_version += 1;

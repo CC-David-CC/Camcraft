@@ -386,3 +386,5 @@ fn one_ctrl_z_after_a_face_pick_removes_only_the_pick() {
     assert!(model::find_by_name(&h.state().state.world, &name).is_some(), "one Ctrl+Z keeps the operation");
     assert_eq!(picks(&h, &name), before, "one Ctrl+Z removes the pick");
 }
+
+mod models_click_undo;
