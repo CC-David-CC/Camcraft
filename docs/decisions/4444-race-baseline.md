@@ -18,8 +18,10 @@ of the plan. Later slices of #4444 follow them:
 | O7 | Live cancellable generation in the browser? | No. The browser stays synchronous and serial. |
 | O8 | Parallel work in the old 2D planners? | No. Their output stays the reference. |
 
-The path-kernel questions (M1-M7) are the maintainer's. They gate slices S5-S7 and are not
-decided here.
+The path-kernel questions (M1-M7) are the maintainer's. The maintainer answered them on
+2026-12-14: he accepted the recommended option for each of M1-M7 (`Maintainer:` line on #4444,
+https://github.com/NeoTech/Camcraft/issues/4444#issuecomment-7696458989). This PR does not
+decide them.
 
 ### What S1 adds
 
