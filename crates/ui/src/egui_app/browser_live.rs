@@ -60,16 +60,16 @@ impl RowActions {
     /// Each row's trailing actions: a refused row's "Show in Issues", then
     /// the Cancel of a row in work.
     pub(super) fn of<'a>(&'a self, rows: &[Row]) -> Vec<Vec<TreeAction<'a>>> {
-        let action = |icon, (target, label): &'a (String, String)| TreeAction { icon, hover_only: false, label, reason: None, target };
+        let action = |icon, hover_only, (target, label): &'a (String, String)| TreeAction { icon, hover_only, label, reason: None, target };
         rows.iter()
             .enumerate()
             .map(|(ix, row)| {
                 let mut acts = Vec::new();
                 if row.state.as_ref().is_some_and(|st| st.tone == Tone::Refused) {
-                    acts.extend(self.show.get(ix).map(|p| action("row_warning", p)));
+                    acts.extend(self.show.get(ix).map(|p| action("row_warning", false, p)));
                 }
                 if row.live.is_some() {
-                    acts.extend(self.cancel.get(ix).map(|p| action("close", p)));
+                    acts.extend(self.cancel.get(ix).map(|p| action("close", true, p)));
                 }
                 acts
             })

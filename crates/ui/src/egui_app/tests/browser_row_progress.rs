@@ -137,6 +137,8 @@ fn live_row() -> Harness<'static, (BrowserState, Vec<Act>)> {
 fn the_cancel_action_of_a_row_in_work_asks_to_cancel_that_row() {
     let mut h = live_row();
     assert_eq!(h.get_by_label("Browser: Op").value().as_deref(), Some("25 %"), "the words are the row's value");
+    h.get_by_label("Browser: Op").hover();
+    h.run_steps(3);
     h.get_by_label(&cancel_label("Op")).click();
     h.run_steps(2);
     assert_eq!(h.state().1, vec![Act::CancelGeneration(0)]);
