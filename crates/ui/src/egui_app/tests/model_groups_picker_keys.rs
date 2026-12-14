@@ -7,7 +7,6 @@
 use camcraft_app::model_group;
 use egui::{Event, Modifiers, Pos2};
 
-use super::super::shell::ShellUi;
 use super::*;
 use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker};
 
