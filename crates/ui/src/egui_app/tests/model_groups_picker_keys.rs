@@ -142,7 +142,7 @@ fn member_rows_keep_the_menu_open_and_choice_rows_do_not() {
     let mut h = grouped_shell();
     h.state_mut().state.open_model_group_members("ModelGroup1", None, Some([420.0, 160.0]));
     let draft = h.state().state.model_groups.model_group_picker.clone().expect("open");
-    let rows = super::super::model_group_menu::picker_items(&h.state().state, &draft);
+    let rows = crate::egui_app::model_group_menu::picker_items(&h.state().state, &draft);
     let members: Vec<_> = rows.iter().filter(|r| r.id.starts_with("model-group-member:")).collect();
     assert!(!members.is_empty() && members.iter().all(|r| r.keep_open));
     assert!(rows.iter().filter(|r| !r.id.starts_with("model-group-member:")).all(|r| !r.keep_open));
