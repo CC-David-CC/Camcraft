@@ -66,3 +66,28 @@ fn the_flag_is_read_not_consumed() {
     flag.store(true, Ordering::Relaxed);
     assert_eq!(batch.finish(&world).regenerated(), n, "a late cancel changes no finished result");
 }
+
+/// A cancel in round 2, after round 1 landed in the batch: the batch is
+/// dropped (as the UI's Cancel does) and nothing reached the world or the
+/// history. Round 2 has its flag set, so its job refuses.
+#[test]
+fn a_cancel_in_round_two_leaves_the_world_and_the_history_as_they_were() {
+    let (world, history) = regenerate_sparing::two_stale();
+    let done = history.done_len();
+    let paths = |w: &World| (cache(w, "Face1").map(|c| c.path), cache(w, "Contour1").map(|c| c.path));
+    let before = paths(&world);
+    let mut batch = RegenerateBatch::new(&world);
+    let one = batch.next_round(&world).expect("round 1");
+    let n1 = one.names().count();
+    batch.land(one.finish_watched(Arc::new(AtomicBool::new(false)), sinks(n1)));
+    let two = batch.next_round(&world).expect("round 2: the op that read the program ahead");
+    let n2 = two.names().count();
+    let sinks2 = sinks(n2);
+    let finished = two.finish_watched(Arc::new(AtomicBool::new(true)), sinks2.clone());
+    assert!(sinks2.iter().all(|s| !s.reading().complete), "round 2 was cancelled");
+    batch.land(finished);
+    drop(batch); // the UI drops the whole batch on Cancel: no command is made
+    assert_eq!(paths(&world), before, "round 1's path did not reach the world");
+    assert_eq!((status(&world, "Face1"), status(&world, "Contour1")), (OpStatus::Stale, OpStatus::Stale));
+    assert_eq!(history.done_len(), done, "no history entry");
+}

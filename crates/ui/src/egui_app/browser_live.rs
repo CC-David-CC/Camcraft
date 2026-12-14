@@ -35,6 +35,7 @@ pub(super) fn mark_live(state: &State, rows: &mut [Row], leaves: &[Leaf]) {
     if !state.gen_jobs.busy() {
         return;
     }
+    let _span = crate::frame_cost::span("ui/browser_live_rows");
     let live = state.generation_rows();
     for (row, leaf) in rows.iter_mut().zip(leaves) {
         if let Leaf::Op(name) = leaf {
@@ -43,34 +44,53 @@ pub(super) fn mark_live(state: &State, rows: &mut [Row], leaves: &[Leaf]) {
     }
 }
 
-/// The owned texts that the rows' trailing actions borrow.
+#[cfg(test)]
+thread_local! {
+    static CANCEL_PAIRS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// For tests: how many Cancel texts were built on this thread.
+#[cfg(test)]
+pub(crate) fn cancel_pairs() -> usize {
+    CANCEL_PAIRS.with(std::cell::Cell::get)
+}
+
+/// The owned texts that the rows' trailing actions borrow. A text is made
+/// only for a row that has the action: a refused row's "Show in Issues", a
+/// row in work's Cancel. A still frame with no row in work makes no Cancel text.
 pub(super) struct RowActions {
-    show: Vec<(String, String)>,
-    cancel: Vec<(String, String)>,
+    show: Vec<Option<(String, String)>>,
+    cancel: Vec<Option<(String, String)>>,
 }
 
 impl RowActions {
     pub(super) fn new(rows: &[Row], keys: &[String]) -> Self {
-        let pairs = |prefix: &str, text: &dyn Fn(&str) -> String| {
-            rows.iter().zip(keys).map(|(row, key)| (format!("{prefix}{key}"), text(&row.label))).collect()
+        let pairs = |has: &dyn Fn(&Row) -> bool, prefix: &str, text: &dyn Fn(&str) -> String| -> Vec<Option<(String, String)>> {
+            rows.iter()
+                .zip(keys)
+                .map(|(row, key)| has(row).then(|| (format!("{prefix}{key}"), text(&row.label))))
+                .collect()
         };
-        Self { show: pairs(SHOW_ISSUES, &show_issues_label), cancel: pairs(CANCEL_GEN, &cancel_label) }
+        let refused = |row: &Row| row.state.as_ref().is_some_and(|st| st.tone == Tone::Refused);
+        let live = |row: &Row| {
+            #[cfg(test)]
+            if row.live.is_some() {
+                CANCEL_PAIRS.with(|n| n.set(n.get() + 1));
+            }
+            row.live.is_some()
+        };
+        Self { show: pairs(&refused, SHOW_ISSUES, &show_issues_label), cancel: pairs(&live, CANCEL_GEN, &cancel_label) }
     }
 
     /// Each row's trailing actions: a refused row's "Show in Issues", then
     /// the Cancel of a row in work.
     pub(super) fn of<'a>(&'a self, rows: &[Row]) -> Vec<Vec<TreeAction<'a>>> {
         let action = |icon, hover_only, (target, label): &'a (String, String)| TreeAction { icon, hover_only, label, reason: None, target };
-        rows.iter()
-            .enumerate()
-            .map(|(ix, row)| {
+        (0..rows.len())
+            .map(|ix| {
                 let mut acts = Vec::new();
-                if row.state.as_ref().is_some_and(|st| st.tone == Tone::Refused) {
-                    acts.extend(self.show.get(ix).map(|p| action("row_warning", false, p)));
-                }
-                if row.live.is_some() {
-                    acts.extend(self.cancel.get(ix).map(|p| action("close", true, p)));
-                }
+                acts.extend(self.show.get(ix).and_then(Option::as_ref).map(|p| action("row_warning", false, p)));
+                acts.extend(self.cancel.get(ix).and_then(Option::as_ref).map(|p| action("close", true, p)));
                 acts
             })
             .collect()

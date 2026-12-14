@@ -6,12 +6,17 @@
   count, "busy" when it did not, and "wait" while it waits in the queue. The
   words are short on purpose: the longer "Generating 42 %" cut the operation
   name to one letter at the 248 pt Browser width (seen in the screenshots).
-  The Cancel action shows on hover, so it takes no width from the name. The operation page, the
+  The Cancel glyph shows on hover or on the selected row. The kit reserves
+  the slot of an action whether it is drawn or not, so a row in work gives up
+  that width to its name. An idle row has no Cancel and keeps its width. To
+  return the slot would need a kit change; this PR accepts the reserved slot. The operation page, the
   overlay and the Jobs tab keep their longer words. The row gets a Cancel
   action ("Cancel generation of <name>") while it is in work.
 - Cancel of one row does what the Jobs tab does. A queued operation leaves the queue. The
   running operation stops at its next cancel point and the queue goes on.
-  An operation of a Regenerate batch cancels the whole batch.
+  An operation of a Regenerate batch cancels the whole batch and keeps the
+  single operations that wait behind it (the overlay Cancel still clears
+  the queue, as before).
 - A Regenerate stale / all batch has one cancel flag for the whole batch and
   one progress sink for each operation of the running round. Each parallel
   task installs both on its own thread (`RegenerateRound::finish_watched`).
@@ -25,10 +30,13 @@
   result that comes after Cancel has no listener.
 - The Browser pass builds one snapshot of the generation words
   (`State::generation_rows`), not one read for each row. It builds nothing
-  while no generation is in work. A row read is a scan of the few operations
-  in work.
+  while no generation is in work. The snapshot is a map by operation name and
+  reads the sinks of a round in hand, so its cost grows with the operations in
+  work and not with rows times operations. The Cancel texts of a row are made
+  only for a row in work. The pass is named `ui/browser_live_rows` for the
+  frame-cost probe.
 
-**Why.** Owner decisions O1, O3, O4 and O5 of the #4444 plan (slices S3 and
+**Why.** Owner decisions O1, O3 and O4 of the #4444 plan (slices S3 and
 S4): Regenerate All gets live progress and a real cancel, with no partial
 batch. The existing API is used as it is (`generation_progress_of`,
 `generation_word`, `generation_queued`, the cancel flag); no generator and no

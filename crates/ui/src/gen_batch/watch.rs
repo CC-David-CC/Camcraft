@@ -13,6 +13,17 @@ use camcraft_app::commands::GenerationProgress;
 use super::BatchRun;
 use crate::gen_worker::GenProgress;
 
+#[cfg(test)]
+thread_local! {
+    static SINK_FINDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// For tests: how many searches of a round's sinks by name ran on this thread.
+#[cfg(test)]
+pub(crate) fn sink_finds() -> usize {
+    SINK_FINDS.with(std::cell::Cell::get)
+}
+
 /// The shared handles of one batch.
 pub(crate) struct Watch {
     /// Set by Cancel: every running job of the batch stops at its next
@@ -46,9 +57,21 @@ impl Watch {
 impl BatchRun {
     /// The live progress of operation `name` in the running round.
     pub(crate) fn op_progress(&self, name: &str) -> Option<GenProgress> {
+        #[cfg(test)]
+        SINK_FINDS.with(|n| n.set(n.get() + 1));
         let (_, sink) = self.watch.sinks.iter().find(|(n, _)| n == name)?;
+        Some(self.reading_of(name, sink))
+    }
+
+    /// The live progress of each operation of the running round, read from
+    /// the sinks in hand: no search by name.
+    pub(crate) fn round_progress(&self) -> impl Iterator<Item = GenProgress> + '_ {
+        self.watch.sinks.iter().map(|(name, sink)| self.reading_of(name, sink))
+    }
+
+    fn reading_of(&self, name: &str, sink: &GenerationProgress) -> GenProgress {
         let reading = sink.reading();
-        Some(GenProgress {
+        GenProgress {
             name: name.to_owned(),
             label: name.to_owned(),
             index: self.watch.completed + 1,
@@ -56,7 +79,7 @@ impl BatchRun {
             secs: self.started.elapsed().as_secs_f64(),
             percent: reading.percent.map(|p| p.min(99)),
             steps: reading.steps.saturating_sub(reading.job),
-        })
+        }
     }
 
     /// The names of the running round, for the rows.

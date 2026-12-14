@@ -237,3 +237,75 @@ fn the_next_round_keeps_the_flag_and_counts_the_finished_operations() {
     assert!(std::sync::Arc::ptr_eq(&flag, &next.cancel), "one flag for the whole batch");
     assert_eq!(next.sinks.len(), 1);
 }
+
+/// Cancel on a batch row ends the batch only. A single operation that waits
+/// behind the batch keeps its place in the queue and its "wait" word.
+#[test]
+fn cancel_on_a_batch_row_keeps_the_single_operations_queued_behind_it() {
+    let mut sh = two_ops();
+    stale_contour(&mut sh.state);
+    let _held = sh.state.hold_batch_for_test();
+    sh.state.gen_jobs.queue_for_test("Contour2");
+    assert_eq!(live_of(&sh.state, "Contour2").as_deref(), Some("wait"));
+    assert!(sh.state.cancel_generation_of("Contour1"));
+    assert!(sh.state.gen_jobs.batch.is_none(), "the batch ends");
+    assert_eq!(sh.state.gen_jobs.queued(), ["Contour2"], "the queue is kept");
+}
+
+fn rows_with_live(n: usize, live: Option<usize>) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
+    let rows = (0..n)
+        .map(|ix| tree_rows::Row {
+            label: format!("Op{ix}"),
+            suffix: String::new(),
+            kind: tree_rows::Kind::Op,
+            icon: None,
+            state: Some(row_state(Word::Stale, "2D Contour")),
+            live: (Some(ix) == live).then(|| "42 %".to_owned()),
+            selected: false,
+            hidden: false,
+            depth: 2,
+        })
+        .collect();
+    (rows, (0..n).map(|ix| Leaf::Op(format!("Op{ix}"))).collect())
+}
+
+/// The Cancel texts are made for a row in work only: none while nothing
+/// generates, one for one row in work among fifty rows.
+#[test]
+fn only_a_row_in_work_gets_cancel_texts() {
+    use crate::egui_app::browser_live::{RowActions, cancel_pairs};
+    let (idle, leaves) = rows_with_live(50, None);
+    let keys = browser_kit::keys(&idle, &leaves);
+    let before = cancel_pairs();
+    let acts = RowActions::new(&idle, &keys);
+    assert_eq!(cancel_pairs(), before, "an idle frame makes no Cancel text");
+    assert!(acts.of(&idle).iter().all(Vec::is_empty), "and no row has an action");
+    let (busy, leaves) = rows_with_live(50, Some(7));
+    let keys = browser_kit::keys(&busy, &leaves);
+    let acts = RowActions::new(&busy, &keys);
+    assert_eq!(cancel_pairs() - before, 1, "one text for the one row in work, not one for each row");
+    let all = acts.of(&busy);
+    assert_eq!(all.iter().filter(|a| !a.is_empty()).count(), 1);
+    assert_eq!(all[7][0].label, cancel_label("Op7"));
+}
+
+/// A round of 300 operations: the snapshot reads each sink in hand and
+/// searches none by name, and a row finds its words at once.
+#[test]
+fn a_round_of_300_operations_searches_no_sink_by_name() {
+    let mut sh = two_ops();
+    stale_contour(&mut sh.state);
+    let _held = sh.state.hold_batch_for_test();
+    let names: Vec<String> = (0..300).map(|n| format!("Op{n}")).collect();
+    let watch = crate::gen_batch::Watch::first(&names);
+    let sink = std::sync::Arc::clone(&watch.sinks[299].1);
+    sink.add_total(4);
+    sink.add_steps(2);
+    sh.state.gen_jobs.batch.as_mut().expect("a batch").watch = watch;
+    let before = crate::gen_batch::sink_finds();
+    let rows = sh.state.generation_rows();
+    assert_eq!(crate::gen_batch::sink_finds(), before, "no search of the sinks by name");
+    assert_eq!(rows.of("Op299").map(|g| g.word.as_str()), Some("50 %"));
+    assert_eq!(rows.of("Op0").map(|g| g.word.as_str()), Some("busy"));
+    assert!(rows.of("Contour1").is_none());
+}

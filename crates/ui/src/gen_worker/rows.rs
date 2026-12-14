@@ -6,6 +6,9 @@
 //! Provenance: our own code over the #4444 progress readings; no HSMWorks
 //! material.
 
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+
 use super::GenJobs;
 use crate::state::State;
 
@@ -16,15 +19,16 @@ pub(crate) struct RowGen {
     pub(crate) word: String,
 }
 
-/// The generation words of every operation in work, by name.
+/// The generation words of every operation in work, by name. A map, so a
+/// row reads its words at a fixed cost whatever the size of the round.
 #[derive(Debug, Default)]
-pub(crate) struct GenRows(Vec<(String, RowGen)>);
+pub(crate) struct GenRows(HashMap<String, RowGen>);
 
 impl GenRows {
     /// The words of operation `name`, if a generation is in work for it.
     #[must_use]
     pub(crate) fn of(&self, name: &str) -> Option<&RowGen> {
-        self.0.iter().find(|(n, _)| n == name).map(|(_, g)| g)
+        self.0.get(name)
     }
 }
 
@@ -53,12 +57,11 @@ impl State {
         #[cfg(test)]
         ROW_BUILDS.with(|n| n.set(n.get() + 1));
         let jobs: &GenJobs = &self.gen_jobs;
-        let mut out = Vec::new();
+        let mut out = HashMap::new();
         if let Some(run) = &jobs.batch {
-            for name in run.round_names() {
-                if let Some(p) = run.op_progress(name) {
-                    out.push((name.to_owned(), RowGen { word: word(&p) }));
-                }
+            for p in run.round_progress() {
+                let word = word(&p);
+                out.insert(p.name, RowGen { word });
             }
         }
         if let Some(r) = &jobs.running {
@@ -68,10 +71,10 @@ impl State {
                 steps: reading.steps.saturating_sub(reading.job),
                 ..Default::default()
             };
-            out.push((r.name.clone(), RowGen { word: word(&p) }));
+            out.insert(r.name.clone(), RowGen { word: word(&p) });
         }
         for name in &jobs.queue {
-            out.push((name.clone(), RowGen { word: "wait".to_owned() }));
+            out.entry(name.clone()).or_insert_with(|| RowGen { word: "wait".to_owned() });
         }
         GenRows(out)
     }
@@ -79,11 +82,15 @@ impl State {
     /// The Cancel on a Browser row (#6955), as the Jobs tab does it: a
     /// queued operation leaves the queue; the running one stops and the
     /// queue goes on; an operation of a Regenerate batch cancels the whole
-    /// batch (nothing was written, the old paths stay). Returns whether
-    /// anything was in work for `name`.
+    /// batch (nothing was written, the old paths stay) and keeps the single
+    /// operations that wait behind it. Returns whether anything was in work
+    /// for `name`.
     pub(crate) fn cancel_generation_of(&mut self, name: &str) -> bool {
         if self.gen_jobs.batch.as_ref().is_some_and(|b| b.round_names().any(|n| n == name)) {
-            self.cancel_generation();
+            if let Some(run) = self.gen_jobs.batch.take() {
+                run.watch.cancel.store(true, Ordering::Relaxed);
+            }
+            *self.status = "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
             return true;
         }
         if self.gen_jobs.running.as_ref().is_some_and(|r| r.name == name) {

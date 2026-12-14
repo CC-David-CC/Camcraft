@@ -22,6 +22,8 @@ use crate::state::{ErrorScope, State};
 
 mod watch;
 pub(crate) use watch::Watch;
+#[cfg(test)]
+pub(crate) use watch::sink_finds;
 
 /// The batch on the worker. Ephemeral UI state: never in the history
 /// until the whole batch lands.
@@ -180,7 +182,7 @@ impl State {
         let mut prev = prev;
         while let Some(round) = batch.next_round(&self.world) {
             let label = round_label(round.names());
-            // The program batch has a flag for Cancel but no sinks (#6955 covers Regenerate stale / all).
+            // The program batch installs no flag and has no sinks (#6955 covers Regenerate stale / all).
             let watch = prev.take().map_or_else(|| Watch::first(&[]), |p| p.next(&[]));
             match submit(round, ProgramRound::finish) {
                 Ok(rx) => {
