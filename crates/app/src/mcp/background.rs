@@ -92,12 +92,15 @@ impl Server {
         if let Some((id, names)) = generate_call(&msg) {
             return self.start(id, names).map(|v| v.to_string());
         }
-        // `open_project` replaces the world that the worker's result lands in.
-        if let Some(id) = tool_call_id(&msg, "open_project")
-            && let Some(name) = self.running_name()
-        {
-            let why = format!("open_project: refused while generate runs ({name}) - wait for its worker to finish");
-            return Some(answer(&id, tool_err(&why)).to_string());
+        // `open_project` and `new_document` (#6880) replace the world that the
+        // worker's result lands in.
+        for tool in ["open_project", "new_document"] {
+            if let Some(id) = tool_call_id(&msg, tool)
+                && let Some(name) = self.running_name()
+            {
+                let why = format!("{tool}: refused while generate runs ({name}) - wait for its worker to finish");
+                return Some(answer(&id, tool_err(&why)).to_string());
+            }
         }
         self.handle_line(line)
     }
