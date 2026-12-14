@@ -57,3 +57,16 @@
   as Open does.
 
 **Cost to change later.** Low. One function, with two callers.
+
+**Review fix: the 400-line files.** The new tool grew two MCP files that
+were already over 400 lines (`mcp/tools.rs` 441, `mcp/mod.rs` 416).
+
+- Chosen: split each along a domain seam. The tool library export and
+  import handlers and their schemas go to `mcp/tool_library_tools.rs`;
+  their two rows stay in the tool table, in the same place, so the tool
+  list and its order do not change. The JSON-RPC envelope (error codes,
+  `initialize`, the tool answer and error shapes) goes to `mcp/rpc.rs`,
+  and `mod.rs` imports it, so each `super::` path of the siblings stays.
+- Dropped: joining lines or statements to hide one line, which the rule
+  does not allow; moving the module declarations into a sibling module,
+  which changes every `super::<module>` path of the MCP tree.
