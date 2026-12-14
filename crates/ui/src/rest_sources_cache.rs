@@ -11,10 +11,12 @@ use camcraft_app::rest;
 use flecs_ecs::prelude::World;
 
 type Sources = Result<Vec<String>, String>;
+/// Operation name, effective setup and the digest of the cut paths ahead.
+type Key = (String, Option<String>, Option<u64>);
 
 #[derive(Default)]
 pub(crate) struct RestSourcesCache {
-    entry: Option<((String, Option<String>, Option<u64>), Sources)>,
+    entry: Option<(Key, Sources)>,
     #[cfg(test)]
     builds: usize,
 }
