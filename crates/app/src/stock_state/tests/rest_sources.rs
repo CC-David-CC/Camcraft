@@ -67,3 +67,16 @@ fn a_turning_pass_ahead_is_the_refusal_the_reading_meets_not_a_name() {
     set_path(&world, turn, vec![]);
     assert_eq!(rest_sources(&world, &op_name(1), None), Ok(Vec::new()));
 }
+
+#[test]
+fn a_lathe_setup_refuses_a_non_facing_pass_ahead_and_a_mill_setup_names_it() {
+    use crate::machine::Machine;
+    let world = blank();
+    add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(0.0, 1.0)]);
+    add_op(&world, 1, ToolKind::EndMill, TOOL_RADIUS, vec![pass(1.0, 1.0)]);
+    assert_eq!(rest_sources(&world, &op_name(1), None), Ok(vec![op_name(0)]), "a mill names it");
+    let lathe = Machine { kind: Some("lathe".into()), ..Default::default() };
+    crate::machine::set(&world, "lathe.mch", Some(&lathe));
+    let why = rest_sources(&world, &op_name(1), None).expect_err("a lathe reads no pass but a nose-cut facing");
+    assert!(why.contains(&op_name(0)) && why.contains("turning pass other than facing"), "{why}");
+}

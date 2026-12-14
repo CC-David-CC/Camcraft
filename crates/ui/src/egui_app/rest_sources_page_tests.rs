@@ -5,6 +5,7 @@
 
 use super::*;
 use camcraft_app::cl::{Move, MoveKind, Toolpath as ClPath};
+use camcraft_app::commands::GenerateOperation;
 use camcraft_app::schema::Toolpath;
 use camcraft_app::operation::Height;
 
@@ -60,6 +61,7 @@ fn the_group_names_the_earlier_operations_that_cut_and_not_the_ones_that_did_not
 fn an_entered_tool_names_no_operation_and_a_missing_cut_says_so() {
     let mut h = page(rest_after_two(entered()));
     h.run();
+    assert_eq!(h.state().frame_cache.rest_sources.builds(), 0, "an entered tool reads no chain");
     assert!(
         h.query_all_by_label("Rest from previous operations: P1").next().is_none(),
         "the entered tool reads no earlier operation"
@@ -135,4 +137,27 @@ fn a_draft_operation_that_does_not_exist_names_nothing_and_walks_no_chain() {
     assert!(h.query_by_label("Rest from previous operations").is_some(), "the bare source line shows");
     assert!(h.query_by_label_contains("P1").is_none());
     assert_eq!(h.state().frame_cache.rest_sources.builds(), builds, "no read for a draft");
+}
+
+#[test]
+fn a_landed_generation_bumps_the_revision_and_the_line_follows() {
+    let mut h = page(rest_after_two(from_ops()));
+    h.run_steps(3);
+    assert!(h.query_by_label("Rest from previous operations: P1").is_some(), "only P1 cut so far");
+    let st = h.state_mut();
+    let before = st.doc_version;
+    let generated = GenerateOperation::new(&st.world, "E2").expect("E2 generates");
+    st.land_for_test("E2", Ok(generated), false);
+    assert!(st.doc_version > before, "a landed path bumps the revision itself");
+    h.run_steps(3);
+    assert!(h.query_by_label("Rest from previous operations: P1, E2").is_some(), "the line follows the landing");
+}
+
+#[test]
+fn the_chain_is_read_only_on_the_passes_tab() {
+    let mut state = rest_after_two(from_ops());
+    state.op_tab = sec_index("Heights");
+    let mut h = page(state);
+    h.run_steps(3);
+    assert_eq!(h.state().frame_cache.rest_sources.builds(), 0, "no read off the Passes tab");
 }

@@ -5,7 +5,7 @@
 //! Provenance: our own fixtures; no vendor material consulted.
 //!
 //! Gate map (#6386): covers app::rest (rest_sources, rest::sources).
-//! A new top-level file because rest_across_setups.rs would pass 400 lines.
+//! Joins the `rest_adaptive_op` suite (rest_across_setups.rs would pass 400 lines).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
