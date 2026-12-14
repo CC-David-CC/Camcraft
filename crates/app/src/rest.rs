@@ -58,6 +58,8 @@ mod across;
 mod ahead;
 mod carried_cache;
 mod pilots;
+mod sources;
+pub use sources::{rest_source_walks, rest_sources};
 mod staged;
 #[path = "stock_state/mod.rs"]
 mod stock_state;
@@ -336,16 +338,8 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
         return Ok(None);
     }
     let ahead: Vec<&Ahead> = every().collect();
-    // #89: the grid credits an undercut or ID groove with everything above
-    // it. Only nose-cut Facing proves its turn removes the whole column.
-    let lathe = crate::machine::kind_of_setup(world, setup) == crate::machine::Kind::Lathe;
-    let facing = |a: &Ahead| a.kind == crate::operation::OpType::Facing && a.nose.is_some();
-    let turning = |a: &Ahead| a.kind.info().family() == crate::operation::Family::Turn;
-    if let Some(a) = ahead.iter().find(|a| !facing(a) && (lathe || turning(a))) {
-        return Err(format!(
-            "operation '{}' ahead is a turning pass other than facing - the column grid cannot read its removal",
-            a.name
-        ));
+    if let Some(why) = sources::turning_refusal(world, setup, ahead.iter().copied()) {
+        return Err(why);
     }
     let min_r = ahead.iter().map(|a| a.nose.unwrap_or(a.radius)).filter(|r| *r > 0.0).fold(tool_r, f64::min);
     let box_xy = (!crosses).then(|| stock_sim::stock_box_xy(world, setup)).flatten();

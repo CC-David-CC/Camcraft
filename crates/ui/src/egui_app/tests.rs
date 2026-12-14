@@ -347,7 +347,7 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
-mod browser_rows;
+mod browser_row_progress; mod browser_rows;
 mod browser_kit_acts;
 mod browser_kit_menus;
 mod model_groups;

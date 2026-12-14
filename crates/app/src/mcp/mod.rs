@@ -23,7 +23,8 @@ mod provider_calls;
 mod fallback;
 // #3425: the system prompt of a Native chat turn.
 mod native_system;
-mod nested_keys;
+// #6883: the nested-key checks live with the operation commands' params patch.
+use crate::commands::operation::params_patch::nested_keys;
 mod schema_validation;
 
 mod align_tools;
@@ -39,9 +40,8 @@ mod coolant_tools;
 mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
-mod edit; mod links_stated;
-// #5619: a stated stepover under a strategy that spaces by load.
-mod stepover_unread;
+mod document_tools;
+mod edit;
 // #3812: external stdio MCP servers - their tools' names, and the client.
 pub mod external_tools;
 #[cfg(not(target_arch = "wasm32"))]
@@ -100,6 +100,8 @@ mod post_offer_view;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
 mod render;
+// The JSON-RPC envelope: error codes, `initialize`, tool answers.
+mod rpc;
 mod selection;
 mod setup_tools;
 // #3915: SolidCraft face names on features and picks.
@@ -108,6 +110,8 @@ mod tool_delete;
 mod tool_duplicate;
 mod tool_rename;
 mod tool_edit;
+// #128: the tool library export and import doors.
+mod tool_library_tools;
 mod tools;
 mod wcs_circle;
 mod measure_tools;
@@ -177,6 +181,8 @@ pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;
 
 use crate::script::Env;
+use rpc::{initialize, parse_error, rpc_error, tool_err, tool_ok};
+use rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR};
 
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -185,12 +191,6 @@ use std::io::{BufRead, Write};
 /// asking for one of them gets it echoed; anything else gets the newest
 /// (the spec's negotiation rule - the client decides whether to stay).
 pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
-
-// JSON-RPC 2.0's reserved error codes.
-const PARSE_ERROR: i64 = -32700;
-const INVALID_REQUEST: i64 = -32600;
-const METHOD_NOT_FOUND: i64 = -32601;
-const INVALID_PARAMS: i64 = -32602;
 
 /// One MCP session: one headless document and its history. In-process
 /// testable - `handle` is the whole protocol, `serve` only moves lines.
@@ -321,53 +321,6 @@ impl Server {
     }
 }
 
-fn initialize(params: &Value) -> Value {
-    let asked = params.get("protocolVersion").and_then(Value::as_str);
-    let version = asked
-        .and_then(|a| PROTOCOL_VERSIONS.iter().find(|v| **v == a))
-        .copied()
-        .unwrap_or(PROTOCOL_VERSIONS[0]);
-    json!({
-        "protocolVersion": version,
-        "capabilities": { "tools": { "listChanged": false } },
-        "serverInfo": { "name": "camcraft", "version": env!("CARGO_PKG_VERSION") },
-        "instructions": "CamCraft headless CAM document. Typical flow: import_model, set_stock, \
-add_tool, add_operation, generate, verify, post. Every change is undoable (undo / redo); \
-get_job shows the whole document; list_operation_types shows each kind's parameters.",
-    })
-}
-
-/// A tool answer: the JSON as text (every client reads that) and as
-/// `structuredContent` (clients that read data take it from there).
-/// A picture (#182) rides the answer under `render::PNG_KEY` and is
-/// lifted out into an image content block after the text, so the JSON
-/// copies never carry the base64 twice.
-fn tool_ok(value: Value) -> Value {
-    let mut structured = match value {
-        Value::Object(_) => value,
-        other => json!({ "result": other }),
-    };
-    let png = structured.as_object_mut().and_then(|m| m.remove(render::PNG_KEY));
-    let text = serde_json::to_string_pretty(&structured).unwrap_or_default();
-    let mut content = vec![json!({ "type": "text", "text": text })];
-    if let Some(Value::String(data)) = png {
-        content.push(json!({ "type": "image", "data": data, "mimeType": "image/png" }));
-    }
-    json!({
-        "content": content,
-        "structuredContent": structured,
-        "isError": false,
-    })
-}
-
-fn tool_err(msg: &str) -> Value {
-    json!({ "content": [{ "type": "text", "text": msg }], "isError": true })
-}
-
-fn rpc_error(id: Value, code: i64, msg: &str) -> Value {
-    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } })
-}
-
 /// The longest wire line the server reads, in bytes (16 MiB). A longer
 /// line is answered with a parse error and skipped to its newline
 /// without being held in memory - one runaway message must not take
@@ -392,10 +345,6 @@ pub fn serve(input: impl BufRead + Send + 'static, output: impl Write) -> std::i
 #[doc(hidden)]
 pub fn serve_with(server: Server, input: impl BufRead + Send + 'static, output: impl Write) -> std::io::Result<()> {
     background::serve_with(server, input, output)
-}
-
-fn parse_error(msg: &str) -> String {
-    rpc_error(Value::Null, PARSE_ERROR, &format!("parse error: {msg}")).to_string()
 }
 
 /// Drop input up to and including the next newline (or to the end),

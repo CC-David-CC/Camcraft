@@ -3,6 +3,8 @@
 //! Provenance: our own UI over the `RestParams` model of
 //! `camcraft_app::machining2d`; no vendor material or text consulted.
 
+use std::borrow::Cow;
+
 use egui::Ui;
 
 use camcraft_app::links::Approach;
@@ -17,15 +19,18 @@ use super::layout::{consequence, consequence_wide, group, group_body_shown, prop
 const REST_GROUP: &str = "Rest machining";
 
 /// The one-line summary of the rest group under its closed header (#6369):
-/// the active source, from the group's own values; off says so.
+/// the active source, from the group's own values; off says so. With the
+/// previous-operations source it is the cached line that names the earlier
+/// operations that cut (#6386), read from the generator's own chain.
 #[must_use]
-pub(super) fn rest_summary(rest: Option<&RestParams>, u: Unit) -> String {
+pub(super) fn rest_summary<'a>(rest: Option<&RestParams>, u: Unit, sources: Option<&'a str>) -> Cow<'a, str> {
     match rest {
-        None => "Off: no rest source".to_owned(),
-        Some(r) => match r.source {
-            RestSource::PreviousOperations => "Rest from previous operations".to_owned(),
-            RestSource::EnteredTool => {
-                format!("Rest from entered tool \u{d8} {}", camcraft_app::units::len(r.previous_tool_diameter, u, 3))
+        None => "Off: no rest source".into(),
+        Some(r) => match (r.source, sources) {
+            (RestSource::PreviousOperations, Some(line)) => Cow::Borrowed(line),
+            (RestSource::PreviousOperations, None) => "Rest from previous operations".into(),
+            (RestSource::EnteredTool, _) => {
+                format!("Rest from entered tool \u{d8} {}", camcraft_app::units::len(r.previous_tool_diameter, u, 3)).into()
             }
         },
     }
@@ -40,6 +45,7 @@ pub(super) fn rest_group(
     strategy: PocketStrategy,
     approach: &Approach,
     rest: &mut Option<RestParams>,
+    sources: Option<&str>,
 ) {
     let mut armed = rest.is_some();
     let g = group(ui, REST_GROUP, Some(&mut armed), |ui| {
@@ -54,6 +60,9 @@ pub(super) fn rest_group(
                 |ui| combo(ui, "rest_source", &mut from, &["Entered tool", "Previous operations"]),
             );
             r.source = if from == 1 { RestSource::PreviousOperations } else { RestSource::EnteredTool };
+            if r.source == RestSource::PreviousOperations {
+                consequence(ui, &rest_summary(Some(r), u, sources));
+            }
             if r.source == RestSource::EnteredTool {
                 prop_row_hint(
                     ui,
@@ -101,7 +110,7 @@ pub(super) fn rest_group(
     // #6369: a closed group (off or folded) still says which rest source is
     // active, so the choice is not hidden behind the fold.
     if !group_body_shown(ui, REST_GROUP, armed, true) {
-        consequence_wide(ui, &rest_summary(rest.as_ref().filter(|_| armed), u));
+        consequence_wide(ui, &rest_summary(rest.as_ref().filter(|_| armed), u, sources));
     }
     if g.toggled {
         // #5857: the switch is the same group edit as MCP's `rest`: on
