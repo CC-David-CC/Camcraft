@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, Weak};
 
 use camcraft_app::geometry::Triangle;
 use camcraft_app::model;
-use camcraft_app::operation;
+use camcraft_app::operation::{self, EditState, Height};
 use camcraft_app::schema::Operation;
 use camcraft_app::tools::Tool;
 use flecs_ecs::prelude::{Entity, World};
@@ -52,7 +52,18 @@ struct Key {
 struct Entry {
     key: Key,
     weak_facets: Vec<Weak<[Triangle]>>,
-    why: String,
+    words: StaleWords,
+}
+
+/// What a stale row says (#6387 slice 2), built once for each input change:
+/// the reason, the edit state that the post gate's verdict gives, and the
+/// typed heights that a re-pick keeps. The key holds the whole operation,
+/// so a changed height or pick builds them again.
+#[derive(Clone, Debug)]
+pub(crate) struct StaleWords {
+    pub(crate) why: String,
+    pub(crate) state: EditState,
+    pub(crate) kept: Vec<Height>,
 }
 
 /// The kept reasons of one `State`, and how many times one was built.
@@ -145,15 +156,20 @@ fn key_of(state: &State, e: &Entity, name: &str) -> (Key, Vec<Weak<[Triangle]>>)
 
 /// Cached stale reason for a `Word::Stale` operation row or pill.
 pub(crate) fn reason_of(state: &State, e: &Entity, name: &str) -> String {
+    words_of(state, e, name).why
+}
+
+/// Cached words of a `Word::Stale` operation row (#6387 slice 2).
+pub(crate) fn words_of(state: &State, e: &Entity, name: &str) -> StaleWords {
     let cache = &state.checks_cache.stale_reasons;
     let (key, weak_facets) = key_of(state, e, name);
     if let Ok(mut memo) = cache.memo.lock() {
         memo.retain(|entry| entry.weak_facets.iter().all(|w| w.strong_count() > 0));
         if let Some(i) = memo.iter().position(|entry| entry.key == key) {
             let entry = memo.remove(i);
-            let why = entry.why.clone();
+            let words = entry.words.clone();
             memo.push(entry);
-            return why;
+            return words;
         }
     }
     let _span = crate::frame_cost::span("ui/issues.stale_reason");
@@ -161,6 +177,11 @@ pub(crate) fn reason_of(state: &State, e: &Entity, name: &str) -> String {
         *n = n.saturating_add(1);
     }
     let why = operation::stale_reason(&state.world, e).unwrap_or_else(|| "its inputs changed".to_owned());
+    let words = StaleWords {
+        why,
+        state: operation::edit_state_of(&state.world, e),
+        kept: operation::kept_overrides(&state.world, e),
+    };
     if let Ok(mut memo) = cache.memo.lock() {
         if memo.len() >= CAP {
             memo.remove(0);
@@ -168,8 +189,8 @@ pub(crate) fn reason_of(state: &State, e: &Entity, name: &str) -> String {
         memo.push(Entry {
             key,
             weak_facets,
-            why: why.clone(),
+            words: words.clone(),
         });
     }
-    why
+    words
 }

@@ -45,6 +45,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::OpenSettings
         | Fix::Dismiss(_)
         | Fix::ToolLibrary(_) => None,
+        Fix::Reselect(n) => Some(n.clone()),
     }
 }
 
