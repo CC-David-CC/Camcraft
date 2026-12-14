@@ -699,12 +699,12 @@ pub struct EntityDto {
     /// No version step (the `solids` precedent): an old reader drops it
     /// and only loses the follow by name at the next re-import. A record
     /// that does not read or does not tile the facets is dropped at load.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::source_faces_dto::lenient"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::source_faces_dto::lenient")]
     pub source_faces: Option<super::source_faces_dto::SourceFacesDto>,
+    /// #6594: a STEP model's B-rep face table (`schema::BrepFaces`). No version step: an older build ignores
+    /// the key (no `deny_unknown_fields`). A table that does not read, tile or fit its facets is dropped at load.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::brep_faces_dto::lenient")]
+    pub brep_faces: Option<super::brep_faces_dto::BrepFacesDto>,
     /// Absent means Model; only non-model entities carry the tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<EntityKind>,
