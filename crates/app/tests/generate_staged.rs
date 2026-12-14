@@ -237,12 +237,14 @@ fn a_batch_round_after_a_stock_edit_is_not_current() {
 }
 
 /// #4444 S2: Face1 in Setup1, and Face2 in Setup2 on the stock that
-/// Setup1 leaves. The stepped batch checks each round against the world
-/// it was staged in, so every round stays current, and the batch lands
-/// the paths of the one-shot `RegenerateAll`.
+/// Setup1 leaves; both are Stale, so they stage in one round. The stepped
+/// batch checks each round against the world it was staged in (not with
+/// Face1 already applied when it checks Face2), so every round stays
+/// current, and the batch lands the paths of the one-shot `RegenerateAll`.
 #[test]
 fn carried_setup_batch_matches_program_order() {
-    use camcraft_app::commands::{RegenerateAll, RegenerateBatch};
+    use camcraft_app::commands::{RegenerateAll, RegenerateBatch, SetSetupStockSource};
+    use camcraft_app::setup_stock::StockSource;
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0))));
@@ -254,6 +256,8 @@ fn carried_setup_batch_matches_program_order() {
     h.execute(&world, CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face(17.0)).expect("Face1"));
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, face(16.0)).expect("Face2"));
+    // Setup2 starts from what Setup1 leaves: Face2's stamp reads Face1.
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
     // Generated in program order, then both edited: both read Stale.
     for (name, cut) in [("Face1", 17.5), ("Face2", 15.5)] {
         h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
