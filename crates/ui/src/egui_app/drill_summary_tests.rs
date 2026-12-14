@@ -119,8 +119,18 @@ fn draft_of(h: &Harness<'static, State>) -> String {
     }
 }
 
-fn drill_of(st: &mut State) -> (&mut Vec<camcraft_app::drilling::Hole>, &mut camcraft_app::drilling::CycleChoice, &mut Option<operation::Height>, &mut Vec<camcraft_app::drilling::CrossHole>) {
-    let OpParams::Drill { holes, cycle, bottom_z, cross, .. } = &mut st.op_ui.params else { panic!("a drill") };
+/// Store `edit`'s change of the draft as the operation's params (the page
+/// reads the draft; a stored change is the way the page itself would apply it).
+fn set_params(st: &mut State, edit: impl FnOnce(&mut OpParams)) {
+    let mut params = st.op_ui.params.clone();
+    edit(&mut params);
+    st.pending.push_back(CommandKind::DetectedHoles { name: "Op".into(), params, notes: Vec::new() });
+    st.drain_actions();
+    st.sync_ops_ui();
+}
+
+fn drill_of(p: &mut OpParams) -> (&mut Vec<camcraft_app::drilling::Hole>, &mut camcraft_app::drilling::CycleChoice, &mut Option<operation::Height>, &mut Vec<camcraft_app::drilling::CrossHole>) {
+    let OpParams::Drill { holes, cycle, bottom_z, cross, .. } = p else { panic!("a drill") };
     (holes, cycle, bottom_z, cross)
 }
 
@@ -130,9 +140,9 @@ fn drill_of(st: &mut State) -> (&mut Vec<camcraft_app::drilling::Hole>, &mut cam
 fn the_page_shows_only_depths_the_program_cuts() {
     let h = shown(|_| {});
     assert_eq!(tip_line(&h, "Deepest tip Z -2.803"), Some(true), "the mill, Auto cycle");
-    let h = shown(|st| *drill_of(st).1 = camcraft_app::drilling::CycleChoice::Spot);
+    let h = shown(|st| set_params(st, |p| *drill_of(p).1 = camcraft_app::drilling::CycleChoice::Spot));
     assert_eq!(tip_line(&h, ""), None, "Spot stops at the entry dimple; {}", draft_of(&h));
-    let h = shown(|st| *drill_of(st).2 = Some(operation::Height::fixed(-4.0)));
+    let h = shown(|st| set_params(st, |p| *drill_of(p).2 = Some(operation::Height::fixed(-4.0))));
     assert_eq!(tip_line(&h, ""), None, "a stated Bottom sets the depth");
     let h = shown(|st| {
         let load = camcraft_app::commands::LoadMachine::new(
@@ -152,14 +162,16 @@ fn the_page_shows_only_depths_the_program_cuts() {
         floor_d: -5.0,
         through: false,
     };
-    let h = shown(|st| drill_of(st).3.push(radial));
+    let h = shown(|st| set_params(st, |p| drill_of(p).3.push(radial)));
     assert_eq!(tip_line(&h, ""), None, "a mixed list is refused at generate, so no summary");
     let h = shown(|st| {
-        let mut deep = drill_of(st).0[0];
-        deep.through = false;
-        deep.floor_z = -10.0;
-        deep.xy.x += 20.0;
-        drill_of(st).0.push(deep);
+        set_params(st, |p| {
+            let mut deep = drill_of(p).0[0];
+            deep.through = false;
+            deep.floor_z = -10.0;
+            deep.xy.x += 20.0;
+            drill_of(p).0.push(deep);
+        })
     });
     assert_eq!(tip_line(&h, "Deepest tip Z -10.000"), Some(true), "the program drills the blind hole to its floor");
 }
@@ -176,7 +188,7 @@ fn the_summary_is_built_once_for_a_still_page_and_again_when_an_input_changes() 
         h.run();
     }
     assert_eq!(h.state().frame_cache.drill_tip.builds(), once, "a still frame builds nothing");
-    *drill_of(h.state_mut()).1 = camcraft_app::drilling::CycleChoice::Drill;
+    set_params(h.state_mut(), |p| *drill_of(p).1 = camcraft_app::drilling::CycleChoice::Drill);
     h.run();
     assert_eq!(h.state().frame_cache.drill_tip.builds(), once + 1, "a changed cycle builds once");
     h.run();
