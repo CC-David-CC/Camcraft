@@ -43,6 +43,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             if tab == SEC_GEO {
                 summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
+                let lathe = setup_mount::kind_of_setup(world, op_ctx.as_deref()) == Kind::Lathe && cross.is_empty();
+                let tip = summary::tip_summary(holes, bottom_z.is_some(), lathe, *cycle, cx.tool, *break_through, *break_through_from);
+                summary::rows(ui, u, tip);
                 if holes.is_empty() && cross.is_empty() {
                     hint(ui, "none yet - Detect holes reads them from the model");
                 }
@@ -74,9 +77,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // Detect holes sits in the head (one recognize pass per
                 // click, never per paint frame): the list it finds replaces
                 // the draft's, and the command lands so undo restores it.
-                let lathe = setup_mount::kind_of_setup(world, op_ctx.as_deref()) == Kind::Lathe && cross.is_empty();
-                let tip = summary::tip_summary(holes, bottom_z.is_some(), lathe, *cycle, cx.tool, *break_through, *break_through_from);
-                summary::rows(ui, u, tip);
             }
             if tab == SEC_HEIGHTS {
                 height_editor(

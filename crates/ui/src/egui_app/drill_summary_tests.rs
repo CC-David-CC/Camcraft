@@ -86,7 +86,7 @@ fn detect_fills_the_count_and_the_summary_tip_is_the_posted_one() {
     let OpParams::Drill { cycle, break_through, break_through_from, bottom_z, .. } = &op.params else { panic!("a drill") };
     let s = summary::tip_summary(holes, bottom_z.is_some(), false, *cycle, tool.as_ref(), *break_through, *break_through_from).expect("a summary");
     assert_eq!(camcraft_app::units::len(s.tip_z, camcraft_app::units::Unit::Millimeters, 3), said, "summary tip Z = posted tip Z");
-    let line = summary::lines(&s, camcraft_app::units::Unit::Millimeters)[3].clone();
+    let line = summary::lines(&s, camcraft_app::units::Unit::Millimeters)[0].clone();
     assert!(h.query_by_label(&line).is_some(), "the page shows {line}");
 }
 

@@ -230,7 +230,6 @@ mod waterjet_recipe;
 mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
-mod drill_summary_shell;
 mod holes_break_through;
 mod holes_fine_bore;
 // #2830: the Bore strategy (rings or one helix per hole).

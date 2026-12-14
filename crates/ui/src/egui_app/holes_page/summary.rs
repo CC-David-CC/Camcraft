@@ -66,25 +66,29 @@ pub(in crate::egui_app) fn count_text(count: usize) -> String {
     format!("Selected holes: {count}")
 }
 
-/// The four lines of the summary, in the document unit.
-pub(in crate::egui_app) fn lines(s: &TipSummary, u: Unit) -> [String; 4] {
+/// The two lines of the summary, in the document unit: the deepest tip Z
+/// first (the value a shop checks), then what makes it up.
+pub(in crate::egui_app) fn lines(s: &TipSummary, u: Unit) -> [String; 2] {
     let basis = match s.from {
         BreakThroughFrom::FullDiameter => "full diameter",
         BreakThroughFrom::Tip => "tip",
     };
     [
-        format!("Floor Z {}", units::len(s.floor_z, u, 3)),
-        format!("Break-through {} from the {basis}", units::len(s.run, u, 3)),
-        format!("Point extension {}", units::len(s.point, u, 3)),
         format!("Deepest tip Z {}", units::len(s.tip_z, u, 3)),
+        format!(
+            "Floor Z {}, break-through {} from the {basis}, point extension {}",
+            units::len(s.floor_z, u, 3),
+            units::len(s.run, u, 3),
+            units::len(s.point, u, 3)
+        ),
     ]
 }
 
-/// Draw the summary under the hole list.
+/// Draw the summary above the hole list, so it shows without a scroll.
 pub(in crate::egui_app) fn rows(ui: &mut Ui, u: Unit, s: Option<TipSummary>) {
     let Some(s) = s else { return };
-    for line in lines(&s, u) {
-        list_row(ui, line);
-    }
+    let [tip, detail] = lines(&s, u);
+    list_row(ui, tip);
+    hint(ui, &detail);
     hint(ui, "the deepest through hole; the tip Z is the Z the posted drill cycle reaches");
 }
