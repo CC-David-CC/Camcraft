@@ -24,6 +24,7 @@ mod meta;
 mod recipe;
 mod record_failure;
 mod regenerate;
+mod regenerate_program;
 mod setup_order;
 
 pub(in crate::commands) use create::append_position;
@@ -35,6 +36,7 @@ pub use edit::{ChangeOperationKind, EditOperationParams};
 pub use edit_links::EditOperationLinks;
 pub use generate::{GenerateOperation, StagedGeneration};
 pub use regenerate::{FinishedRound, RegenerateAll, RegenerateBatch, RegenerateRound};
+pub use regenerate_program::{FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram};
 pub use geometry::SetOperationGeometry;
 pub(crate) use geometry::valid_pick;
 pub use record_failure::RecordGenerationFailure;
