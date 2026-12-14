@@ -39,3 +39,16 @@ fn refused_post_settings_are_a_word_in_the_footer_and_a_row_in_the_card() {
     assert!(word.contains("see Issues") && !word.contains("NoSuchSetup6300"), "{word}");
     assert!(!state.status.contains("NoSuchSetup6300"), "{}", *state.status);
 }
+
+#[test]
+fn a_refused_folder_post_is_a_word_in_the_footer_and_the_reason_is_in_the_card() {
+    let mut state = State::new();
+    state.post_dialog = Some(PostDialogState::open(&state));
+    let dir = std::env::temp_dir().join("camcraft-6300d-never-written-folder");
+    state.apply_post_dialog(PostSettingsEdit::default(), None, Some(dir.clone()), None);
+    let word = footer(&state);
+    let reason = state.post_refusal.as_ref().map(|r| r.reason.clone()).expect("the post is refused");
+    assert!(word.contains("see Issues") && !word.contains(&reason), "{word}");
+    assert!(!state.status.contains(&reason), "{}", *state.status);
+    assert!(crate::egui_app::issues_card::rows::collect(&state).iter().any(|r| r.cause.contains(&reason)), "the reason is a row of the card");
+}
