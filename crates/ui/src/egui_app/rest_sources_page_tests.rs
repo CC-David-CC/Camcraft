@@ -129,9 +129,10 @@ fn a_refused_reading_shows_its_state_word_and_not_the_reason() {
 #[test]
 fn a_draft_operation_that_does_not_exist_names_nothing_and_walks_no_chain() {
     let mut h = page(rest_after_two(from_ops()));
+    let builds = h.state().frame_cache.rest_sources.builds();
     h.state_mut().op_ui.name = "Draft".into();
     h.run_steps(3);
     assert!(h.query_by_label("Rest from previous operations").is_some(), "the bare source line shows");
     assert!(h.query_by_label_contains("P1").is_none());
-    assert_eq!(h.state().frame_cache.rest_sources.builds(), 0, "no read for a draft");
+    assert_eq!(h.state().frame_cache.rest_sources.builds(), builds, "no read for a draft");
 }
