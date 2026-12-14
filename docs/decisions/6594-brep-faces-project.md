@@ -104,15 +104,33 @@ facet, stamp, toolpath or posted G-code.
   when the edge lists the face; each face is in its body's face span and
   each edge in its body's edge span; the body spans run in order without
   overlap; every surface, curve, end point and tolerance is finite; every
-  direction is not zero; every radius is above zero; and every cone half
-  angle is less than a right angle. Pins: `list_check_refuses_each_fault_by_name`
-  and the list cases of the load test above.
+  direction is not zero; every cylinder and circle radius is above zero;
+  and a cone's radius and angle are finite, with the angle less than a
+  right angle (a cone of radius 0 at its origin is legal STEP, and the
+  vertex check holds every cone face to its facets). Pins:
+  `list_check_refuses_each_fault_by_name` (body facet, face and edge spans
+  each have their own case) and the list cases of the load test above.
 - **Why:** S3a will look up edges between faces. A list that is out of
   order gives a silent miss there, and a corrupt number gives a wrong ride.
 - **Dropped:** checking this only in S3a (the table would be trusted at
   load and wrong later).
 - **Cost to change:** low. The import builds lists that pass (the box and
   plate round-trip pins load their tables with no note).
+
+### Left for S2 (before a slice reads `bodies` or trusts an imported table)
+
+- **A facet range is not tied to the body of its face.** `tiles` and
+  `list_check` accept a range whose face belongs to another body than the
+  one whose facet span holds the range. No slice reads `bodies` yet. S2
+  adds the check (`bodies[face.body].facets` holds the range) with a pin,
+  before it reads `bodies`.
+- **An edge that no face uses is not tied to a body edge span.** S2 adds
+  this check with a pin, in the same change.
+- **Only a loaded table runs `list_check`.** An imported table does not.
+  The kernel sorts and dedups both lists, but it does not check that they
+  agree both ways. S2 runs `list_check` on the import path too (in
+  `step::faces::build` or `brep_faces::set`), so that one law holds on
+  both paths.
 
 ### A `null` key is no key
 

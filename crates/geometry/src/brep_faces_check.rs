@@ -53,9 +53,10 @@ impl BrepFaces {
     /// face span and each edge in the edge span of the bodies of its faces;
     /// the body spans run in order without overlap; every surface, curve,
     /// end point and tolerance is finite, every direction is not zero, every
-    /// radius is above zero and every cone is less steep than a right
-    /// angle. Call it only for a table that tiles. `Err` names the first
-    /// fault.
+    /// cylinder and circle radius is above zero, and a cone's radius and
+    /// angle are finite with the angle less than a right angle (a cone of
+    /// radius 0 at its origin is legal STEP). Call it only for a table that
+    /// tiles. `Err` names the first fault.
     pub fn list_check(&self) -> Result<(), String> {
         for w in self.bodies.windows(2) {
             if w[0].facets.end > w[1].facets.start || w[0].faces.end > w[1].faces.start || w[0].edges.end > w[1].edges.start {
@@ -330,7 +331,15 @@ mod tests {
         cases.push(("edge outside its body", t));
         let mut t = two();
         t.bodies.push(BodySpan { kind: BodyKind::Sheet, facets: 1..2, faces: 2..2, edges: 2..2 });
-        cases.push(("body spans overlap", t));
+        cases.push(("body facet spans overlap", t));
+        // Facets in order, so only the face or the edge part of the rule
+        // catches these.
+        let mut t = two();
+        t.bodies.push(BodySpan { kind: BodyKind::Sheet, facets: 2..2, faces: 1..2, edges: 2..2 });
+        cases.push(("body face spans overlap", t));
+        let mut t = two();
+        t.bodies.push(BodySpan { kind: BodyKind::Sheet, facets: 2..2, faces: 2..2, edges: 1..2 });
+        cases.push(("body edge spans overlap", t));
         let mut t = two();
         t.edges[0].tolerance = -0.1;
         cases.push(("negative tolerance", t));

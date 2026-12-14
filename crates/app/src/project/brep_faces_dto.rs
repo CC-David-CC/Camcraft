@@ -6,9 +6,11 @@
 //! of the order): the key is optional, and `EntityDto` does not deny unknown
 //! keys, so an older build drops it and reads the model exactly as it did.
 //! The key never refuses a file. A table that does not read, does not tile
-//! the facets it rides, or has a vertex off its face (past the chord it was
-//! made at plus one micrometre) is dropped at load with a load note that
-//! names the model, never trusted; the model still opens.
+//! the facets it rides, has lists that do not hold together, states a chord
+//! coarser than its model's, belongs to a model of unknown fidelity, or has
+//! a vertex off its face (past its chord plus one micrometre) is dropped at
+//! load with a load note that names the model, never trusted; the model
+//! still opens.
 //! Provenance: our own DTO, the pattern of the other entity keys.
 
 use std::ops::Range;

@@ -18,7 +18,8 @@
 //! - A table that does not tile the facets is never stored: it is dropped
 //!   with a logged note.
 //! - The project file saves it as the optional key `brep_faces` (no version
-//!   step) and lands it at load after the facets, only if it tiles them and
+//!   step) and lands it at load after the facets, only if it tiles them, its
+//!   lists hold together, its chord is not coarser than the model's, and
 //!   every vertex lies on its face (`project::brep_faces_dto`). A file
 //!   without the key, or with a key that fails, opens with no table.
 

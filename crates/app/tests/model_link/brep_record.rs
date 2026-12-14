@@ -349,3 +349,22 @@ fn a_model_of_unknown_fidelity_lands_no_table() {
     assert!(table(&fresh, PART).is_none(), "with no table");
     assert_eq!(drop_notes(&notes, PART), 1, "and one note says why: {notes:?}");
 }
+
+#[test]
+fn a_chord_within_a_nanometre_of_the_models_lands_and_one_past_it_does_not() {
+    // The box is meshed at the importer's chord cap, and its table states it.
+    let (world, _history) = box_world();
+    let doc = saved(&world, "slack");
+    let chord = doc["entities"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|r| r["name"] == PART))
+        .and_then(|r| r["brep_faces"]["chord_mm"].as_f64())
+        .expect("chord");
+    for (extra, lands) in [(0.5e-9, true), (2.0e-9, false)] {
+        let mut d = doc.clone();
+        row(&mut d, PART)["brep_faces"]["chord_mm"] = json!(chord + extra);
+        let (fresh, notes) = opened_noted(&d);
+        assert_eq!(table(&fresh, PART).is_some(), lands, "chord + {extra} mm: {notes:?}");
+        assert_eq!(drop_notes(&notes, PART), usize::from(!lands), "chord + {extra} mm: {notes:?}");
+    }
+}
