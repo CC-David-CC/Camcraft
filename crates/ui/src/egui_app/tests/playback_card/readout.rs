@@ -22,7 +22,7 @@ fn expected(h: &mut Harness<'static, ShellUi>) -> String {
     let wcs = camcraft_app::setup::wcs_name(&st.world, setup.as_deref());
     let fixture = st.check_rows().into_iter().find(|r| r.check == Check::Fixture).expect("a fixture row");
     format!(
-        "Tip Z {} mm \u{b7} WCS {wcs} \u{b7} Deepest cut Z {} mm \u{b7} Fixture check {}",
+        "Tip Z {} mm \u{b7} WCS {wcs} \u{b7} Deepest cut Z {} mm \u{b7} Fixture {}",
         z(f.pos.z),
         z(deepest),
         fixture.verdict.word(),

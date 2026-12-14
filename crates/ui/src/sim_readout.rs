@@ -92,10 +92,10 @@ fn z_text(z: f64, unit: Unit) -> String {
 #[must_use]
 pub(crate) fn fixture_phrase(rows: &[CheckRow]) -> Option<String> {
     let r = rows.iter().find(|r| r.check == Check::Fixture)?;
-    Some(format!("Fixture check {}", r.verdict.word()))
+    Some(format!("Fixture {}", r.verdict.word()))
 }
 
-/// The readout line: `Tip Z .. · WCS .. · Deepest cut Z .. · Fixture check ..`.
+/// The readout line: `Tip Z .. · WCS .. · Deepest cut Z .. · Fixture ..`.
 /// A rapid says so in the tip field, so a move that is not a cut is never
 /// read as one.
 #[must_use]

@@ -91,10 +91,10 @@ fn the_readout_rides_the_unit_lens_and_says_when_nothing_cuts() {
 #[test]
 fn the_fixture_verdict_is_the_fixture_row_and_no_other() {
     let rows = [row(Check::Collision, Verdict::Failed), row(Check::Travel, Verdict::DidNotRun), row(Check::Fixture, Verdict::Passed)];
-    assert_eq!(fixture_phrase(&rows).as_deref(), Some("Fixture check passed"));
+    assert_eq!(fixture_phrase(&rows).as_deref(), Some("Fixture passed"));
     let rows = [row(Check::Collision, Verdict::Passed), row(Check::Fixture, Verdict::DidNotRun)];
-    assert_eq!(fixture_phrase(&rows).as_deref(), Some("Fixture check did not run"));
+    assert_eq!(fixture_phrase(&rows).as_deref(), Some("Fixture did not run"));
     assert_eq!(fixture_phrase(&[row(Check::Collision, Verdict::Failed)]), None);
     let l = line(&script(), 3.0, Unit::Millimeters, &facts(), &rows);
-    assert!(l.ends_with("Deepest cut Z -5.000 mm \u{b7} Fixture check did not run"), "{l}");
+    assert!(l.ends_with("Deepest cut Z -5.000 mm \u{b7} Fixture did not run"), "{l}");
 }
