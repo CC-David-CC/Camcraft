@@ -9,7 +9,7 @@ use camcraft_app::machine::AxisLimits;
 use camcraft_app::units::{self, Unit};
 use egui::Ui;
 
-use super::layout::list_row;
+use super::super::layout::list_row;
 
 /// What the strings depend on. A name or rotary change changes `shown`.
 #[derive(Clone, PartialEq)]
@@ -45,7 +45,7 @@ pub(super) fn stroke_row(ui: &mut Ui, a: &AxisLimits, i: usize, u: Unit) {
     if key.shown.is_none() {
         return;
     }
-    let id = egui::Id::new(("machine_stroke_row", i));
+    let id = ui.make_persistent_id(("machine-stroke-row", i));
     let texts = match ui.data_mut(|d| d.get_temp::<Texts>(id)) {
         Some(t) if t.key == key => t,
         _ => {
