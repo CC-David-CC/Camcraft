@@ -135,7 +135,9 @@ pub(crate) fn press(state: &mut State, button: prefs_window::Button) -> Result<(
     prefs_window::press(state, PAGES, button)
 }
 
-/// The entry label of a line width.
+/// The entry label of a line width (the page keeps them as `LINE_NAMES`;
+/// a test pins that the two agree).
+#[cfg(test)]
 #[must_use]
 pub(crate) fn line_label(w: LineWidth) -> String {
     format!("{} pt", w.word())

@@ -17,7 +17,7 @@ use super::layout;
 use super::settings_rows::block;
 use solidcraft_ui_kit::{Segments, checkbox, segmented as segments_kit};
 use super::settings_window::{
-    ADAPTER, ANTIALIAS, BACKEND, LINE_WIDTH, SAMPLES, antialias_refusal, device_of, line_label, samples_line,
+    ADAPTER, ANTIALIAS, BACKEND, LINE_WIDTH, SAMPLES, antialias_refusal, device_of, samples_line,
 };
 use crate::display_quality::QualityPreset;
 use crate::state::State;
@@ -26,6 +26,9 @@ pub(crate) const GROUND_SHADOW: &str = "Ground shadow";
 pub(crate) const AMBIENT_OCCLUSION: &str = "Ambient occlusion";
 pub(crate) const PRESET: &str = "Preset";
 
+/// The line width segments, as `line_label` words them (a test pins it).
+pub(crate) const LINE_NAMES: [&str; 4] = ["1 pt", "1.5 pt", "2 pt", "3 pt"];
+
 pub(crate) const NOT_IN_WIREFRAME: &str = "The wireframe modes do not draw this. Select a shaded mode.";
 
 /// #2958: the overlay line width and the anti-aliasing. Each pick goes
@@ -33,22 +36,24 @@ pub(crate) const NOT_IN_WIREFRAME: &str = "The wireframe modes do not draw this.
 /// #5957: the choices are the kit's segments on the kit's block.
 pub(crate) fn page(ui: &mut Ui, state: &mut State) {
     let help = "The width of toolpaths, height planes, outlines and axes.";
-    let labels: Vec<String> = LineWidth::ALL.iter().map(|&w| line_label(w)).collect();
-    let names: Vec<&str> = labels.iter().map(String::as_str).collect();
     let mut at = LineWidth::ALL.iter().position(|&w| w == state.line_width).unwrap_or(usize::MAX);
-    if block(ui, LINE_WIDTH, Some(help), |ui| segments(ui, &mut at, &names, Segments::default()))
+    let before = at;
+    if block(ui, LINE_WIDTH, Some(help), |ui| segments(ui, &mut at, &LINE_NAMES, Segments::default()))
+        && at != before
         && let Some(&w) = LineWidth::ALL.get(at)
     {
         state.select_line_width(w);
     }
     let help = "Smooths the edges of models and stock. 4x uses the most graphics memory.";
-    let words: Vec<&str> = Antialias::ALL.iter().map(|a| a.word()).collect();
-    let why: Vec<Option<String>> = Antialias::ALL.iter().map(|&a| antialias_refusal(state, a)).collect();
-    let why_ref: Vec<Option<&str>> = why.iter().map(Option::as_deref).collect();
-    let enabled: Vec<bool> = why.iter().map(Option::is_none).collect();
+    let words = Antialias::ALL.map(|a| a.word());
+    let why = Antialias::ALL.map(|a| antialias_refusal(state, a));
+    let why_ref = why.each_ref().map(Option::as_deref);
+    let enabled = why.each_ref().map(Option::is_none);
     let mut at = Antialias::ALL.iter().position(|&a| a == state.antialias).unwrap_or(usize::MAX);
+    let before = at;
     let config = Segments { enabled: &enabled, disabled_reasons: &why_ref, ..Segments::default() };
     if block(ui, ANTIALIAS, Some(help), |ui| segments(ui, &mut at, &words, config))
+        && at != before
         && let Some(&a) = Antialias::ALL.get(at)
     {
         state.select_antialias(a);
@@ -105,11 +110,13 @@ fn named(label: &str, ui: &mut Ui, value: &str) {
 /// as the menu kept it (`persist_view`; held while the window is open).
 pub(crate) fn rows(ui: &mut Ui, state: &mut State) {
     let mut kept = false;
-    let help = "Performance draws fastest. Quality turns on the ground shadow and the ambient occlusion. One switch changed by hand leaves no preset chosen.";
-    let names: Vec<&str> = QualityPreset::ALL.iter().map(|p| p.label()).collect();
+    let help = "Performance draws fastest. Quality turns on the ground shadow and the ambient occlusion. A large model can draw more slowly with Quality. One switch changed by hand leaves no preset chosen.";
+    let names = QualityPreset::ALL.map(|p| p.label());
     let active = QualityPreset::active(state.effects());
     let mut at = QualityPreset::ALL.iter().position(|&p| Some(p) == active).unwrap_or(usize::MAX);
+    let before = at;
     if block(ui, PRESET, Some(help), |ui| segments(ui, &mut at, &names, Segments::default()))
+        && at != before
         && let Some(&preset) = QualityPreset::ALL.get(at)
     {
         preset.apply(state);
