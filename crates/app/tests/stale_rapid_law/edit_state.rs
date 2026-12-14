@@ -10,8 +10,8 @@ use camcraft_app::commands::{
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
-use camcraft_app::operation::{self, EditState, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
-use camcraft_app::schema::Location;
+use camcraft_app::operation::{self, EditState, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef};
+use camcraft_app::schema::{Location, STOCK_NAME};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
@@ -76,8 +76,8 @@ fn kept(world: &World) -> Vec<Height> {
 }
 
 /// The state, checked against the freshness clause of the post: the
-/// state blocks exactly when the gate refuses, and the refusal gives the
-/// advice that belongs to the state.
+/// state blocks exactly when the gate refuses, and the refusal is the
+/// gate's text for the `OpStatus` that the state comes from.
 fn checked(world: &World, step: &str) -> EditState {
     let st = state(world);
     let gate = posting::program_ops(world);
@@ -153,6 +153,37 @@ fn a_stock_source_keeps_no_override_and_a_missing_op_has_no_path() {
     assert!(operation::kept_overrides(&world, &e).is_empty(), "no re-pick, so nothing is kept");
     let tool = model::find_by_name(&world, TOOL).expect("tool entity");
     assert_eq!(operation::edit_state_of(&world, &tool), EditState::NoPath, "a non-operation has no path");
+    assert!(operation::kept_overrides(&world, &tool).is_empty(), "a non-operation keeps nothing");
+}
+
+/// A stock-sourced Face whose clearance is measured from its selection
+/// (the stock is the selection of a stock source), and a sibling measured
+/// from the stock top. Deleting the stock stales both for the same cause.
+/// Neither has a pick, so neither may read as an unresolved selection.
+#[test]
+fn a_stock_source_never_reads_as_an_unresolved_selection() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, SetStock::new(&world, stock(10.0), Location::default()).expect("stock"));
+    let (_, tool) = catalog().into_iter().find(|(name, _)| *name == TOOL).expect("catalog tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    let sibling = "Stock top face";
+    for (name, reference) in [(FACE, HeightReference::TopOfSelection), (sibling, HeightReference::TopOfStock)] {
+        let mut params = face_params();
+        let OpParams::Face { clearance_z, .. } = &mut params else {
+            panic!("Face params");
+        };
+        *clearance_z = Height::of(reference, 5.0);
+        h.execute(&world, CreateOperation::new(&world, name, TOOL, SrcRef::Stock, params).expect("create Face"));
+        h.execute(&world, GenerateOperation::new(&world, name).expect("generate Face"));
+    }
+    assert_eq!(checked(&world, "generated"), EditState::Current);
+    h.execute(&world, DeleteEntity::new(&world, STOCK_NAME).expect("delete the stock"));
+    for name in [FACE, sibling] {
+        let e = model::find_by_name(&world, name).expect("op");
+        assert_eq!(operation::edit_state_of(&world, &e), EditState::Regenerate, "{name}: no pick, so no pick advice");
+    }
+    assert!(posting::program_ops(&world).is_err(), "a deleted stock blocks the post");
 }
 
 #[test]

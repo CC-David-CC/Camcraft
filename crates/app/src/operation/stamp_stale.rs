@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::{FeatureSel, GeoSel};
+use super::{FeatureSel, GeoSel, SrcRef};
 use crate::geometry::{feature, feature::Features, revision};
 use crate::model;
 
@@ -52,6 +52,24 @@ impl EntityIds {
             }
             FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => (false, "sketch feature"),
         }
+    }
+}
+
+/// The source question of [`super::stale_reason`] (#6387: one copy, also
+/// read by the edit state): is the stock, the source body or each picked
+/// feature still there. None when the source stands.
+pub(super) fn source_stale_reason(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<String> {
+    match src {
+        SrcRef::Stock => {
+            let stock_name = crate::setup::stock_entity_name(world, setup);
+            model::find_by_name(world, &stock_name)
+                .is_none()
+                .then(|| "the stock no longer exists - set it up again".into())
+        }
+        SrcRef::Entity(name) => model::find_by_name(world, name)
+            .is_none()
+            .then(|| format!("its geometry source '{name}' was deleted")),
+        SrcRef::Selection(items) => selection_stale_reason(world, items),
     }
 }
 

@@ -7,7 +7,7 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::model;
-use crate::operation::{Height, HeightReference, OpStatus, SrcRef, missing_source, status_of};
+use crate::operation::{Height, HeightReference, OpStatus, SrcRef, status_of};
 
 /// The edit state of one operation. Derived on each read, never stored.
 ///
@@ -15,7 +15,10 @@ use crate::operation::{Height, HeightReference, OpStatus, SrcRef, missing_source
 /// `gated_ops`) and this state cannot disagree: only `Current` lets the
 /// freshness clause of the post pass, and every other state blocks it.
 /// The gate has other clauses (tool, review, spindle, verification); a
-/// `Current` state says nothing about them.
+/// `Current` state says nothing about them, and `Regenerate` says only
+/// that the stamp moved: a deleted or unfit tool also reads `Regenerate`
+/// here, while the gate refuses it by the tool first (slice 2 reads
+/// `tool_problem_of` before it shows a word).
 ///
 /// Not modelled yet (slice 2): "check to rerun", a path that is still
 /// valid while its cumulative-stock verification is out of date. The app
@@ -27,11 +30,13 @@ pub enum EditState {
     NoPath,
     /// The path matches every input that its stamp reads (`OpStatus::Ok`).
     Current,
-    /// Stale, and a picked feature, the source body or a selection height
-    /// does not resolve: pick again before a regenerate can work. Holds
-    /// the reason, in the words of `stale_reason`.
+    /// Stale, and the geometry that the user chose for the operation is
+    /// gone: a picked feature, or the body of a body source. Choose the
+    /// geometry again before a regenerate can work. Holds the reason, in
+    /// the words of `stale_reason`. A stock source never reads this state:
+    /// it has no pick, and a deleted stock reads `Regenerate`.
     UnresolvedSelection(String),
-    /// Stale, and every pick resolves: regenerate.
+    /// Stale, and the chosen geometry is still there: regenerate.
     Regenerate,
     /// The last generation failed for the live inputs (`OpStatus::Failed`).
     Failed,
@@ -60,27 +65,17 @@ pub fn edit_state_of(world: &World, entity: &Entity) -> EditState {
     }
 }
 
-/// The source questions of `stale_reason`, in its order: the source body,
-/// each picked feature, then each height measured from the selection.
+/// The source question of `stale_reason` (one shared function), for an
+/// operation that machines geometry that the user chose. A selection
+/// height needs no own question (`picks_z_range`): it fails when a pick
+/// is gone or carries no geometry, which the pick question answers
+/// first, or when the pick list is empty, which never generates a path.
 fn unresolved_of(world: &World, entity: &Entity) -> Option<String> {
     let op = model::operation_of(world, entity)?;
-    let picked = match &op.src {
-        SrcRef::Stock => None,
-        SrcRef::Entity(name) => model::find_by_name(world, name)
-            .is_none()
-            .then(|| format!("its geometry source '{name}' was deleted")),
-        SrcRef::Selection(items) => super::selection_stale_reason(world, items),
-    };
-    if picked.is_some() {
-        return picked;
+    if matches!(op.src, SrcRef::Stock) {
+        return None;
     }
-    let mut missing = None;
-    op.params.for_each_height(|h| {
-        if missing.is_none() && h.reference.is_selection() {
-            missing = missing_source(world, op.setup.as_deref(), Some(&op.src), h.reference);
-        }
-    });
-    missing.map(|m| format!("a height is measured from {m}"))
+    super::source_stale_reason(world, op.setup.as_deref(), &op.src)
 }
 
 /// The heights that a re-pick keeps: typed values
