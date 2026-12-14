@@ -15,10 +15,11 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use egui::{Rect, Ui, pos2, vec2};
 use solidcraft_ui_kit::browser::{Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable, Style, Zone};
 use solidcraft_ui_kit::menu::Item;
-use solidcraft_ui_kit::{Row as KitRow, Status, TreeAction};
+use solidcraft_ui_kit::{Row as KitRow, Status};
 
 use super::browser_kit_fonts::weights_bound;
 use super::browser_live::{CANCEL_GEN, RowActions, SHOW_ISSUES};
+#[cfg(test)]
 pub(crate) use super::browser_live::{cancel_label, show_issues_label};
 use super::browser_tree::Leaf;
 use super::icons::IconSet;
