@@ -185,7 +185,7 @@ fn the_settings_graphics_section_offers_the_line_widths_and_the_antialiasing() {
 fn the_graphics_choices_read_lightest_first() {
     let h = open_menu_kept(&temp_dir("order").join(FILE_NAME), &[1, 4]);
     for row in [&["1 pt", "1.5 pt", "2 pt", "3 pt"][..], &["Off", "2x", "4x"], &["Performance", "Quality"]] {
-        let x: Vec<f32> = row.iter().map(|l| h.get_by_role_and_label(egui::accesskit::Role::RadioButton, l).rect().min.x).collect();
+        let x: Vec<f32> = row.iter().map(|l| h.get_by_role_and_label(egui::accesskit::Role::Button, l).rect().min.x).collect();
         assert!(x.windows(2).all(|w| w[0] < w[1]), "{row:?} reads left to right: {x:?}");
     }
 }
