@@ -16,7 +16,7 @@ use crate::cycle_expand::{expand_hole, moves_per_hole, peck_count, Hole};
 use crate::domain::{check_len, check_point};
 use crate::interp::{Interpreter, check_move_budget};
 use crate::motion::dwell_to_seconds;
-use crate::types::{CycleReturnMode, CycleType, DistanceMode, GcodeError};
+use crate::types::{CycleReturnMode, CycleType, DistanceMode, GcodeError, SpindleDir};
 
 /// Most moves that one cycle block (all holes of its `L` repeats) can emit.
 pub const MAX_BLOCK_MOVES: usize = 100_000;
@@ -188,6 +188,31 @@ fn resolve_dwell(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f6
     }
 }
 
+/// #5365: the tap hand and the spindle direction must agree. `G84` taps right-hand with the
+/// spindle turning clockwise (`M3`) and `G74` taps left-hand with it turning counter-clockwise
+/// (`M4`); the other pairing turns the tap against the thread the block asks for, which the
+/// control runs without an alarm (Haas Mill NGC Operator's Manual 2025, Tapping Cycles p. 224
+/// and G74 p. 371). The refusal is named and visible: `G74` under `M3` or `G84` under `M4` never
+/// passes. A spindle that no word of the program has started (`M5`, or no spindle word yet)
+/// states no direction that the cycle could contradict, so it is not refused here.
+fn refuse_reversed_tap(line: usize, kind: CycleType, spindle: SpindleDir) -> Result<(), GcodeError> {
+    let (word, hand, taps) = match kind {
+        CycleType::TapLeft => ("G74", "left-hand", SpindleDir::Ccw),
+        CycleType::Tap => ("G84", "right-hand", SpindleDir::Cw),
+        _ => return Ok(()),
+    };
+    let (running, asked) = match spindle {
+        SpindleDir::Off => return Ok(()),
+        dir if dir == taps => return Ok(()),
+        SpindleDir::Cw => ("forward (M3)", "counter-clockwise (M4)"),
+        SpindleDir::Ccw => ("reverse (M4)", "clockwise (M3)"),
+    };
+    Err(invalid(
+        line,
+        format!("{word} ({hand} tap) with the spindle running {running}; this cycle turns it {asked}"),
+    ))
+}
+
 impl<'a> Interpreter<'a> {
     pub(crate) fn execute_cycle(
         &mut self,
@@ -196,6 +221,7 @@ impl<'a> Interpreter<'a> {
         allow_h: bool,
     ) -> Result<(), GcodeError> {
         let line = b.line;
+        refuse_reversed_tap(line, cycle_type, self.modal.spindle_dir)?;
         check_unused_words(b, false, true, true, true, allow_h, true)?;
         // Cycle axes are X/Y locations and Z depths: only G17 maps them (#3657 review 4).
         if self.modal.plane != ArcPlane::Xy {
