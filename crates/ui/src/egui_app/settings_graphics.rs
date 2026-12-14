@@ -13,6 +13,7 @@
 use camcraft_app::view::{Antialias, LineWidth};
 use egui::Ui;
 
+use super::layout;
 use super::settings_rows::block;
 use solidcraft_ui_kit::{Segments, checkbox, segmented as segments_kit};
 use super::settings_window::{
