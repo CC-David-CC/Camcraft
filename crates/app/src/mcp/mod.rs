@@ -39,6 +39,7 @@ mod coolant_tools;
 mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
+mod document_tools;
 mod edit; mod links_stated;
 // #5619: a stated stepover under a strategy that spaces by load.
 mod stepover_unread;

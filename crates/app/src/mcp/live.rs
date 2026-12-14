@@ -21,11 +21,19 @@ use std::path::Path;
 /// Tools the live session refuses, with the reason an agent reads. The
 /// app owns these: opening a file over the user's document skips the
 /// app's unsaved-changes prompt and its per-document reset.
-const LIVE_REFUSED: &[(&str, &str)] = &[(
-    "open_project",
-    "open_project is not available in a live app session - it would replace the user's document \
+const LIVE_REFUSED: &[(&str, &str)] = &[
+    (
+        "open_project",
+        "open_project is not available in a live app session - it would replace the user's document \
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
-)];
+    ),
+    // #6880: the same law for the blank - the window's New asks first.
+    (
+        "new_document",
+        "new_document is not available in a live app session - it would replace the user's document \
+without the app's unsaved-changes prompt; ask the user to start a new document (File > New)",
+    ),
+];
 
 /// Why a live MCP tool call requires explicit user approval before dispatch (#1942).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -62,6 +62,7 @@ const TOOLS: &[Tool] = &[
 pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
     TOOLS
         .iter()
+        .chain(super::document_tools::TOOLS)
         .chain(super::setup_tools::TOOLS)
         .chain(super::fixture_tools::TOOLS)
         .chain(super::fixture_turn_tools::TOOLS)
