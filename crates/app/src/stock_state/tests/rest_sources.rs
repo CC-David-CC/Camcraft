@@ -37,3 +37,33 @@ fn no_cutting_operation_ahead_gives_no_source_and_no_digest() {
     assert_eq!(rest_sources(&world, &name, None), Ok(Vec::new()));
     assert_eq!(prior_digest(&world, &name, None), None, "the generator reads no mask either");
 }
+
+#[test]
+fn a_turning_pass_ahead_is_the_refusal_the_reading_meets_not_a_name() {
+    use crate::operation::{Height, OpParams};
+    use crate::schema::Operation;
+    let world = blank();
+    let turn = add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(0.0, 1.0)]);
+    add_op(&world, 1, ToolKind::EndMill, TOOL_RADIUS, vec![pass(1.0, 1.0)]);
+    let op = crate::model::operation_of(&world, &turn).expect("op");
+    let params = OpParams::MultiPassTurning {
+        tolerance: 0.01,
+        clearance_z: Height::fixed(30.0),
+        top_z: Height::fixed(16.0),
+        bottom_z: Height::fixed(-16.0),
+        stepdown: 0.5,
+        stock_to_leave: 0.25,
+        passes: 3,
+        feed: 200.0,
+        plunge_feed: 50.0,
+        picks: Default::default(),
+    };
+    turn.entity_view(&world).set(Operation { params, ..op });
+    let why = rest_sources(&world, &op_name(1), None).expect_err("a turning pass is refused, not named");
+    assert!(why.contains(&op_name(0)) && why.contains("turning pass other than facing"), "{why}");
+    // The same test as the verify reading's: one predicate, called by both.
+    assert_eq!(crate::rest::prior_plan(&world, &op_name(1), None, TOOL_RADIUS).err(), Some(why));
+    // A turning pass that cut nothing is no source and no refusal.
+    set_path(&world, turn, vec![]);
+    assert_eq!(rest_sources(&world, &op_name(1), None), Ok(Vec::new()));
+}

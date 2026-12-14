@@ -124,16 +124,6 @@ pub(super) fn chain_of(world: &World, name: &str, setup: Option<&str>, with_move
     Ok(Chain { segments })
 }
 
-/// #6386: the names of the earlier operations whose cut the rest reading of
-/// `name` is computed from, in program order. It is the generator's own
-/// chain (`chain_of`) filtered on `cut`, the filter that `prior_digest` and
-/// the staged simulation use: an operation that cut nothing (never
-/// generated, empty path, probe) is not a source. `Err` is the carry
-/// refusal that generation reports.
-pub fn rest_sources(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<String>, String> {
-    chain_of(world, name, setup, false).map(|c| c.into_ops().into_iter().filter(|a| a.cut).map(|a| a.name).collect())
-}
-
 /// The body the crossing chain leaves standing, in the consumer's frame:
 /// the origin setup's block, each segment's cut moves swept, the body
 /// carried at every boundary. Its tops are read as the rest grid - a
