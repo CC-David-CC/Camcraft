@@ -16,6 +16,7 @@
 // First, so every module below sees its macros (`diag_warn!`, `diag_info!`).
 #[macro_use]
 pub mod diag;
+pub mod status_reasons;
 pub mod status_text;
 pub mod display_mode;
 pub mod display_quality;
@@ -41,6 +42,7 @@ mod launch_file_tests;
 mod law_floor_stock_tests;
 
 pub mod actions;
+pub(crate) mod regenerate_actions;
 pub mod play_precalc;
 pub mod play_layer;
 pub mod align_pick_viz;

@@ -112,8 +112,8 @@ pub(crate) fn shell_layout(
     // The View door's checkmarks read the dock as it stands; a toggle the
     // door files lands right after the ribbon, before the dock lays out.
     dock.settle(state);
-    // #4484: the menus over the ribbon, read from the same command table;
-    // #5232: in the kit's application bar.
+    // The menus, ribbon and status strip share the same operation counts.
+    state.refresh_generation_counts();
     egui::Panel::top("menu_bar")
         .frame(egui::Frame::NONE)
         .exact_size(panes::menu_bar_h(&pal))
