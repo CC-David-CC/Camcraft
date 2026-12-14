@@ -81,6 +81,8 @@ mod tilt_replay;
 
 #[path = "machine/picomax_span.rs"]
 mod picomax_span;
+#[path = "machine/stroke_readout.rs"]
+mod stroke_readout;
 #[path = "machine/wire_edm_span.rs"]
 mod wire_edm_span;
 // #5191: the Haas post's A that turns inside an operation (G93) on the

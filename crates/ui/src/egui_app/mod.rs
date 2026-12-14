@@ -102,6 +102,7 @@ mod finish3d_stepdown_row;
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).
 pub(crate) mod machine_editor;
+mod machine_stroke_row;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
