@@ -16,6 +16,7 @@
 // First, so every module below sees its macros (`diag_warn!`, `diag_info!`).
 #[macro_use]
 pub mod diag;
+pub mod status_reasons;
 pub mod status_text;
 pub mod display_mode;
 pub mod display_quality;

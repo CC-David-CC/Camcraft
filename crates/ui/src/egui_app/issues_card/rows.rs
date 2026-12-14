@@ -68,6 +68,9 @@ pub(crate) enum Fix {
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
+    /// #6300 slice A: remove the row of a failed action (its area); the
+    /// failure stays in the log.
+    Dismiss(String),
 }
 
 impl Fix {
@@ -87,6 +90,7 @@ impl Fix {
             Fix::SetSeparation(_) => "Set separation",
             Fix::ShowChecks => "Show checks",
             Fix::OpenSettings => "Open settings",
+            Fix::Dismiss(_) => "Dismiss",
         }
     }
 }
@@ -117,6 +121,7 @@ impl IssueRow {
             | Fix::ShowChecks
             | Fix::SetSeparation(_)
             | Fix::OpenSettings
+            | Fix::Dismiss(_)
             | Fix::ToolLibrary(_) => None,
         })
     }
@@ -135,6 +140,7 @@ impl IssueRow {
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
             Fix::OpenSettings => Some("Preferences"),
+            Fix::Dismiss(area) => Some(area.as_str()),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
     }
@@ -306,6 +312,8 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::separation_reason::collect(state, &mut out);
     // #6303: the failed preferences write stands as one row until it lands.
     out.extend(super::prefs_reasons::rows(state));
+    // #6300 slice A: the reasons of failed actions (open, save, export, ...).
+    out.extend(super::status_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }

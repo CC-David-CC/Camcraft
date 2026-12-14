@@ -216,6 +216,23 @@ pub fn group_tip<R>(
     group_inner(ui, title, enabled, true, Some(switch_tip), add)
 }
 
+/// The egui id of the group `title` in this ui: the one place that names it,
+/// so a page that reads or sets a group's fold state cannot drift from it.
+#[must_use]
+pub fn group_id(ui: &Ui, title: &str) -> egui::Id {
+    ui.make_persistent_id(("camcraft.group", title))
+}
+
+/// Whether the group `title` of this ui shows its body now: its fold is
+/// open (the state [`group`] keeps; `default_open` is the group's first-frame
+/// state) and, with a header switch, `switch_on`. A page reads it to put a
+/// one-line summary under a closed group (#6369).
+#[must_use]
+pub fn group_body_shown(ui: &Ui, title: &str, switch_on: bool, default_open: bool) -> bool {
+    let id = group_id(ui, title);
+    switch_on && egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, default_open).is_open()
+}
+
 fn group_inner<R>(
     ui: &mut Ui,
     title: &str,
@@ -224,7 +241,7 @@ fn group_inner<R>(
     switch_tip: Option<&str>,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
-    let id = ui.make_persistent_id(("camcraft.group", title));
+    let id = group_id(ui, title);
     let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, default_open);
     let mut toggled = false;
     let mut on = true;
