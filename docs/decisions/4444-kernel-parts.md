@@ -36,10 +36,13 @@ kernel stage first as its own serial-equivalence PR).
 
 Option C of the plan: the marks of each ring index are independent, their
 count is known, and the split changes no geometric decision. The fold in
-index order keeps the output the same as the serial loop. The digests of
-nine ring-guide cases (`ring_guide_digests` in
-`crates/pathkernel/tests/laws/guide_parts.rs` at the first commit of the
-PR) were the same before and after the split.
+index order keeps the output the same as the serial loop. A one-time
+record test printed an FNV-1a digest of the `{:?}` text of the guide
+result (an f64 prints as the shortest text of its bits) for the nine cases
+of `crates/pathkernel/tests/laws/guide_parts.rs`. The digests were the
+same before the split (commit e1788ec46) and after it (commit 120f2efe1),
+on the same build host. The PR body lists them. The record test was then
+removed: a fixed digest would break on each later kernel change.
 
 **Considered and dropped**
 

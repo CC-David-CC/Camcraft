@@ -45,15 +45,6 @@ fn digest(v: &Result<Verdict<GuideSet>, Refusal>) -> u64 {
     format!("{v:?}").bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
-#[test]
-fn ring_guide_digests() {
-    // A record for the before/after comparison of #4444 slice S5, read from
-    // the gate log: one line per case.
-    for (name, r, g) in cases() {
-        eprintln!("S5-DIGEST {name}: {:016x}", digest(&RingPlanner.guide(&r, &g, TOL)));
-    }
-}
-
 /// Runs the items from the last to the first (the reverse completion
 /// order of a parallel run), then gives them back in input order with the
 /// refusal of the lowest failing item.
