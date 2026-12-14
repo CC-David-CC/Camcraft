@@ -60,6 +60,50 @@ fn a_result_is_stale_after_an_edit_a_generation_or_a_delete() {
     assert!(!done.still_current(&world), "a deleted operation takes nothing");
 }
 
+/// #4444 S1: a worker thread that holds a staged job until the test
+/// releases it, so that the test controls the order of the edits and the
+/// late result without a sleep.
+struct HeldWorker {
+    release: std::sync::mpsc::Sender<()>,
+    done: std::thread::JoinHandle<Option<GenerateOperation>>,
+}
+
+fn hold(staged: StagedGeneration) -> HeldWorker {
+    let (release, wait) = std::sync::mpsc::channel::<()>();
+    let done = std::thread::spawn(move || {
+        wait.recv().ok()?;
+        staged.finish().ok()
+    });
+    HeldWorker { release, done }
+}
+
+impl HeldWorker {
+    /// Let the worker finish and give its result (None: it refused).
+    fn deliver(self) -> Option<GenerateOperation> {
+        self.release.send(()).expect("the held worker waits");
+        self.done.join().expect("the worker thread")
+    }
+}
+
+#[test]
+fn a_result_held_on_its_worker_is_stale_after_two_edits_land_first() {
+    // A is staged and held; edits B and C land; A finishes late on its
+    // worker thread. A must not land over C.
+    let (world, mut h) = world_with_face();
+    let held = hold(StagedGeneration::new(&world, OP).expect("stages"));
+    h.execute(&world, EditOperationParams::new(&world, OP, face(8.0)).expect("edit B"));
+    h.execute(&world, EditOperationParams::new(&world, OP, face(7.0)).expect("edit C"));
+    let late = held.deliver().expect("A finishes");
+    assert!(!late.still_current(&world), "a late result of A is stale after B and C");
+    assert!(path_of(&world).is_none(), "nothing landed");
+    // The same hold with no edit between: the result is current and lands.
+    let held = hold(StagedGeneration::new(&world, OP).expect("stages C"));
+    let done = held.deliver().expect("C finishes");
+    assert!(done.still_current(&world), "no edit: the held result is current");
+    h.execute(&world, done);
+    assert!(path_of(&world).is_some(), "the current result lands");
+}
+
 /// #3035: staging a 3D Pocket after a cut reads the world only. The
 /// stock simulation of the program ahead runs in `finish`, on the
 /// worker's thread, so an MCP session or the GUI stays free while it
