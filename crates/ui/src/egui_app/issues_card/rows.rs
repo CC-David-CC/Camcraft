@@ -71,6 +71,9 @@ pub(crate) enum Fix {
     /// #6300 slice A: remove the row of a failed action (its area); the
     /// failure stays in the log.
     Dismiss(String),
+    /// #6387: the geometry that the operation machines is gone. Open the
+    /// operation, where the geometry is chosen again.
+    Reselect(String),
 }
 
 impl Fix {
@@ -91,6 +94,7 @@ impl Fix {
             Fix::ShowChecks => "Show checks",
             Fix::OpenSettings => "Open settings",
             Fix::Dismiss(_) => "Dismiss",
+            Fix::Reselect(_) => "Choose geometry",
         }
     }
 }
@@ -122,7 +126,9 @@ impl IssueRow {
             | Fix::SetSeparation(_)
             | Fix::OpenSettings
             | Fix::Dismiss(_)
-            | Fix::ToolLibrary(_) => None,
+            | Fix::ToolLibrary(_)
+            // #6387: the row of a lost selection names its operation in `op`.
+            | Fix::Reselect(_) => None,
         })
     }
 }
@@ -141,6 +147,7 @@ impl IssueRow {
             Fix::ShowChecks => Some("Post"),
             Fix::OpenSettings => Some("Preferences"),
             Fix::Dismiss(area) => Some(area.as_str()),
+            Fix::Reselect(n) => Some(n.as_str()),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
     }
@@ -194,7 +201,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
         }
         Word::Stale => {
-            let why = super::stale_reason_cache::reason_of(state, e, &name);
+            let words = super::stale_reason_cache::words_of(state, e, &name);
             let count = st.warning_count_text();
             let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
             let facts = format!("{} moves cached, not current{tail}", st.moves);
@@ -203,12 +210,9 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let stamp = model::operation_of(w, e).and_then(|o| o.stamp);
             let lines = super::stale_lines::lines_of(state, &name, stamp, st.warnings, st.moves);
             let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
-            op_row(
-                Level::Stale,
-                name.clone(),
-                format!("{name} is stale: {why}. The old path shows as not current ({facts}).{more}"),
-                Fix::Regenerate(name),
-            )
+            // #6387: the lead sentence and the fix come from the edit state.
+            let (lead, fix) = super::edit_words::lead_and_fix(&name, &words);
+            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}"), fix)
         }
         // #5942: the path is correct but leaves edge stretches uncut.
         Word::Incomplete => {

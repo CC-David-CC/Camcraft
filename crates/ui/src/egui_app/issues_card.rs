@@ -13,6 +13,7 @@
 pub(crate) mod check_class;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
+mod edit_words;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod prefs_reasons;
@@ -207,6 +208,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ShowChecks => "Open the Checks tab, where the stock simulation's verdict is".to_owned(),
         Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
         Fix::Dismiss(_) => "Remove this row; the failure stays in the log".to_owned(),
+        Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
     }
 }
 
@@ -243,5 +245,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         // #6303: the Settings window is the place a pick or Apply retries.
         Fix::OpenSettings => super::settings_window::open(state),
         Fix::Dismiss(area) => state.dismiss_reason(&area),
+        // #6387: the same page as Open; the geometry is chosen there.
+        Fix::Reselect(name) => apply(state, Fix::Open(name)),
     }
 }
