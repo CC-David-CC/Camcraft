@@ -81,7 +81,9 @@ impl State {
         match self.save_prefs() {
             Ok(()) => self.prefs_save_failure = None,
             Err(why) => {
-                self.refuse(ErrorScope::Setup, format!("preferences not saved: {why}"));
+                // The word only; the reason is the row of the Issues card.
+                diag_warn!("preferences not saved: {why}");
+                *self.status = crate::status_reasons::word_line("preferences not saved");
                 self.prefs_save_failure = Some(why);
             }
         }

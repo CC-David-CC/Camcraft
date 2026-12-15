@@ -111,7 +111,9 @@ fn a_refused_write_is_named_and_keeps_the_window_open() {
     press(&mut h, settings::APPLY);
     assert!(window_open(&h), "a refused Apply keeps the window open");
     let said = h.state().state.status.clone();
-    assert!(said.contains("settings not kept") && said.contains("view file"), "named: {said}");
+    let reason = h.state().state.issues_view.reasons.get("Settings write").unwrap_or_default().to_owned();
+    assert!(said.contains("settings not kept") && said.contains("see Issues") && !said.contains("view file"), "the word only: {said}");
+    assert!(reason.contains("view file"), "the reason is a row of the card: {reason}");
     assert_ne!(said, "settings applied");
     press(&mut h, settings::OK);
     assert!(window_open(&h), "a refused OK keeps the window open");
@@ -279,7 +281,9 @@ fn a_refused_held_preferences_write_is_a_row_until_the_write_lands() {
     press(&mut h, settings::APPLY);
     assert!(window_open(&h), "a refused Apply keeps the window open");
     let said = h.state().state.status.clone();
-    assert!(said.contains("settings not kept") && said.contains("preferences file"), "named: {said}");
+    let reason = h.state().state.issues_view.reasons.get("Settings write").unwrap_or_default().to_owned();
+    assert!(said.contains("settings not kept") && said.contains("see Issues") && !said.contains("preferences file"), "the word only: {said}");
+    assert!(reason.contains("preferences file"), "the reason is a row of the card: {reason}");
     let row = rows::collect(&h.state().state)
         .into_iter()
         .find(|r| r.fix == rows::Fix::OpenSettings)

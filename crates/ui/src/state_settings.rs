@@ -131,8 +131,8 @@ impl State {
     }
 
     /// Write what the hold kept back; `keep` holds again after (Apply,
-    /// OK). A refused preferences write is named in the Issues card and on
-    /// the status line; a refused view write is named on the status line.
+    /// OK). A refused write is the row "Settings write" of the Issues card;
+    /// the status line and the returned text say the word.
     /// Both are returned; with `keep` they stay held, so the next Apply or
     /// OK tries them again.
     pub(crate) fn write_held_prefs(&mut self, keep: bool) -> Result<(), String> {
@@ -157,10 +157,7 @@ impl State {
         }
         self.prefs_hold.on = keep;
         // The cadmpeg refusal is named where it happens.
-        for why in failed.iter().filter(|w| w.starts_with("settings not kept")) {
-            self.refuse(ErrorScope::Setup, why.clone());
-        }
-        if failed.is_empty() { Ok(()) } else { Err(failed.join("; ")) }
+        self.settings_write_result(&failed)
     }
 
     /// A theme or colour-vision pick of the window, made at once (a
